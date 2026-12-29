@@ -4,14 +4,14 @@ Turns text into narrated audio on your own computer, with the words lit as they 
 spoken. No account, no cloud, nothing leaves the device. Windows, macOS and Linux.
 
 It is being built. What works today: paste a text and hear it, with the sentence and the
-word marked as they are spoken; pause, jump to any sentence, change the voice. Every text is
-kept in a library with the place you were at; there is no screen for the library yet. The
-voices (99 MB) download on first start.
+word marked as they are spoken; pause, jump to any sentence, change the voice and the speed.
+Every text is kept in a library with the place you were at, and the library, the text and the
+player are on the screen together. The voices (99 MB) download on first start.
 
 | Milestone | |
 | --- | --- |
 | 1. Paste text, hear it, from installers built by CI | built; each installer is installed and tried by the Build workflow, and is in its run to download |
-| 2. Library, voice picker with samples, the whole first-run flow | the library, the speed of reading, the voices' samples and their even loudness are there behind the screens; the screens are not started |
+| 2. Library, voice picker with samples, the whole first-run flow | built, but for the sleep timer |
 | 3. EPUB and web articles | not started |
 | 4. Listening on a phone | not started |
 | 5. PDF and Word, auto-update, export | not started |

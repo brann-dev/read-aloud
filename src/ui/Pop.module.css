@@ -17,6 +17,10 @@
   box-shadow: 0 14px 44px var(--lift);
 }
 
+.pop[data-small="true"] {
+  width: 18.75rem;
+}
+
 .pop:focus-visible {
   border-radius: var(--r-sheet);
 }
@@ -24,8 +28,8 @@
 .pop[data-opens="above"] {
   right: var(--column-end);
   bottom: calc(100% + 18px);
-  max-height: calc(100vh - 11rem);
-  max-height: calc(100dvh - 11rem);
+  max-height: min(34rem, calc(100vh - 11rem));
+  max-height: min(34rem, calc(100dvh - 11rem));
 }
 
 .pop[data-opens="below"] {
@@ -58,6 +62,10 @@
 @media (max-width: 760px) {
   .pop {
     max-width: none;
+  }
+
+  .pop[data-small="true"] {
+    width: auto;
   }
 
   .head {

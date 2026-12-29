@@ -5,6 +5,7 @@ import { useBackend } from "../backend/context";
 import { documentQuery } from "../backend/documents";
 import type { Heard } from "../backend/heard";
 import { playbackQuery, readingQuery, setupQuery } from "../backend/live";
+import { useSpeed } from "../backend/speed";
 import type { Document, Reading } from "../backend/types";
 import { controlFor } from "./control";
 import type { Control } from "./control";
@@ -33,10 +34,11 @@ export function useNowReading(): NowReading | null {
     enabled: reading !== null,
   });
 
+  const speed = useSpeed();
   const measured = document?.chapter === heard.chapter ? heard.durations : NOTHING_SPOKEN;
   const chapter = useMemo(
-    () => (document === undefined ? null : { document, line: timeline(document, measured) }),
-    [document, measured],
+    () => (document === undefined ? null : { document, line: timeline(document, measured, speed) }),
+    [document, measured, speed],
   );
   if (reading === null) return null;
   return { reading, heard, control: controlFor(setup, heard), chapter };

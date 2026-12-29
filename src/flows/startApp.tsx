@@ -29,8 +29,8 @@ type Options = {
 } & Partial<Omit<Backend, "setup">>;
 
 /**
- * The app on a backend whose messages about the voices and the playback the test sends, so
- * that nothing waits for a clock. The library is the made-up one, and works.
+ * The app on a backend whose messages about the voices, their samples and the playback the
+ * test sends, so that nothing waits for a clock. The library is the made-up one, and works.
  */
 export function startApp({
   fake = "ready",
@@ -42,6 +42,7 @@ export function startApp({
   let tellReading: (reading: Reading | null) => void = () => undefined;
   let tellSetup: (setup: Setup) => void = () => undefined;
   let tellPlayback: (playback: Playback) => void = () => undefined;
+  let tellSample: (voiceId: string | null) => void = () => undefined;
   const made = createFakeBackend(fakeOptions(`?fake=${fake}`));
   const troubled = (library: Library): Library =>
     trouble === undefined ? library : { ...library, problem: trouble };
@@ -51,6 +52,13 @@ export function startApp({
     play: vi.fn<Backend["play"]>(async () => undefined),
     pause: vi.fn<Backend["pause"]>(async () => undefined),
     setVoice: vi.fn<Backend["setVoice"]>(async () => undefined),
+    sample: vi.fn<Backend["sample"]>(async () => undefined),
+    stopSample: vi.fn<Backend["stopSample"]>(async () => undefined),
+    onSample: (listener: (voiceId: string | null) => void) => {
+      tellSample = listener;
+      return () => undefined;
+    },
+    setSpeed: vi.fn<Backend["setSpeed"]>(async () => undefined),
     open: vi.fn(made.open),
     view: vi.fn(made.view),
     addText: vi.fn(made.addText),
@@ -84,6 +92,7 @@ export function startApp({
     path: () => router.state.location.pathname,
     setup: (next: Setup) => settled(() => tellSetup(next)),
     playback: (next: Playback) => settled(() => tellPlayback(next)),
+    sample: (next: string | null) => settled(() => tellSample(next)),
     reading: (next: Reading | null) => settled(() => tellReading(next)),
     /** Without waiting for the page to be drawn again. */
     tellPlayback: (next: Playback) => tellPlayback(next),
@@ -126,7 +135,10 @@ export const spoken = (sentence: number, chapter = 0): Spoken => ({
   words: [{ start: 0, end: 3, startMs: 0, endMs: 60_000 }],
 });
 export const sentence = (text: string | RegExp): HTMLElement => screen.getByRole("button", { name: text });
-export const status = (): string | null => screen.getByRole("status").textContent;
+/** What a screen reader was told last, and what it was told before that. */
+export const status = (): string => said().at(-1) ?? "";
+export const said = (): string[] =>
+  [...screen.getByRole("status").children].map(({ textContent }) => textContent ?? "");
 
 /** Call it once in a file of tests. */
 export function setUpWindow(): void {

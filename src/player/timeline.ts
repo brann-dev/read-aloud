@@ -1,4 +1,4 @@
-import type { Document, Playback, Word } from "../backend/types";
+import type { Document, Playback, Speed, Word } from "../backend/types";
 
 /**
  * Which word is being said at `positionMs`: its index, or null before the first one. In the
@@ -20,10 +20,14 @@ export type Timeline = {
   totalMs: number;
 };
 
-/** Real lengths for the sentences of this chapter that have been spoken, guesses for the rest. */
+/**
+ * Real lengths for the sentences of this chapter that have been spoken, and guesses for the
+ * rest. The guesses are for normal speed, and the real lengths as long as they were.
+ */
 export function timeline(
   { chapters, chapter, sentences }: Pick<Document, "chapters" | "chapter" | "sentences">,
   durations: ReadonlyMap<number, number>,
+  speed: Speed,
 ): Timeline {
   const marks: number[] = [];
   let starts: readonly number[] = [];
@@ -32,12 +36,12 @@ export function timeline(
   chapters.forEach(({ estimatedMs }, index) => {
     if (index > 0) marks.push(now);
     if (index !== chapter) {
-      now += estimatedMs;
+      now += estimatedMs / speed;
       return;
     }
     starts = sentences.map((sentence, place) => {
       const start = now;
-      now += durations.get(place) ?? sentence.estimatedMs;
+      now += durations.get(place) ?? sentence.estimatedMs / speed;
       return start;
     });
     endMs = now;

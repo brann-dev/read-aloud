@@ -1,31 +1,8 @@
 .note {
   padding: 0 var(--note-side, var(--choice-side, 22px)) 12px;
+}
+
+.note > p {
   color: var(--ink-2);
   font-size: var(--t-small);
-}
-
-.disc {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1.5px solid var(--edge);
-  border-radius: 50%;
-  font-size: 1.25rem;
-}
-
-.disc[data-speaks="true"] {
-  border-color: var(--voice);
-  background: var(--voice);
-  color: var(--on-voice);
-}
-
-.disc[data-speaks="true"] > span {
-  gap: 3px;
-  height: 18px;
-}
-
-.disc[data-speaks="true"] > span > i {
-  width: 3px;
 }

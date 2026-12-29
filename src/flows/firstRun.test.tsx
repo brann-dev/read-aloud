@@ -20,7 +20,7 @@ const offline: Setup = {
   totalBytes: 99_000_000,
 };
 
-test("welcomes, starts the download, asks for something to hear and ends in the player", async () => {
+test("welcomes, picks a voice, asks for something to hear and ends in the player", async () => {
   const app = startApp({ setup: needed });
   expect(await screen.findByText(/99 MB, about a minute/)).toBeTruthy();
   expect(screen.getByText("What you add will be listed here.")).toBeTruthy();
@@ -28,8 +28,12 @@ test("welcomes, starts the download, asks for something to hear and ends in the 
 
   await press("Get started");
   expect(app.backend.startSetup).toHaveBeenCalledOnce();
-  expect(screen.getByRole("heading", { name: "What would you like to hear?" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Pick a voice" })).toBeTruthy();
   await app.setup(downloading(38));
+  expect(screen.getByText("Getting the voices ready: 38 of 99 MB")).toBeTruthy();
+
+  await press("Use this voice");
+  expect(screen.getByRole("heading", { name: "What would you like to hear?" })).toBeTruthy();
   expect(screen.getByText("Getting the voices ready: 38 of 99 MB")).toBeTruthy();
 
   await press(/^Try a short story/);
@@ -50,6 +54,47 @@ test("welcomes, starts the download, asks for something to hear and ends in the 
   expect(document.activeElement).toBe(play);
   expect(status()).toBe("Ready to play");
   expect(app.backend.play).not.toHaveBeenCalled();
+});
+
+test("the voices can be heard and one picked before any of them is here", async () => {
+  const app = startApp({ setup: needed });
+  await press("Get started");
+  const voices = screen.getAllByRole<HTMLInputElement>("radio");
+  expect(voices).toHaveLength(12);
+  const heart = screen.getByRole<HTMLInputElement>("radio", { name: /^Heart American woman/ });
+  expect(heart.checked).toBe(true);
+  expect(document.activeElement).toBe(heart);
+  // Pressing one plays it and picks it, and so does its button.
+  await press(/^Emma British woman/, "radio");
+  expect(app.backend.sample).toHaveBeenLastCalledWith("bf_emma");
+  await press("Play a sample of George");
+  expect(app.backend.sample).toHaveBeenLastCalledWith("bm_george");
+  await app.sample("bm_george");
+  expect(screen.getByRole<HTMLInputElement>("radio", { name: /^George British man Playing/ }).checked).toBe(
+    true,
+  );
+  expect(app.backend.setVoice).not.toHaveBeenCalled();
+
+  await press("Use this voice");
+  expect(app.backend.setVoice).toHaveBeenCalledExactlyOnceWith("bm_george");
+  // The sample does not go on into the next page, and nothing is read yet.
+  expect(app.backend.stopSample).toHaveBeenCalledOnce();
+  expect(app.backend.play).not.toHaveBeenCalled();
+  expect(screen.getByRole("heading", { name: "What would you like to hear?" })).toBeTruthy();
+});
+
+test("a voice that cannot be kept says so, and stays on the page", async () => {
+  startApp({
+    setup: needed,
+    setVoice: async () => {
+      throw new Error("the disk is full");
+    },
+  });
+  await press("Get started");
+  await press(/^Emma/, "radio");
+  await press("Use this voice");
+  expect(screen.getByText("the disk is full")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Pick a voice" })).toBeTruthy();
 });
 
 test("says that the voices are ready to somebody who has not added anything yet", async () => {
@@ -76,6 +121,10 @@ test("a download that fails says so on the page, and can be tried again", async 
   });
   startApp({ setup: needed, startSetup });
   await press("Get started");
+  // Under the voices, whose samples can still be heard; and as a page where there is nothing else.
+  expect(screen.getAllByText(/^The voices couldn’t be downloaded\. Check/)).not.toHaveLength(0);
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  await press("Use this voice");
   expect(screen.getByRole("heading", { name: "The voices couldn’t be downloaded." })).toBeTruthy();
   expect(screen.getByText("Check that this computer is online.")).toBeTruthy();
   await press("Try again");

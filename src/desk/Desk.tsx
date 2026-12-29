@@ -9,6 +9,9 @@ import { useDropFiles } from "../add/useDropFiles";
 import { usePasteAnywhere } from "../add/usePasteAnywhere";
 import { useBackend } from "../backend/context";
 import { libraryQuery } from "../backend/live";
+import { useHearOfSamples } from "../backend/samples";
+import { nextSpeed, useSetSpeed, useSpeed } from "../backend/speed";
+import { isFirstRun } from "../first-run/steps";
 import { Library } from "../library/Library";
 import { Bar } from "../player/Bar";
 import type { KeyAction } from "../player/keys";
@@ -16,7 +19,9 @@ import { useNowReading } from "../player/useNowReading";
 import { usePlayerKeys } from "../player/usePlayerKeys";
 import { useTransport } from "../player/useTransport";
 import { nextSize, textSize } from "../settings/textSize";
+import { useAnnounce } from "../ui/announcer";
 import { nothingHasFocus } from "../ui/focus";
+import { words } from "../words";
 import styles from "./Desk.module.css";
 import { isNarrow } from "./useNarrow";
 import { createVoiceCalls, VoiceCallsProvider } from "./voiceCalls";
@@ -40,6 +45,10 @@ function Regions() {
   const navigate = useNavigate();
   const now = useNowReading();
   const transport = useTransport(now);
+  const speed = useSpeed();
+  const setSpeed = useSetSpeed();
+  const announce = useAnnounce();
+  useHearOfSamples();
   const { way, open, close, add } = useAddSheet();
   const column = useRef<HTMLElement>(null);
 
@@ -64,10 +73,21 @@ function Regions() {
     if (pane === "library" && nothingHasFocus()) goToColumn();
   }, [pane]);
 
+  function changeSpeed(by: 1 | -1): void {
+    const next = nextSpeed(speed, by);
+    if (next !== speed) setSpeed.mutate(next);
+    // Also at either end, where nothing else says that the key was heard.
+    announce(words.player.announce.speed(next));
+  }
+
   usePlayerKeys((action: KeyAction) => {
     switch (action) {
       case "toggle":
         return transport.press();
+      case "faster":
+        return changeSpeed(1);
+      case "slower":
+        return changeSpeed(-1);
       case "larger":
         return textSize.write(nextSize(textSize.read(), 1));
       case "smaller":
@@ -89,13 +109,19 @@ function Regions() {
         now={now}
         shown={shown}
         asking={path !== "/settings"}
-        settings={!welcoming}
+        settings={!isFirstRun(path)}
       />
       <div className={styles.page} inert={way !== null}>
         <Outlet />
       </div>
-      {way !== null && <AddSheet key={way} way={way} />}
-      <Bar now={now} transport={transport} onScreen={shown !== null && shown === now?.reading.id} />
+      {way !== null && <AddSheet way={way} />}
+      <Bar
+        now={now}
+        transport={transport}
+        onScreen={shown !== null && shown === now?.reading.id}
+        // The page itself says that the voices did not come, when it has nothing else to show.
+        saidAbove={path === "/library" && library.entries.length === 0}
+      />
       {held && <DropToAdd />}
     </div>
   );

@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import { useStartSetup } from "../backend/actions";
 import { useBackend } from "../backend/context";
 import { fetchedShare, stillFetching } from "../backend/fetched";
-import { libraryQuery, setupQuery } from "../backend/live";
+import { setupQuery } from "../backend/live";
 import type { Setup } from "../backend/types";
 import { useAnnouncement } from "../ui/announcer";
 import { ProblemText } from "../ui/ProblemText";
@@ -13,18 +13,16 @@ import { words } from "../words";
 import styles from "./Bar.module.css";
 
 /** The foot of the window before there is anything to play: how the voices are coming on. */
-export function QuietBar() {
+export function QuietBar({ saidAbove }: { saidAbove: boolean }) {
   const backend = useBackend();
   const { data: setup } = useSuspenseQuery(setupQuery(backend));
-  const { data: library } = useSuspenseQuery(libraryQuery(backend));
   const startSetup = useStartSetup();
   // Whether there was anything to wait for: "The voices are ready" is news only then.
   const [waited, setWaited] = useState(false);
   if (!waited && setup.state === "downloading" && stillFetching(setup)) setWaited(true);
   useAnnouncement(setupNews(setup, waited));
 
-  // With an empty library the page above says it, larger, with its button.
-  const failedHere = setup.state === "failed" && library.entries.length > 0;
+  const failedHere = setup.state === "failed" && !saidAbove;
   return (
     <section
       className={styles.quiet}

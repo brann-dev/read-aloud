@@ -2,7 +2,7 @@
 import { act, createEvent, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { press, pressKey, row, settled, setUpWindow, startApp, status } from "./startApp";
+import { press, pressKey, row, said, settled, setUpWindow, startApp, status } from "./startApp";
 
 setUpWindow();
 
@@ -41,6 +41,7 @@ describe("by pasting a text", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("heading", { name: "Tomatoes" })).toBeTruthy();
     expect(row("Tomatoes").getAttribute("aria-current")).toBe("page");
+    expect(said().slice(-2)).toEqual(["Added: Tomatoes", "Ready to play"]);
     // Nothing was sounding, so it is also what Play plays. Nothing plays by itself.
     expect(app.backend.open).toHaveBeenLastCalledWith(6);
     expect(app.backend.play).not.toHaveBeenCalled();
@@ -78,6 +79,18 @@ describe("by pasting a text", () => {
     expect(add.getAttribute("aria-disabled")).toBe("true");
     await settled(() => fireEvent.click(add));
     expect(app.backend.addText).not.toHaveBeenCalled();
+  });
+
+  test("the arrows go from one way to add to the next, and leave the voice alone", async () => {
+    const app = startApp({ fake: "desk" });
+    await press("Add");
+    sheet().getByRole("tab", { name: "Choose a file" }).focus();
+    for (const way of ["Paste text", "Paste a link", "Choose a file"]) {
+      await pressKey("ArrowRight");
+      await settled(() => new Promise(requestAnimationFrame));
+      expect(document.activeElement).toBe(sheet().getByRole("tab", { name: way, selected: true }));
+    }
+    expect(app.backend.play).not.toHaveBeenCalled();
   });
 
   test("Cancel and Escape close the sheet, and what was typed is there the next time", async () => {

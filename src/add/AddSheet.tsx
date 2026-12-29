@@ -42,7 +42,7 @@ export function AddSheet({ way }: { way: Way }) {
       </header>
       <Tabs way={way} panelId={panelId} onWay={(next) => open({ way: next })} />
       <div id={panelId} className={styles.body} role="tabpanel" aria-label={words.add[way]}>
-        {/* Drawn anew for each choice, so that its field has the focus. */}
+        {/* Each is drawn anew when it is chosen, and its field takes the focus. */}
         {way === "file" && <ChooseFile autoFocus />}
         {way === "text" && <TextForm />}
         {way === "link" && <LinkForm />}

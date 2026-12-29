@@ -190,7 +190,121 @@ describe("the keys", () => {
   });
 });
 
+describe("the speed", () => {
+  test("is chosen from a list of six, and every time that is shown goes by it", async () => {
+    const app = startApp({ fake: "desk" });
+    await press("1× Speed");
+    const list = within(screen.getByRole("dialog", { name: "Speed" }));
+    expect(list.getAllByRole("radio")).toHaveLength(6);
+    const row = () => screen.getByRole("link", { name: /^How to Sharpen/ }).textContent;
+    expect(row()).toMatch(/11 min/);
+    expect(screen.getByText("Pasted text · 6 min")).toBeTruthy();
+    await settled(() => fireEvent.click(list.getByRole("radio", { name: "2×" })));
+    expect(app.backend.setSpeed).toHaveBeenCalledExactlyOnceWith(2);
+    expect(screen.getByRole("button", { name: "2× Speed" })).toBeTruthy();
+    expect(row()).toMatch(/6 min/);
+    expect(screen.getByText("Pasted text · 3 min")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Player" }).textContent).toMatch(/1:15 · 1 min 46 left/);
+  });
+
+  test("goes up and down with the keys, says so, and stops at either end", async () => {
+    const app = startApp({ fake: "desk" });
+    await screen.findByRole("button", { name: "1× Speed" });
+    await pressKey("ArrowUp");
+    expect(app.backend.setSpeed).toHaveBeenLastCalledWith(1.2);
+    expect(status()).toBe("Speed 1.2×");
+    for (const _ of ["1×", "0.8×", "still 0.8×"]) await pressKey("ArrowDown");
+    expect(status()).toBe("Speed 0.8×");
+    expect(vi.mocked(app.backend.setSpeed).mock.calls).toEqual([[1.2], [1], [0.8]]);
+  });
+
+  test("lengths that were measured at the last speed are not counted at the new one", async () => {
+    const app = await startText();
+    // The title takes a minute, far more than was guessed.
+    await app.playback({ state: "playing", ...spoken(0) });
+    await app.playback({ state: "paused", ...spoken(1) });
+    expect(screen.getByText(/^1:00 · /)).toBeTruthy();
+    await pressKey("ArrowUp");
+    await app.playback({ state: "paused", ...spoken(1), durationMs: 0, words: [] });
+    expect(screen.getByText(/^0:00 · /)).toBeTruthy();
+  });
+
+  test("that the backend refuses is taken back", async () => {
+    startApp({
+      fake: "desk",
+      setSpeed: async () => {
+        throw new Error("the disk is full");
+      },
+    });
+    await press("1× Speed");
+    await press("1.5×", "radio");
+    expect(screen.getByText("the disk is full")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "1× Speed" })).toBeTruthy();
+  });
+});
+
 describe("the voice", () => {
+  test("has a sample to play, which another replaces and a second press stops", async () => {
+    const app = await startText();
+    await press("Heart Voice");
+    await press("Play a sample of Emma");
+    expect(app.backend.sample).toHaveBeenLastCalledWith("bf_emma");
+    // A sample is only to be heard: the voice that reads is still the same.
+    expect(app.backend.setVoice).not.toHaveBeenCalled();
+    await app.sample("bf_emma");
+    expect(screen.getByRole("radio", { name: /^Emma British woman Playing/ })).toBeTruthy();
+    await press("Play a sample of George");
+    expect(app.backend.sample).toHaveBeenLastCalledWith("bm_george");
+    await app.sample("bm_george");
+    expect(screen.getByRole("button", { name: "Play a sample of Emma" })).toBeTruthy();
+    await press("Stop the sample of George");
+    expect(app.backend.stopSample).toHaveBeenCalledOnce();
+    await app.sample(null);
+    expect(screen.queryByText("Playing", { selector: "label *" })).toBeNull();
+  });
+
+  test("the sample ends with the list it was started from", async () => {
+    const app = await startText();
+    await press("Heart Voice");
+    await press("Play a sample of Emma");
+    await app.sample("bf_emma");
+    await pressKey("Escape");
+    expect(app.backend.stopSample).toHaveBeenCalledOnce();
+  });
+
+  test("a sample that cannot be heard says why", async () => {
+    await startText({
+      sample: async () => {
+        throw { kind: "no-speakers", detail: "" };
+      },
+    });
+    await press("Heart Voice");
+    await press("Play a sample of Emma");
+    expect(screen.getByText("No speakers or headphones were found.")).toBeTruthy();
+  });
+
+  test("chosen after its sample has paused the reading, it reads on", async () => {
+    const app = await startText();
+    await app.playback({ state: "playing", ...spoken(1) });
+    await press("Heart Voice");
+    await press("Play a sample of Emma");
+    await app.playback({ state: "paused", ...spoken(1) });
+    await app.sample("bf_emma");
+    expect(app.backend.play).not.toHaveBeenCalled();
+    await press(/^Emma/, "radio");
+    expect(app.backend.setVoice).toHaveBeenCalledExactlyOnceWith("bf_emma");
+    expect(app.backend.play).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  test("chosen before the voices are here it is kept, and nothing is played", async () => {
+    const setup = { state: "downloading", doneBytes: 1, totalBytes: 99 } as const;
+    const app = await startText({ setup });
+    await press("Heart Voice");
+    await press(/^Emma/, "radio");
+    expect(app.backend.setVoice).toHaveBeenCalledExactlyOnceWith("bf_emma");
+    expect(app.backend.play).not.toHaveBeenCalled();
+  });
+
   test("is chosen from a list, and the button names it", async () => {
     const app = await startText();
     const button = screen.getByRole("button", { name: "Heart Voice" });
@@ -214,7 +328,7 @@ describe("the voice", () => {
     const app = await startText();
     await app.playback(playback);
     await press("Heart Voice");
-    expect(screen.getByText("Choose one to hear it.")).toBeTruthy();
+    expect(screen.getByText("Play a sample. The voice you choose reads on at once.")).toBeTruthy();
     await press(/George/, "radio");
     // From where it stood: the backend knows the place, and starts again after the end.
     expect(app.backend.play).toHaveBeenCalledExactlyOnceWith();

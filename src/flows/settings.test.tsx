@@ -35,10 +35,12 @@ test("have the player's voices", async () => {
   const app = startApp({ fake: "desk", at: "/settings" });
   await screen.findByRole("heading", { name: "Settings" });
   // Nothing has been opened, so there is nothing to say in the new voice.
-  await press(/Emma/, "radio");
+  expect(screen.getByText("Play a sample, or choose a voice.")).toBeTruthy();
+  await press("Play a sample of Emma");
+  expect(app.backend.sample).toHaveBeenCalledExactlyOnceWith("bf_emma");
+  await press(/^Emma/, "radio");
   expect(app.backend.setVoice).toHaveBeenCalledExactlyOnceWith("bf_emma");
   expect(app.backend.play).not.toHaveBeenCalled();
-  expect(screen.queryByText("Choose one to hear it.")).toBeNull();
 });
 
 test("the text size is the one above the text, and kept for the next time", async () => {

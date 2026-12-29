@@ -1,5 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Navigate } from "@tanstack/react-router";
+import { useState } from "react";
 
 import { useStartSetup } from "../backend/actions";
 import { useBackend } from "../backend/context";
@@ -14,9 +15,15 @@ export function Welcome() {
   const startSetup = useStartSetup();
   useWindowTitle(words.appName);
 
-  // Get started leads on from here, and so does a backend that finds the voices on this
-  // computer after the page has opened.
-  if (setup.state !== "needed") return <Navigate to={stepAfter("/welcome")} replace />;
+  // Get started leads on to the next step. A backend that finds the voices on this computer
+  // after the page has opened ends the first run: it is not one.
+  const [begun, setBegun] = useState(false);
+  if (setup.state !== "needed") return <Navigate to={begun ? stepAfter("/welcome") : "/"} replace />;
+
+  function begin(): void {
+    setBegun(true);
+    startSetup();
+  }
 
   const { before, marked, after } = words.welcome.line;
   return (
@@ -31,7 +38,7 @@ export function Welcome() {
           </span>
         </h1>
         <p className={styles.promise}>{words.welcome.promise}</p>
-        <button className={`main-button ${styles.go}`} type="button" autoFocus onClick={startSetup}>
+        <button className={`main-button ${styles.go}`} type="button" autoFocus onClick={begin}>
           {words.welcome.start}
         </button>
         <p className="small">{words.welcome.firstStep(setup.totalBytes)}</p>

@@ -11,8 +11,8 @@ export type Choice<Id extends string> = {
   about?: string;
   /** Something about it that is so just now. */
   note?: string | null;
-  /** A sign in front of it. */
-  sign?: ReactNode;
+  /** A button in front of it, for something else than choosing it. */
+  button?: ReactNode;
 };
 
 type Props<Id extends string> = {
@@ -27,25 +27,27 @@ export function Choices<Id extends string>({ label, choices, chosen, onChoose }:
   const group = useId();
   return (
     <div className={styles.choices} role="radiogroup" aria-label={label}>
-      {choices.map(({ id, name, about, note, sign }) => (
-        <label key={id} data-signed={sign !== undefined}>
-          <input
-            type="radio"
-            name={group}
-            value={id}
-            checked={id === chosen}
-            onChange={() => onChoose(id)}
-          />
-          {sign}
-          <span className={styles.words}>
-            <span className={styles.name}>{name}</span>
-            {about !== undefined && <span className={styles.about}>{about}</span>}
-          </span>
-          {typeof note === "string" && <span className={styles.note}>{note}</span>}
-          <span className={styles.check}>
-            <Icon name="check" />
-          </span>
-        </label>
+      {choices.map(({ id, name, about, note, button }) => (
+        <div key={id} className={styles.row} data-tall={about !== undefined}>
+          {button}
+          <label>
+            <input
+              type="radio"
+              name={group}
+              value={id}
+              checked={id === chosen}
+              onChange={() => onChoose(id)}
+            />
+            <span className={styles.words}>
+              <span className={styles.name}>{name}</span>{" "}
+              {about !== undefined && <span className={styles.about}>{about}</span>}
+            </span>{" "}
+            {typeof note === "string" && <span className={styles.note}>{note}</span>}
+            <span className={styles.check}>
+              <Icon name="check" />
+            </span>
+          </label>
+        </div>
       ))}
     </div>
   );

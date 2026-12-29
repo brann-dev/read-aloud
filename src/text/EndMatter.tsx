@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { useBackend } from "../backend/context";
 import { libraryQuery } from "../backend/live";
+import { useSpeed } from "../backend/speed";
 import type { Place } from "../backend/types";
 import { nextToHear } from "../library/order";
 import { Icon } from "../ui/Icon";
@@ -15,6 +16,7 @@ type Props = { id: number; onListen: (id: number, place?: Place) => void };
 /** Under the last line, once it has been heard. */
 export function EndMatter({ id, onListen }: Props) {
   const { data: library } = useSuspenseQuery(libraryQuery(useBackend()));
+  const speed = useSpeed();
   const next = nextToHear(library.entries, id);
   const section = useRef<HTMLElement>(null);
 
@@ -46,7 +48,7 @@ export function EndMatter({ id, onListen }: Props) {
           <p className="small">
             {words.library.fromAndLength(
               words.library.from(next),
-              words.player.length(next.estimatedMs),
+              words.player.length(next.estimatedMs / speed),
             )}
           </p>
           <Link

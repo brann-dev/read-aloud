@@ -5,8 +5,9 @@ import type { CSSProperties } from "react";
 
 import { isSounding, openIfSilent } from "../backend/actions";
 import { useBackend } from "../backend/context";
-import type { Entry } from "../backend/types";
-import { PlayingTimeLeft } from "../player/Times";
+import { useSpeed } from "../backend/speed";
+import type { Entry, Speed } from "../backend/types";
+import { TimeLeft } from "../player/Times";
 import type { NowReading } from "../player/useNowReading";
 import { Icon } from "../ui/Icon";
 import { PlayingMark } from "../ui/PlayingMark";
@@ -36,6 +37,7 @@ type Openable = Exclude<Entry, { state: "failed" }>;
 function OpenableRow({ entry, now, shown }: Props & { entry: Openable }) {
   const backend = useBackend();
   const client = useQueryClient();
+  const speed = useSpeed();
   const sounding = now !== null && isSounding(now.heard.playback);
   const finished = entry.state === "ready" && entry.progress.state === "finished";
   return (
@@ -63,13 +65,13 @@ function OpenableRow({ entry, now, shown }: Props & { entry: Openable }) {
             <Title>{entry.title}</Title>
           </span>
           {entry.state === "ready" && (
-            <span className={styles.length}>{words.player.length(entry.estimatedMs)}</span>
+            <span className={styles.length}>{words.player.length(entry.estimatedMs / speed)}</span>
           )}
         </span>
         <span className={styles.line}>
           <span className={styles.from}>{words.library.from(entry)}</span>
           <span className={styles.status}>
-            <Status entry={entry} now={sounding ? now : null} />
+            <Status entry={entry} now={now} speed={speed} />
           </span>
         </span>
       </Link>
@@ -79,16 +81,21 @@ function OpenableRow({ entry, now, shown }: Props & { entry: Openable }) {
   );
 }
 
-/** Where the listener is in it. `now` is there while the voice is speaking it. */
-function Status({ entry, now }: { entry: Openable; now: NowReading | null }) {
+type StatusProps = { entry: Openable; now: NowReading | null; speed: Speed };
+
+/** Where the listener is in it: by the player's clock, when it is the one in the player. */
+function Status({ entry, now, speed }: StatusProps) {
   if (entry.state === "reading") return words.library.readingIn;
+  const { progress } = entry;
   if (now !== null && now.chapter !== null) {
     const { document, line } = now.chapter;
     const { length } = document.chapters;
-    if (length > 1) return words.library.playingChapter(now.reading.chapter, length);
-    return <PlayingTimeLeft line={line} heard={now.heard} />;
+    const playing = isSounding(now.heard.playback);
+    if (playing && length > 1) return words.library.playingChapter(now.reading.chapter, length);
+    if (length === 1 && (playing || progress.state === "started")) {
+      return <TimeLeft line={line} heard={now.heard} playing={playing} />;
+    }
   }
-  const { progress } = entry;
   switch (progress.state) {
     case "not-started":
       return words.library.notStarted;
@@ -97,7 +104,7 @@ function Status({ entry, now }: { entry: Openable; now: NowReading | null }) {
     case "started":
       return progress.chapters > 1
         ? words.chapters.of(progress.chapter, progress.chapters)
-        : words.player.timeLeft(progress.leftMs);
+        : words.player.timeLeft(progress.leftMs / speed);
   }
 }
 

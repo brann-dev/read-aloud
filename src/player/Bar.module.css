@@ -155,11 +155,6 @@
   padding: 0 10px 14px 0;
 }
 
-/* Before the voices are here there is none to choose. */
-.options:empty {
-  display: none;
-}
-
 .option {
   position: relative;
   display: grid;
@@ -170,6 +165,7 @@
 }
 
 .value {
+  font-variant-numeric: tabular-nums;
   font-size: var(--t-pop);
   font-weight: 600;
   line-height: 26px;
@@ -313,7 +309,7 @@
     font-size: 0.875rem;
   }
 
-  .options:not(:empty) {
+  .options {
     gap: 0;
     justify-content: stretch;
     margin: 4px 12px 0;

@@ -47,16 +47,28 @@ Put them out for an hour the first day, two the second, and leave them out on th
 /** Each: what `?fake=` says, and what is done until the picture can be taken. */
 const STATES = {
   "first-run-welcome": ["", (page) => page.see("Get started")],
+  "first-run-voices": ["", async (page) => {
+    await page.press("Get started");
+    await page.press("Play a sample of Heart");
+    await page.see(/Getting the voices ready: 3\d of/);
+  }],
   "first-run-add": ["", async (page) => {
     await page.press("Get started");
+    await page.press("Use this voice");
     await page.see(/Getting the voices ready: 6\d of/);
   }],
   "first-run-almost-ready": ["", async (page) => {
     await page.press("Get started");
+    await page.press("Use this voice");
     await page.press(/^Try a short story/);
     await page.see(/Almost ready: 8\d of/);
   }],
   "first-run-no-internet": ["offline", async (page) => {
+    await page.press("Get started");
+    await page.press("Use this voice");
+    await page.see("Try again");
+  }],
+  "first-run-voices-no-internet": ["offline", async (page) => {
     await page.press("Get started");
     await page.see("Try again");
   }],
@@ -132,7 +144,17 @@ const STATES = {
   "player-voice": ["desk", async (page) => {
     await page.press("Play");
     await page.speaking("retired");
-    await page.press(/^Heart Voice/);
+    await page.press("Heart Voice");
+  }],
+  "player-voice-sample": ["desk", async (page) => {
+    await page.press("Play");
+    await page.speaking("retired");
+    await page.press("Heart Voice");
+    await page.press("Play a sample of Emma");
+  }],
+  "player-speed": ["desk", async (page) => {
+    await page.press("1× Speed");
+    await page.press(/^1.5×/);
   }],
   "player-finished": ["desk", async (page) => {
     await page.press("She was right more often than the radio.");
@@ -159,7 +181,7 @@ const STATES = {
   "text-largest": ["desk", (page) => page.press("Extra large")],
   settings: ["desk", async (page) => {
     await page.go("#/settings");
-    await page.see(/American woman/);
+    await page.press("Play a sample of Michael");
   }],
   "settings-end": ["desk", async (page) => {
     await page.go("#/settings");

@@ -42,7 +42,7 @@ export function isSounding({ state }: Playback): boolean {
 }
 
 /** Makes this the document that is read. Whatever was playing stops. */
-export async function openDocument(
+async function openDocument(
   backend: Backend,
   client: QueryClient,
   id: number,
@@ -159,7 +159,9 @@ function speechFailed(client: QueryClient, error: unknown, asked: Place | undefi
  * reading already. For a voice that has just been chosen: the way to hear it is to hear it.
  */
 export function speakIfSilent(backend: Backend, client: QueryClient): void {
-  // With no document there is nothing to say in the new voice.
+  // With no document there is nothing to say in the new voice, and before the voices are
+  // here nothing to say it with.
+  if (client.getQueryData<Setup>(keys.setup)?.state !== "ready") return;
   if ((client.getQueryData<Reading | null>(keys.reading) ?? null) === null) return;
   const state = client.getQueryData<Heard>(keys.playback)?.playback.state;
   if (state !== "idle" && state !== "paused" && state !== "finished") return;

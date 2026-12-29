@@ -22,9 +22,10 @@ export function Times({ line, heard }: Props) {
 }
 
 /** The same time left, for the library, so that the two never differ by a second. */
-export function PlayingTimeLeft({ line, heard }: Props) {
+export function TimeLeft({ line, heard, playing }: Props & { playing: boolean }) {
   const seconds = useSecondsHeard({ line, heard });
-  return words.library.playing(words.player.timeLeft(line.totalMs - seconds * 1000));
+  const left = words.player.timeLeft(line.totalMs - seconds * 1000);
+  return playing ? words.library.playing(left) : left;
 }
 
 function useSecondsHeard({ line, heard }: Props): number {

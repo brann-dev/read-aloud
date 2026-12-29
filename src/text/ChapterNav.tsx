@@ -1,3 +1,4 @@
+import { useSpeed } from "../backend/speed";
 import type { Chapter } from "../backend/types";
 import { Icon } from "../ui/Icon";
 import { PlayingMark } from "../ui/PlayingMark";
@@ -17,6 +18,7 @@ type Props = {
 
 /** Which chapter this is, on a button that opens the list; the one before, and the next. */
 export function ChapterNav({ chapters, shown, sounding, onShow }: Props) {
+  const speed = useSpeed();
   return (
     <nav className={styles.nav} aria-label={words.chapters.all}>
       <Turn
@@ -59,7 +61,7 @@ export function ChapterNav({ chapters, shown, sounding, onShow }: Props) {
                     )}
                   </span>
                   <span className={styles.title}>{title ?? words.chapters.unnamed(chapter)}</span>
-                  <span className={styles.length}>{words.player.length(estimatedMs)}</span>
+                  <span className={styles.length}>{words.player.length(estimatedMs / speed)}</span>
                 </button>
               </li>
             ))}

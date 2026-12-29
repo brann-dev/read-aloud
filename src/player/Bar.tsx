@@ -15,6 +15,7 @@ import { announcement, voicesReady, waitingWords } from "./control";
 import type { Control } from "./control";
 import { MainButton } from "./MainButton";
 import { QuietBar } from "./QuietBar";
+import { SpeedSetting } from "./SpeedSetting";
 import { Strip } from "./Strip";
 import { Times } from "./Times";
 import type { NowReading } from "./useNowReading";
@@ -26,15 +27,19 @@ type Props = {
   transport: Transport;
   /** The document that is on the screen is the one that is read. */
   onScreen: boolean;
+  /** The page above says what became of the voices. */
+  saidAbove: boolean;
 };
 
 /** The foot of the window: what is being read, and everything that moves the voice. */
-export function Bar({ now, transport, onScreen }: Props) {
-  if (now === null) return <QuietBar />;
+export function Bar({ now, transport, onScreen, saidAbove }: Props) {
+  if (now === null) return <QuietBar saidAbove={saidAbove} />;
   return <ReadingBar now={now} transport={transport} onScreen={onScreen} />;
 }
 
-function ReadingBar({ now, transport, onScreen }: Props & { now: NowReading }) {
+type ReadingBarProps = Pick<Props, "transport" | "onScreen"> & { now: NowReading };
+
+function ReadingBar({ now, transport, onScreen }: ReadingBarProps) {
   const { reading, heard, control, chapter } = now;
   const line = chapter?.line ?? null;
   const calls = useVoiceCalls();
@@ -61,7 +66,6 @@ function ReadingBar({ now, transport, onScreen }: Props & { now: NowReading }) {
         className={styles.now}
         to="/read/$id"
         params={{ id: reading.id }}
-        activeProps={{}}
         aria-label={words.player.showText(reading.title, where)}
         onClick={() => calls.tell("show")}
       >
@@ -90,8 +94,9 @@ function ReadingBar({ now, transport, onScreen }: Props & { now: NowReading }) {
         </div>
         <StepButton step="forward" control={control} transport={transport} />
       </div>
-      {/* Speed and the sleep timer will stand here too, one on either side. */}
+      {/* The sleep timer will stand here too, at the end. */}
       <div className={styles.options}>
+        <SpeedSetting />
         <VoiceSetting />
       </div>
     </section>

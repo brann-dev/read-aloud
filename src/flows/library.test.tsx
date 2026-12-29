@@ -68,6 +68,13 @@ describe("the column", () => {
     expect(row("Middlemarch").textContent).toMatch(/Chapter 4 of 86$/);
   });
 
+  test("the one in the player has as much left there as here, also while it is paused", async () => {
+    await startDesk();
+    const left = /\d min \d\d left/;
+    const inPlayer = screen.getByRole("region", { name: "Player" }).textContent?.match(left)?.[0];
+    expect(row(LIGHTHOUSE).textContent?.match(left)?.[0]).toBe(inPlayer);
+  });
+
   test("a problem with the whole library is said above it", async () => {
     await startDesk({ fake: "desk-damaged" });
     expect(screen.getByText(/^Your library was damaged/)).toBeTruthy();

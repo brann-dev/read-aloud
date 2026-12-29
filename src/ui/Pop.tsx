@@ -9,16 +9,17 @@ type Props = {
   title: string;
   /** What is on the button that opens it. */
   button: ReactNode;
-  /** The button's name, where what is on it does not say enough. */
-  buttonName?: string;
   buttonClass: string | undefined;
   /** Where it opens, from the button: above it for the player, below it for the text. */
   opens: "above" | "below";
+  /** For a list of short words. */
+  small?: boolean;
   children: ReactNode | ((close: () => void) => ReactNode);
 };
 
 /** A button that opens a choice beside it. The rest of the window stays usable meanwhile. */
-export function Pop({ title, button, buttonName, buttonClass, opens, children }: Props) {
+export function Pop(props: Props) {
+  const { title, button, buttonClass, opens, small = false, children } = props;
   const [open, setOpen] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -64,7 +65,6 @@ export function Pop({ title, button, buttonName, buttonClass, opens, children }:
         ref={opener}
         className={buttonClass}
         type="button"
-        aria-label={buttonName}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -76,6 +76,7 @@ export function Pop({ title, button, buttonName, buttonClass, opens, children }:
           ref={pop}
           className={styles.pop}
           data-opens={opens}
+          data-small={small}
           role="dialog"
           aria-labelledby={titleId}
           tabIndex={-1}

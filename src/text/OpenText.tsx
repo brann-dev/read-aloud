@@ -7,6 +7,7 @@ import { documentQuery } from "../backend/documents";
 import { currentSentence } from "../backend/heard";
 import { playbackQuery, readingQuery } from "../backend/live";
 import { toProblem } from "../backend/problem";
+import { useSpeed } from "../backend/speed";
 import type { Entry } from "../backend/types";
 import { PageHead } from "../desk/PageHead";
 import { useOnVoiceCall, useVoiceCalls } from "../desk/voiceCalls";
@@ -43,6 +44,7 @@ export function OpenText({ entry, offered }: Props) {
   const listen = useListen();
   const calls = useVoiceCalls();
   const size = textSize.use();
+  const speed = useSpeed();
   useWindowTitle(words.windowTitle(title));
 
   /** The chapter the voice is in, if this is what it reads. */
@@ -87,7 +89,7 @@ export function OpenText({ entry, offered }: Props) {
   const chapters = document?.chapters ?? [];
   const started = voiceAt !== null && playback.state !== "idle";
   const elsewhere = started && playback.state !== "finished" && (follow.away || shown !== voiceAt);
-  const length = words.player.length(entry.estimatedMs);
+  const length = words.player.length(entry.estimatedMs / speed);
   const lead = voiceAt === shown || !offered ? null : (
     <div className={styles.lead}>
       <button className="main-button" type="button" onClick={listenToThis}>

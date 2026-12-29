@@ -67,7 +67,12 @@ export const words = {
         ? `Almost ready: ${megabytes(doneBytes)} of ${megabytes(totalBytes)} MB`
         : "Almost ready…",
     done: "The voices are ready.",
-    notYet: "The voices are not here yet.",
+  },
+
+  pickVoice: {
+    title: "Pick a voice",
+    lede: "Press one to hear it. You can change it later.",
+    use: "Use this voice",
   },
 
   library: {
@@ -193,14 +198,26 @@ export const words = {
     catchingUp: "Catching up…",
 
     voice: "Voice",
-    voiceHint: "Choose one to hear it.",
+    /** With something open, the voice that is chosen reads on in it at once. */
+    voiceHint: (open: boolean): string =>
+      open
+        ? "Play a sample. The voice you choose reads on at once."
+        : "Play a sample, or choose a voice.",
     voiceKind: ({ accent, speaker }: Voice): string => voiceKinds[accent][speaker],
     voiceNow: "Reading now",
+    sample: (name: string) => `Play a sample of ${name}`,
+    stopSample: (name: string) => `Stop the sample of ${name}`,
+    samplePlaying: "Playing",
+
+    speed: "Speed",
+    times: (speed: number) => `${speed}×`,
+    normalSpeed: "Normal",
 
     announce: {
       ready: "Ready to play",
       playing: "Playing",
       paused: "Paused",
+      speed: (speed: number) => `Speed ${speed}×`,
     },
   },
 

@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useSpeech, useStartSetup } from "../backend/actions";
 import { useBackend } from "../backend/context";
 import { documentQuery } from "../backend/documents";
+import { useSpeed } from "../backend/speed";
 import type { Document, Place } from "../backend/types";
 import { useVoiceCalls } from "../desk/voiceCalls";
 import { voicesReady } from "./control";
@@ -31,6 +32,7 @@ export function useTransport(now: NowReading | null): Transport {
   const speech = useSpeech();
   const startSetup = useStartSetup();
   const calls = useVoiceCalls();
+  const speed = useSpeed();
   const able = now !== null && voicesReady(now.control);
 
   function playFrom(place: Place): void {
@@ -95,7 +97,7 @@ export function useTransport(now: NowReading | null): Transport {
       withChapter(chapter, (there) => {
         // Only the voice's chapter has real lengths, so the time is counted from the
         // chapter's own start.
-        const guessed = timeline(there, new Map());
+        const guessed = timeline(there, new Map(), speed);
         const into = ms - chapterStart(line, chapter);
         const sentence = sentenceAt(guessed, chapterStart(guessed, chapter) + into);
         playFrom({ chapter, sentence });

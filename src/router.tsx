@@ -12,10 +12,12 @@ import type { RouterHistory } from "@tanstack/react-router";
 
 import { openIfSilent } from "./backend/actions";
 import { libraryQuery, playbackQuery, readingQuery, setupQuery } from "./backend/live";
+import { speedQuery } from "./backend/speed";
 import type { Backend } from "./backend/types";
 import { Desk } from "./desk/Desk";
 import { LibraryPage } from "./desk/LibraryPage";
 import { startingDocument } from "./desk/start";
+import { PickVoice } from "./first-run/PickVoice";
 import { Welcome } from "./first-run/Welcome";
 import { Settings } from "./settings/Settings";
 import { TextPage } from "./text/TextPage";
@@ -43,6 +45,7 @@ const deskRoute = createRoute({
       queryClient.ensureQueryData(libraryQuery(backend)),
       queryClient.ensureQueryData(readingQuery(backend)),
       queryClient.ensureQueryData(playbackQuery(backend)),
+      queryClient.ensureQueryData(speedQuery(backend)),
     ]);
     // Somebody who has not pressed Get started yet begins there, whatever the address says.
     if (setup.state === "needed" && location.pathname !== "/welcome") {
@@ -74,6 +77,12 @@ const welcomeRoute = createRoute({
   component: Welcome,
 });
 
+const voiceRoute = createRoute({
+  getParentRoute: () => deskRoute,
+  path: "/voice",
+  component: PickVoice,
+});
+
 const libraryRoute = createRoute({
   getParentRoute: () => deskRoute,
   path: "/library",
@@ -101,7 +110,7 @@ const settingsRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  deskRoute.addChildren([startRoute, welcomeRoute, libraryRoute, readRoute, settingsRoute]),
+  deskRoute.addChildren([startRoute, welcomeRoute, voiceRoute, libraryRoute, readRoute, settingsRoute]),
 ]);
 
 /** The address is kept after a #, so that any server, and Tauri's own protocol, will do. */

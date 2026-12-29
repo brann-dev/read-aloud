@@ -4,6 +4,8 @@ export type KeyAction =
   | "forward"
   | "back-paragraph"
   | "forward-paragraph"
+  | "faster"
+  | "slower"
   | "larger"
   | "smaller"
   | "leave";
@@ -49,6 +51,10 @@ export function keyAction(press: KeyPress, focus: Focus): KeyAction | null {
     case "ArrowRight":
       if (focus === "choice") return null;
       return press.shift ? "forward-paragraph" : "forward";
+    case "ArrowUp":
+      return focus === "choice" ? null : "faster";
+    case "ArrowDown":
+      return focus === "choice" ? null : "slower";
     case "Escape":
       return "leave";
     default:
