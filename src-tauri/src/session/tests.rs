@@ -223,6 +223,8 @@ fn removing_the_document_that_is_read_stops_it() {
     stage.session.open(id).unwrap();
     stage.session.play(None);
     stage.until_playing(0, 0);
+    // The speakers are given two at a time: no third is on its way when it is removed.
+    stage.wait("the sentence after it", |stage| stage.given() == 2);
 
     stage.session.remove(other).unwrap();
     assert!(matches!(stage.session.playback(), Playback::Playing(_)), "another one is not its business");
@@ -233,10 +235,9 @@ fn removing_the_document_that_is_read_stops_it() {
     assert!(stage.session.library().unwrap().entries.is_empty());
 
     // Nothing is left to play, and nothing that is left wants to be kept.
-    let given = stage.given();
     stage.session.play(None);
     std::thread::sleep(Duration::from_millis(100));
-    assert_eq!(stage.given(), given);
+    assert_eq!(stage.given(), 2);
     assert_eq!(stage.session.library().unwrap().problem, None);
     assert!(stage.session.open(id).is_err());
 }
