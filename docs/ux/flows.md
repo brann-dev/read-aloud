@@ -121,6 +121,7 @@ they do want to move, the text is the map.
 | Preparing a long document | The lighter fill on the bar grows. Jumping far ahead of it shows "Catching up…" for a few seconds. |
 | Finished | "The end." with **Listen again** and **Back to the library**; the next item in the library is offered if there is one. |
 | Voices not downloaded yet (first run only) | "Almost ready: 80 of 99 MB" in place of Play. |
+| Paused for more than half a minute | Nothing to see. Play then starts the sentence again from its beginning: the speakers were given back, so that a computer left alone can go to sleep. |
 
 **On a phone** (the same screens, served to the phone's browser, milestone 4) the player is
 one column: the text, and the transport in reach of a thumb at the foot. The phone's lock

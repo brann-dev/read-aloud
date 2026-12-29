@@ -4,6 +4,7 @@
 //! but pass on: what the app does is in `session`, and below it in `readaloud-core` and
 //! `readaloud-player`.
 
+mod check;
 mod contract;
 mod session;
 mod settings;
@@ -14,13 +15,16 @@ use std::sync::Arc;
 use readaloud_core::runtime::OnnxRuntime;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use check::PageSeen;
 use contract::{Document, Playback, Problem, Setup, Voice};
 use session::{Event, Places, Session};
 
 type Held<'a> = State<'a, Arc<Session>>;
 
+/// The first thing the page asks.
 #[tauri::command]
-fn setup(session: Held<'_>) -> Setup {
+fn setup(session: Held<'_>, page: State<'_, Arc<PageSeen>>) -> Setup {
+    page.note();
     session.setup()
 }
 
@@ -81,9 +85,20 @@ fn places(app: &AppHandle) -> Result<Places, tauri::Error> {
     })
 }
 
+/// `read-aloud --check FILE`: tries the app as it stands here, writes what was found, and
+/// closes it with 0 when all of it worked.
+fn check_and_close(app: AppHandle, session: Arc<Session>, page: Arc<PageSeen>, report: PathBuf) {
+    let finding = check::run(&session, &page);
+    let text = finding.lines.join("\n") + "\n";
+    eprint!("{text}");
+    let written = std::fs::write(&report, text);
+    app.exit(if finding.passed && written.is_ok() { 0 } else { 1 });
+}
+
 pub fn run() -> Result<(), tauri::Error> {
+    let report = check::report_file(std::env::args_os());
     tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
             let tell = Arc::new(move |event: Event| {
                 // Nobody to tell when the window has gone; the app is closing then.
@@ -92,7 +107,16 @@ pub fn run() -> Result<(), tauri::Error> {
                     Event::Playback(playback) => handle.emit("playback", playback),
                 };
             });
-            app.manage(Session::start(places(app.handle())?, tell));
+            let session = Session::start(places(app.handle())?, tell);
+            let page = Arc::new(PageSeen::default());
+            app.manage(session.clone());
+            app.manage(page.clone());
+            if let Some(report) = report {
+                let app = app.handle().clone();
+                std::thread::Builder::new()
+                    .name("check".to_string())
+                    .spawn(move || check_and_close(app, session, page, report))?;
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

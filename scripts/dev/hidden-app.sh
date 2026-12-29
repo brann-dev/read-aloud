@@ -4,7 +4,9 @@
 # a file, its voices and settings in a folder of its own. Needs cage, grim, wtype, pactl.
 #
 #   npm run tauri build -- --no-bundle
-#   scripts/dev/hidden-app.sh RUN start        RUN is a new, absolute folder for this run
+#   scripts/dev/hidden-app.sh RUN start        RUN is a new, absolute folder for this run;
+#                                              APP_ARGS="--check FILE" in front makes the
+#                                              app try itself, and RUN/exit is how it ended
 #   scripts/dev/hidden-app.sh RUN shot NAME    a picture of the window: RUN/NAME.png
 #   scripts/dev/hidden-app.sh RUN keys ARGS... wtype ARGS, in that display only
 #   scripts/dev/hidden-app.sh RUN route        where the app's sound goes; run it right after
@@ -54,7 +56,8 @@ echo \$\$ > "$RUN/app.pid"
 wtype -s 86400000 &
 echo \$! > "$RUN/keyboard.pid"
 sleep 0.3
-exec "$APP"
+"$APP" ${APP_ARGS:-}
+echo \$? > "$RUN/exit"
 INSIDE
     chmod +x "$RUN/inside.sh"
     env XDG_DATA_HOME="$RUN/data" XDG_CONFIG_HOME="$RUN/config" PIPEWIRE_NODE=readaloud_test \
