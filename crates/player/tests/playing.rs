@@ -1,10 +1,14 @@
-//! The player, heard through an output that plays nothing, twenty times faster than
-//! speakers would, with an engine that "speaks" a second for every letter. A sentence of
-//! two letters is then a tenth of a second here: long enough for the player to see it.
+//! The player, heard through an output that plays nothing, with an engine that "speaks" a
+//! second for every letter.
+//!
+//! Nothing here depends on how quick the computer is. A test that lets a text play to its
+//! end uses an output twenty times faster than speakers, and asks only for what must have
+//! been reported however late the player looked. A test that does something in the middle
+//! of a sentence uses a clock that stands still until the test moves it.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use readaloud_core::speech::{SpeechEngine, SpeechError, Utterance, Voice, WordTiming};
@@ -14,6 +18,16 @@ use readaloud_player::{Line, Output, OutputError, Player, Problem, Silent, Statu
 struct Fake {
     /// Every sentence it was asked for, with the voice.
     asked: Mutex<Vec<(String, String)>>,
+    /// While this is true it is still thinking, and answers nobody.
+    thinking: Mutex<bool>,
+    answered: Condvar,
+}
+
+impl Fake {
+    fn think(&self, on: bool) {
+        *self.thinking.lock().unwrap() = on;
+        self.answered.notify_all();
+    }
 }
 
 impl SpeechEngine for Fake {
@@ -28,6 +42,7 @@ impl SpeechEngine for Fake {
     }
     fn speak(&self, text: &str, voice: &str) -> Result<Utterance, SpeechError> {
         self.asked.lock().unwrap().push((text.to_string(), voice.to_string()));
+        drop(self.answered.wait_while(self.thinking.lock().unwrap(), |thinking| *thinking).unwrap());
         if text.starts_with("fail") {
             return Err(SpeechError::Model("it would not speak".to_string()));
         }
@@ -41,30 +56,91 @@ impl SpeechEngine for Fake {
     }
 }
 
+/// What the test can see of the speakers.
+#[derive(Default)]
+struct Speakers {
+    missing: AtomicBool,
+    opened: AtomicUsize,
+    closed: AtomicUsize,
+    /// Sounds given to them, since the start.
+    given: AtomicUsize,
+}
+
+/// A silent output that counts.
+struct Counted {
+    silent: Silent,
+    speakers: Arc<Speakers>,
+}
+
+impl Output for Counted {
+    fn append(&mut self, samples: Vec<f32>, sample_rate: u32) {
+        self.silent.append(samples, sample_rate);
+        self.speakers.given.fetch_add(1, Ordering::SeqCst);
+    }
+    fn waiting(&mut self) -> usize {
+        self.silent.waiting()
+    }
+    fn position(&mut self) -> Duration {
+        self.silent.position()
+    }
+    fn pause(&mut self) {
+        self.silent.pause();
+    }
+    fn resume(&mut self) {
+        self.silent.resume();
+    }
+    fn clear(&mut self) {
+        self.silent.clear();
+    }
+    fn healthy(&self) -> bool {
+        self.silent.healthy()
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.speakers.closed.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
 struct Stage {
     player: Player,
     engine: Arc<Fake>,
     heard: Receiver<Status>,
-    speakers_work: Arc<AtomicBool>,
-    /// How often the speakers were opened.
-    opened: Arc<AtomicUsize>,
+    speakers: Arc<Speakers>,
+    /// The time by which the output goes, where the test moves it.
+    clock: Option<Arc<Mutex<Instant>>>,
 }
 
 const SPEED: f64 = 20.0;
-const PATIENCE: Duration = Duration::from_secs(5);
+/// Only a player that is broken takes this long over anything.
+const PATIENCE: Duration = Duration::from_secs(20);
 
+/// The sounds go by the computer's clock, twenty times faster than they would.
 fn stage(sentences: &[&str]) -> Stage {
+    set_up(sentences, None)
+}
+
+/// The sounds go on only when the test says [`Stage::forward`].
+fn held_stage(sentences: &[&str]) -> Stage {
+    set_up(sentences, Some(Arc::new(Mutex::new(Instant::now()))))
+}
+
+fn set_up(sentences: &[&str], clock: Option<Arc<Mutex<Instant>>>) -> Stage {
     let (tell, heard) = channel();
-    let speakers_work = Arc::new(AtomicBool::new(true));
-    let work = speakers_work.clone();
-    let opened = Arc::new(AtomicUsize::new(0));
-    let count = opened.clone();
-    let open = move || -> Result<Box<dyn Output>, OutputError> {
-        if work.load(Ordering::SeqCst) {
-            count.fetch_add(1, Ordering::SeqCst);
-            Ok(Box::new(Silent::new(SPEED)))
-        } else {
-            Err(OutputError::NoDevice("unplugged".to_string()))
+    let speakers = Arc::new(Speakers::default());
+    let open = {
+        let (speakers, clock) = (speakers.clone(), clock.clone());
+        move || -> Result<Box<dyn Output>, OutputError> {
+            if speakers.missing.load(Ordering::SeqCst) {
+                return Err(OutputError::NoDevice("unplugged".to_string()));
+            }
+            speakers.opened.fetch_add(1, Ordering::SeqCst);
+            let silent = match clock.clone() {
+                Some(clock) => Silent::with_clock(1.0, Box::new(move || *clock.lock().unwrap())),
+                None => Silent::new(SPEED),
+            };
+            Ok(Box::new(Counted { silent, speakers: speakers.clone() }))
         }
     };
     let player = Player::start(open, "first".to_string(), move |status: &Status| {
@@ -72,8 +148,12 @@ fn stage(sentences: &[&str]) -> Stage {
     });
     let engine = Arc::new(Fake::default());
     player.set_engine(engine.clone());
-    player.load(sentences.iter().map(|text| Line { text: (*text).to_string(), pause_after_ms: 0 }).collect());
-    Stage { player, engine, heard, speakers_work, opened }
+    player.load(sentences.iter().map(|text| line(text)).collect());
+    Stage { player, engine, heard, speakers, clock }
+}
+
+fn line(text: &str) -> Line {
+    Line { text: text.to_string(), pause_after_ms: 0 }
 }
 
 impl Stage {
@@ -102,6 +182,47 @@ impl Stage {
         )
     }
 
+    fn until_finished(&self) -> Vec<Status> {
+        self.until("the end", |status| *status == Status::Finished)
+    }
+
+    /// Pauses, and says where that was.
+    fn pause(&self) -> readaloud_player::Spoken {
+        self.player.pause();
+        let seen = self.until("the pause", |status| matches!(status, Status::Paused(_)));
+        let Some(Status::Paused(paused)) = seen.last() else { unreachable!() };
+        paused.clone()
+    }
+
+    /// Moves the time by which the sounds go.
+    fn forward(&self, ms: u64) {
+        *self.clock.as_ref().unwrap().lock().unwrap() += Duration::from_millis(ms);
+    }
+
+    /// Waits for something that no status tells of.
+    fn wait(&self, what: &str, there: impl Fn(&Self) -> bool) {
+        let deadline = Instant::now() + PATIENCE;
+        while !there(self) {
+            assert!(Instant::now() < deadline, "waited for {what}");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// Until this many sounds in all have been given to the speakers.
+    fn wait_for_sounds(&self, count: usize) {
+        self.wait("the sounds", |stage| stage.speakers.given.load(Ordering::SeqCst) >= count);
+    }
+
+    fn wait_until_given_back(&self) {
+        self.wait("the speakers to be given back", |stage| {
+            stage.speakers.closed.load(Ordering::SeqCst) == stage.opened()
+        });
+    }
+
+    fn opened(&self) -> usize {
+        self.speakers.opened.load(Ordering::SeqCst)
+    }
+
     fn asked(&self) -> Vec<(String, String)> {
         self.engine.asked.lock().unwrap().clone()
     }
@@ -122,7 +243,7 @@ fn every_sentence_is_played_in_order_and_then_it_is_finished() {
     let stage = stage(&["aa", "bbb", "cc", "dd"]);
     assert_eq!(stage.player.status(), Status::Idle);
     stage.player.play(None);
-    let seen = stage.until("the end", |status| *status == Status::Finished);
+    let seen = stage.until_finished();
     assert_eq!(played(&seen), [0, 1, 2, 3]);
     assert_eq!(seen.first(), Some(&Status::Preparing { sentence: 0 }), "it says it is getting ready first");
     assert_eq!(stage.player.status(), Status::Finished);
@@ -150,52 +271,71 @@ fn the_silence_after_a_sentence_is_part_of_its_length() {
 }
 
 #[test]
+fn sentences_that_ended_between_two_looks_are_reported_in_order() {
+    let stage = held_stage(&["aa", "bb", "cc", "dd", "ee"]);
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    // Both of the sounds that were given to the output are over at the next look.
+    stage.forward(60_000);
+    stage.wait_for_sounds(4);
+    stage.forward(60_000);
+    stage.wait_for_sounds(5);
+    stage.forward(60_000);
+    assert_eq!(played(&stage.until_finished()), [0, 1, 2, 3, 4]);
+}
+
+#[test]
+fn a_command_is_about_the_sentence_heard_then_and_not_the_one_seen_last() {
+    let stage = held_stage(&["aa", "bb", "cc"]);
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    stage.forward(2500);
+    let paused = stage.pause();
+    assert_eq!((paused.sentence, paused.position_ms), (1, 500));
+}
+
+#[test]
 fn pausing_keeps_the_place_and_playing_carries_on_from_it() {
-    let long = "x".repeat(8); // eight seconds: 400 ms here
-    let stage = stage(&[&long, "bb"]);
+    let stage = held_stage(&["aaaaaaaa", "bb"]);
     stage.player.play(None);
     stage.until_playing(0);
-    std::thread::sleep(Duration::from_millis(60));
-    stage.player.pause();
-    let seen = stage.until("the pause", |status| matches!(status, Status::Paused(_)));
-    let Some(Status::Paused(paused)) = seen.last() else { unreachable!() };
-    assert_eq!(paused.sentence, 0);
-    assert!(paused.position_ms >= 800 && paused.position_ms < 8000, "paused at {} ms", paused.position_ms);
+    stage.forward(1200);
+    let paused = stage.pause();
+    assert_eq!((paused.sentence, paused.position_ms), (0, 1200));
 
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(matches!(stage.player.status(), Status::Paused(_)), "nothing moves while it is paused");
-
+    stage.forward(60_000);
     stage.player.play(None);
     let seen = stage.until_playing(0);
     let Some(Status::Playing(resumed)) = seen.last() else { unreachable!() };
-    assert!(resumed.position_ms >= paused.position_ms, "it carried on, it did not start again");
-    let seen = stage.until("the end", |status| *status == Status::Finished);
-    assert_eq!(played(&seen), [1]);
+    assert_eq!(resumed.position_ms, 1200, "nothing moved while it was paused, and it did not start again");
+    stage.wait_for_sounds(2);
+    stage.forward(60_000);
+    assert_eq!(played(&stage.until_finished()), [1]);
     assert_eq!(stage.asked().len(), 2, "nothing was spoken twice");
 }
 
 #[test]
 fn pausing_before_anything_is_heard_is_a_pause_at_that_sentence() {
     let stage = stage(&["aa", "bb"]);
-    // No engine can be this quick: the pause arrives in the same look as the play.
+    stage.engine.think(true);
     stage.player.play(Some(1));
-    stage.player.pause();
-    let seen = stage.until("the pause", |status| matches!(status, Status::Paused(_)));
-    let Some(Status::Paused(paused)) = seen.last() else { unreachable!() };
+    let paused = stage.pause();
     assert_eq!((paused.sentence, paused.duration_ms), (1, 0));
+    stage.engine.think(false);
     stage.player.play(None);
-    let seen = stage.until("the end", |status| *status == Status::Finished);
-    assert_eq!(played(&seen), [1]);
+    assert_eq!(played(&stage.until_finished()), [1]);
 }
 
 #[test]
 fn it_jumps_to_the_sentence_that_was_asked_for() {
-    let long = "x".repeat(8);
-    let stage = stage(&[&long, &long, "cc", "dd"]);
+    let stage = held_stage(&["aa", "bb", "cc", "dd"]);
     stage.player.play(None);
     stage.until_playing(0);
+    stage.wait_for_sounds(2);
     stage.player.play(Some(2));
-    let seen = stage.until("the end", |status| *status == Status::Finished);
+    stage.wait_for_sounds(4);
+    stage.forward(60_000);
+    let seen = stage.until_finished();
     assert_eq!(played(&seen), [2, 3]);
     assert!(seen.contains(&Status::Preparing { sentence: 2 }));
 }
@@ -210,42 +350,47 @@ fn a_sentence_that_does_not_exist_is_not_jumped_to() {
 
 #[test]
 fn a_new_voice_says_the_sentence_being_heard_again() {
-    let long = "x".repeat(8);
-    let stage = stage(&["aa", &long, "cc"]);
+    let stage = held_stage(&["aa", "bb", "cc"]);
     stage.player.play(None);
+    stage.wait_for_sounds(2);
+    stage.forward(2500);
     stage.until_playing(1);
+    // Two have been given in the first voice, and the third before the voice is changed.
+    stage.wait_for_sounds(3);
     stage.player.set_voice("second".to_string());
-    let seen = stage.until("the end", |status| *status == Status::Finished);
-    assert_eq!(played(&seen), [1, 2]);
+    stage.wait_for_sounds(5);
+    stage.forward(60_000);
+    assert_eq!(played(&stage.until_finished()), [1, 2]);
     let asked = stage.asked();
-    assert!(asked.contains(&(long.clone(), "first".to_string())));
-    assert!(asked.contains(&(long, "second".to_string())));
-    assert_eq!(asked.last(), Some(&("cc".to_string(), "second".to_string())));
+    let said = |text: &str, voice: &str| (text.to_string(), voice.to_string());
+    assert!(asked.contains(&said("bb", "first")));
+    assert_eq!(asked[asked.len() - 2..], [said("bb", "second"), said("cc", "second")]);
 }
 
 #[test]
 fn listening_again_after_the_end_starts_at_the_beginning() {
     let stage = stage(&["aa", "bb"]);
     stage.player.play(None);
-    stage.until("the end", |status| *status == Status::Finished);
+    stage.until_finished();
     stage.player.play(None);
-    let seen = stage.until("the end", |status| *status == Status::Finished);
+    let seen = stage.until_finished();
     assert_eq!(played(&seen), [0, 1]);
 }
 
 #[test]
 fn a_new_text_stops_the_old_one() {
-    let long = "x".repeat(8);
-    let stage = stage(&[&long, &long]);
+    let stage = held_stage(&["aa", "bb"]);
     stage.player.play(None);
     stage.until_playing(0);
-    stage.player.load(vec![Line { text: "new".to_string(), pause_after_ms: 0 }]);
+    stage.player.load(vec![line("new")]);
     stage.until("it to stop", |status| *status == Status::Idle);
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(stage.player.status(), Status::Idle, "it does not start the new text by itself");
+    let given = stage.speakers.given.load(Ordering::SeqCst);
     stage.player.play(None);
-    let seen = stage.until("the end", |status| *status == Status::Finished);
-    assert_eq!(played(&seen), [0]);
+    stage.wait_for_sounds(given + 1);
+    stage.forward(60_000);
+    assert_eq!(played(&stage.until_finished()), [0]);
     assert_eq!(stage.asked().last(), Some(&("new".to_string(), "first".to_string())));
 }
 
@@ -253,7 +398,7 @@ fn a_new_text_stops_the_old_one() {
 fn one_sentence_that_cannot_be_spoken_is_left_out() {
     let stage = stage(&["aa", "fail", "cc"]);
     stage.player.play(None);
-    let seen = stage.until("the end", |status| *status == Status::Finished);
+    let seen = stage.until_finished();
     assert_eq!(played(&seen), [0, 2]);
 }
 
@@ -274,7 +419,7 @@ fn three_in_a_row_that_cannot_be_spoken_stop_it_with_the_reason() {
 #[test]
 fn no_speakers_is_said_and_it_plays_once_they_are_back() {
     let stage = stage(&["aa", "bb"]);
-    stage.speakers_work.store(false, Ordering::SeqCst);
+    stage.speakers.missing.store(true, Ordering::SeqCst);
     stage.player.play(None);
     let seen = stage.until("the failure", |status| matches!(status, Status::Failed { .. }));
     assert!(
@@ -282,9 +427,9 @@ fn no_speakers_is_said_and_it_plays_once_they_are_back() {
         "{seen:?}"
     );
 
-    stage.speakers_work.store(true, Ordering::SeqCst);
+    stage.speakers.missing.store(false, Ordering::SeqCst);
     stage.player.play(None);
-    let seen = stage.until("the end", |status| *status == Status::Finished);
+    let seen = stage.until_finished();
     assert_eq!(played(&seen), [0, 1]);
 }
 
@@ -293,63 +438,52 @@ fn the_speakers_are_given_back_after_the_end_and_taken_again_to_listen_again() {
     let stage = stage(&["aa", "bb"]);
     stage.player.rest_after(Duration::from_millis(50));
     stage.player.play(None);
-    stage.until("the end", |status| *status == Status::Finished);
-    assert_eq!(stage.opened.load(Ordering::SeqCst), 1);
+    stage.until_finished();
+    assert_eq!(stage.opened(), 1);
 
-    std::thread::sleep(Duration::from_millis(200));
+    stage.wait_until_given_back();
     stage.player.play(None);
-    let seen = stage.until("the end again", |status| *status == Status::Finished);
-    assert_eq!(played(&seen), [0, 1]);
-    assert_eq!(stage.opened.load(Ordering::SeqCst), 2);
+    assert_eq!(played(&stage.until_finished()), [0, 1]);
+    assert_eq!(stage.opened(), 2);
 }
 
 #[test]
 fn after_a_long_pause_the_sentence_starts_again() {
-    // Long enough that a slow computer is still in it when the pause comes.
-    let long = "b".repeat(60);
-    let stage = stage(&["aa", &long, "cc"]);
+    let stage = held_stage(&["aa", "bbbb", "cc"]);
     stage.player.rest_after(Duration::from_millis(50));
     stage.player.play(Some(1));
-    stage.until(
-        "the second sentence",
-        |status| matches!(status, Status::Playing(spoken) if spoken.sentence == 1),
-    );
-    std::thread::sleep(Duration::from_millis(100));
-    stage.player.pause();
-    let seen = stage.until("the pause", |status| matches!(status, Status::Paused(_)));
-    let Some(Status::Paused(paused)) = seen.last() else { panic!("{seen:?}") };
-    assert_eq!(paused.sentence, 1);
-    assert!(paused.position_ms >= 1000, "{paused:?}");
+    stage.until_playing(1);
+    stage.forward(1500);
+    let paused = stage.pause();
+    assert_eq!((paused.sentence, paused.position_ms), (1, 1500));
 
-    std::thread::sleep(Duration::from_millis(200));
+    stage.wait_until_given_back();
     stage.player.play(None);
     let seen = stage.until("the sentence again", |status| matches!(status, Status::Playing(_)));
-    let Some(Status::Playing(again)) = seen.last() else { panic!("{seen:?}") };
+    let Some(Status::Playing(again)) = seen.last() else { unreachable!() };
     assert_eq!((again.sentence, again.position_ms), (1, 0), "{seen:?}");
-    assert_eq!(stage.opened.load(Ordering::SeqCst), 2);
+    assert_eq!(stage.opened(), 2);
 }
 
 #[test]
-fn a_short_pause_keeps_the_speakers_and_the_place() {
-    let long = "a".repeat(60);
-    let stage = stage(&[&long]);
+fn a_short_pause_keeps_the_speakers() {
+    let stage = held_stage(&["aaaa"]);
     stage.player.play(None);
-    stage.until("the sentence", |status| matches!(status, Status::Playing(_)));
-    std::thread::sleep(Duration::from_millis(100));
-    stage.player.pause();
-    stage.until("the pause", |status| matches!(status, Status::Paused(_)));
+    stage.until_playing(0);
+    stage.forward(1500);
+    stage.pause();
     std::thread::sleep(Duration::from_millis(100));
     stage.player.play(None);
-    let seen = stage.until("the sentence again", |status| matches!(status, Status::Playing(_)));
-    let Some(Status::Playing(spoken)) = seen.last() else { panic!("{seen:?}") };
-    assert!(spoken.position_ms >= 1000, "{spoken:?}");
-    assert_eq!(stage.opened.load(Ordering::SeqCst), 1);
+    let seen = stage.until_playing(0);
+    let Some(Status::Playing(spoken)) = seen.last() else { unreachable!() };
+    assert_eq!(spoken.position_ms, 1500);
+    assert_eq!(stage.opened(), 1);
 }
 
 #[test]
 fn trying_again_without_speakers_is_heard_and_fails_again() {
     let stage = stage(&["aa"]);
-    stage.speakers_work.store(false, Ordering::SeqCst);
+    stage.speakers.missing.store(true, Ordering::SeqCst);
     stage.player.play(None);
     stage.until("the failure", |status| matches!(status, Status::Failed { .. }));
 
@@ -374,7 +508,7 @@ fn without_voices_it_says_they_are_not_ready() {
     let player = Player::start(open, "first".to_string(), move |status: &Status| {
         let _ = tell.send(status.clone());
     });
-    player.load(vec![Line { text: "aa".to_string(), pause_after_ms: 0 }]);
+    player.load(vec![line("aa")]);
     player.play(None);
     let mut seen = Vec::new();
     while let Ok(status) = heard.recv_timeout(PATIENCE) {

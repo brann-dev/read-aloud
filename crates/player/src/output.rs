@@ -28,7 +28,7 @@ pub trait Output {
 }
 
 /// What time it is.
-type Clock = Box<dyn Fn() -> Instant + Send>;
+pub type Clock = Box<dyn Fn() -> Instant + Send>;
 
 /// Plays nothing, at the right pace: a sound takes as long as it would through speakers,
 /// or `speed` times shorter.
@@ -48,7 +48,7 @@ impl Silent {
     }
 
     /// With a clock other than the computer's, for a test that moves the time itself.
-    fn with_clock(speed: f64, clock: Clock) -> Self {
+    pub fn with_clock(speed: f64, clock: Clock) -> Self {
         Self {
             speed: speed.max(0.001),
             sounds: VecDeque::new(),

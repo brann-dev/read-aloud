@@ -225,7 +225,12 @@ where
         loop {
             match inbox.recv_timeout(LOOK_EVERY) {
                 Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => return,
-                Ok(command) => self.obey(command),
+                Ok(command) => {
+                    // What has ended since the last look comes first: a command is about the
+                    // sentence that is being heard now.
+                    self.look();
+                    self.obey(command);
+                }
                 Err(RecvTimeoutError::Timeout) => {}
             }
             self.look();
@@ -335,18 +340,19 @@ where
         }
         let Some(output) = self.output.as_mut() else { return };
 
+        // Several short sentences can end between two looks, and each is reported all the same:
+        // whoever listens follows the voice by these reports.
         let waiting = output.waiting();
-        let mut moved_on = false;
+        let position_ms = position_ms(output.as_mut());
         while self.sounding.len() > waiting {
-            if let Some(finished) = self.sounding.pop_front() {
-                self.at = finished.sentence + 1;
-                moved_on = true;
+            let Some(finished) = self.sounding.pop_front() else { break };
+            self.at = finished.sentence + 1;
+            if let Some(next) = self.sounding.front() {
+                self.at = next.sentence;
+                let over = self.sounding.len() > waiting;
+                let position_ms = if over { next.duration_ms } else { position_ms };
+                self.set(Status::Playing(Spoken { position_ms, ..next.clone() }));
             }
-        }
-        if moved_on && let Some(heard) = self.sounding.front() {
-            self.at = heard.sentence;
-            let heard = Spoken { position_ms: position_ms(output.as_mut()), ..heard.clone() };
-            self.set(Status::Playing(heard));
         }
 
         if self.narration.is_none() && !self.exhausted {
