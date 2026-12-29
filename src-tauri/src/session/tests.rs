@@ -1,6 +1,8 @@
 use super::*;
 use crate::contract::{EntryState, Progress};
 use crate::testing::{Folder, Stage, stage, stage_without_voices};
+use readaloud_core::loudness::{loudness, peak};
+use readaloud_core::speech::LOUDEST;
 use readaloud_core::wav::Sound;
 use readaloud_library::{Failure, FailureKind};
 
@@ -364,6 +366,22 @@ fn every_voice_has_a_sample_of_about_four_seconds() {
         let sound = shipped(&voice.id);
         let seconds = sound.samples.len() as f64 / f64::from(sound.sample_rate);
         assert!((3.0..=6.0).contains(&seconds), "{}: {seconds} s", voice.id);
+    }
+}
+
+#[test]
+fn the_samples_are_equally_loud_and_none_is_cut_off_at_full_scale() {
+    let loud: Vec<(String, f64)> = kokoro::catalogue()
+        .map(|voice| {
+            let sound = shipped(&voice.id);
+            assert!(peak(&sound.samples) <= LOUDEST + 0.0001, "{}", voice.id);
+            (voice.id, loudness(&sound.samples, sound.sample_rate).expect("it speaks"))
+        })
+        .collect();
+    let mean = loud.iter().map(|(_, loudness)| loudness).sum::<f64>() / loud.len() as f64;
+    // The gains were found on a page of prose, and one short line is not quite like it.
+    for (voice, loudness) in &loud {
+        assert!((loudness - mean).abs() < 2.0, "{voice} is at {loudness:.1}, and the mean {mean:.1}");
     }
 }
 

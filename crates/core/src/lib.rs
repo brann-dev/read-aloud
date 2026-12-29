@@ -6,11 +6,13 @@
 //! - [`models`] fetches the files a voice needs: resumable, checked against a SHA-256.
 //! - [`runtime`] loads ONNX Runtime from the library file shipped with the app.
 //! - [`narrate`] prepares sentences ahead of the listener.
+//! - [`loudness`] measures how loud speech sounds.
 //! - [`wav`] reads and writes sound files.
 //!
 //! Nothing here knows about Tauri, a window or a sound card, so all of it runs in tests
 //! and from the command line (`crates/cli`).
 
+pub mod loudness;
 pub mod models;
 pub mod narrate;
 pub mod runtime;

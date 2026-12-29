@@ -33,30 +33,39 @@ const SAMPLE_RATE: u32 = 24_000;
 
 /// The English voices of Kokoro v1.0 that the app offers, best first by their maker's own
 /// grades. A voice is offered when its file is in the voices folder.
-const CATALOGUE: &[(&str, &str, Accent, Speaker)] = &[
-    ("af_heart", "Heart", Accent::American, Speaker::Woman),
-    ("bf_emma", "Emma", Accent::British, Speaker::Woman),
-    ("am_michael", "Michael", Accent::American, Speaker::Man),
-    ("af_bella", "Bella", Accent::American, Speaker::Woman),
-    ("bm_george", "George", Accent::British, Speaker::Man),
-    ("af_nicole", "Nicole", Accent::American, Speaker::Woman),
-    ("am_fenrir", "Fenrir", Accent::American, Speaker::Man),
-    ("bf_isabella", "Isabella", Accent::British, Speaker::Woman),
-    ("am_puck", "Puck", Accent::American, Speaker::Man),
-    ("bm_fable", "Fable", Accent::British, Speaker::Man),
-    ("af_sarah", "Sarah", Accent::American, Speaker::Woman),
-    ("bm_lewis", "Lewis", Accent::British, Speaker::Man),
+///
+/// The last column makes them equally loud: the decibels that bring each voice to -21 LUFS,
+/// which is about where the twelve were on average. By themselves they are up to 6 dB apart
+/// (docs/results/speech-engines.md has how to measure them).
+const CATALOGUE: &[(&str, &str, Accent, Speaker, f32)] = &[
+    ("af_heart", "Heart", Accent::American, Speaker::Woman, 1.6),
+    ("bf_emma", "Emma", Accent::British, Speaker::Woman, -0.6),
+    ("am_michael", "Michael", Accent::American, Speaker::Man, 3.2),
+    ("af_bella", "Bella", Accent::American, Speaker::Woman, 0.3),
+    ("bm_george", "George", Accent::British, Speaker::Man, 0.7),
+    ("af_nicole", "Nicole", Accent::American, Speaker::Woman, 0.7),
+    ("am_fenrir", "Fenrir", Accent::American, Speaker::Man, -1.5),
+    ("bf_isabella", "Isabella", Accent::British, Speaker::Woman, -3.1),
+    ("am_puck", "Puck", Accent::American, Speaker::Man, -2.0),
+    ("bm_fable", "Fable", Accent::British, Speaker::Man, 1.4),
+    ("af_sarah", "Sarah", Accent::American, Speaker::Woman, 0.0),
+    ("bm_lewis", "Lewis", Accent::British, Speaker::Man, 2.6),
 ];
 
 /// The voices in the catalogue, in the order they are offered: also before any of them has
 /// been downloaded.
 pub fn catalogue() -> impl Iterator<Item = Voice> {
-    CATALOGUE.iter().map(|&(id, name, accent, speaker)| Voice {
+    CATALOGUE.iter().map(|&(id, name, accent, speaker, _)| Voice {
         id: id.to_string(),
         name: name.to_string(),
         accent,
         speaker,
     })
+}
+
+/// How much louder this voice is to be made, in decibels.
+fn gain_of(voice: &str) -> f32 {
+    CATALOGUE.iter().find(|(id, ..)| *id == voice).map_or(0.0, |&(.., gain)| gain)
 }
 
 /// Where Kokoro's files are.
@@ -221,6 +230,8 @@ impl SpeechEngine for Kokoro {
             }));
             utterance.samples.extend_from_slice(&part.samples);
         }
+        // Last, and here, so that the reading, the samples and a file all sound the same.
+        utterance.louder(gain_of(voice));
         Ok(utterance)
     }
 }

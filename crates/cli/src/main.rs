@@ -17,6 +17,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Instant;
 
+use readaloud_core::loudness::{loudness, peak};
 use readaloud_core::models::{self, Go};
 use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{Fallbacks, Kokoro, KokoroFiles};
@@ -220,10 +221,12 @@ fn speak(arguments: &[String]) -> Result<(), String> {
         samples.extend_from_slice(&utterance.samples);
     }
     let seconds = samples.len() as f64 / f64::from(engine.sample_rate());
+    let loud = loudness(&samples, engine.sample_rate()).map_or("none".to_string(), |db| format!("{db:.1}"));
+    let peak = peak(&samples);
     let sound = Sound { samples, sample_rate: engine.sample_rate() };
     wav::write(&out, &sound).map_err(|error| format!("{}: {error}", out.display()))?;
     eprintln!(
-        "{} sentences, {seconds:.1} s of speech in {work:.1} s (real-time factor {:.3}); first sentence after {:.2} s; engine loaded in {:.2} s; {}",
+        "{} sentences, {seconds:.1} s of speech in {work:.1} s (real-time factor {:.3}); first sentence after {:.2} s; engine loaded in {:.2} s; loudness {loud}, peak {peak:.2}; {}",
         passage.sentences().len(),
         work / seconds.max(0.001),
         first.unwrap_or_default(),

@@ -10,6 +10,7 @@ use std::ops::Range;
 
 use serde::Serialize;
 
+use crate::loudness::peak;
 use crate::runtime::RuntimeError;
 
 pub use speed::{NoSuchSpeed, Speed};
@@ -103,7 +104,57 @@ impl Utterance {
             word.end_ms = word.end_ms.saturating_sub(cut_ms).min(length_ms);
         }
     }
+
+    /// Makes it louder by `decibels`, or quieter when that is less than 0, and holds what
+    /// would then stand out over [`LOUDEST`] down to it.
+    pub fn louder(&mut self, decibels: f32) {
+        let factor = 10_f32.powf(decibels / 20.0);
+        for sample in &mut self.samples {
+            *sample *= factor;
+        }
+        if peak(&self.samples) > LOUDEST {
+            hold_down_peaks(&mut self.samples, ms_to_samples(PEAK_REACH_MS, self.sample_rate));
+        }
+    }
 }
+
+/// Turns the sound down around each peak, `reach` samples before it and after it, and only
+/// there. The volume goes down to what the peak needs and comes up again evenly: cutting the
+/// peak off would crackle, and turning the whole sentence down for one hard "p" would make
+/// it quieter than its neighbours.
+fn hold_down_peaks(samples: &mut [f32], reach: usize) {
+    // For each sample, the lowest volume that any peak within reach asks for.
+    let mut lowest = vec![1.0_f64; samples.len()];
+    for (at, sample) in samples.iter().enumerate() {
+        let room = f64::from(LOUDEST) / f64::from(sample.abs());
+        if room < 1.0 {
+            let end = (at + reach + 1).min(lowest.len());
+            for volume in &mut lowest[at.saturating_sub(reach)..end] {
+                *volume = volume.min(room);
+            }
+        }
+    }
+    // The average of those within reach is smooth, and at a peak it is no higher than the
+    // peak allows, since everything within reach of it is that low.
+    let mut sums = Vec::with_capacity(lowest.len() + 1);
+    let mut sum = 0.0;
+    sums.push(sum);
+    sums.extend(lowest.iter().map(|volume| {
+        sum += volume;
+        sum
+    }));
+    for (at, sample) in samples.iter_mut().enumerate() {
+        let (start, end) = (at.saturating_sub(reach), (at + reach + 1).min(lowest.len()));
+        *sample *= ((sums[end] - sums[start]) / (end - start) as f64) as f32;
+    }
+}
+
+/// How long before and after a peak the volume is on its way down and up.
+const PEAK_REACH_MS: u32 = 5;
+
+/// The largest sample there may be. Full scale is 1, and what the system makes of the sound
+/// on its way to the speakers can stand out a little over the samples it is given.
+pub const LOUDEST: f32 = 0.95;
 
 /// Below this a sample counts as silence: 40 dB under full volume.
 const QUIET: f32 = 0.01;
@@ -183,6 +234,55 @@ mod tests {
         utterance.trim_silence(100, 250);
         assert_eq!(utterance.duration_ms(), 50 + 1000 + 50);
         assert_eq!(utterance.words[0].start_ms, 50);
+    }
+
+    #[test]
+    fn a_gain_makes_every_sample_larger_by_the_same_factor() {
+        let mut utterance = padded(10, 10);
+        utterance.louder(-6.0206);
+        assert!((utterance.samples[15] - 0.25).abs() < 0.0001, "{}", utterance.samples[15]);
+        utterance.louder(6.0206);
+        assert!((utterance.samples[15] - 0.5).abs() < 0.0001, "{}", utterance.samples[15]);
+        assert_eq!(utterance.words, padded(10, 10).words, "it takes no other time");
+    }
+
+    /// A second of a tone at half volume, 1000 samples long.
+    fn hum() -> Utterance {
+        let samples = (0..1000).map(|n| 0.5 * (n as f32 * 0.7).sin()).collect();
+        Utterance { samples, sample_rate: 1000, words: Vec::new(), skipped: Vec::new() }
+    }
+
+    #[test]
+    fn a_peak_is_held_down_and_what_is_not_near_it_stays_as_loud() {
+        // An engine may go over full scale by itself, also at the very ends.
+        for at in [0, 3, 500, 999] {
+            let mut utterance = hum();
+            utterance.samples[at] = -1.6;
+            let before = utterance.samples.clone();
+            utterance.louder(0.0);
+            assert!((peak(&utterance.samples) - LOUDEST).abs() < 0.0001, "{}", peak(&utterance.samples));
+            for (n, (after, before)) in utterance.samples.iter().zip(&before).enumerate() {
+                // 5 ms on its way down, and what is averaged reaches 5 ms further.
+                if n.abs_diff(at) > 10 {
+                    assert!((after - before).abs() < 0.0001, "sample {n} of a peak at {at}");
+                }
+                assert!(after.abs() <= before.abs(), "sample {n} of a peak at {at}");
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_goes_over_however_loud_it_is_made() {
+        for decibels in [0.0, 3.0, 12.0, 40.0] {
+            let mut utterance = hum();
+            utterance.samples[200] = 0.9;
+            utterance.samples[204] = -1.2;
+            utterance.louder(decibels);
+            assert!(peak(&utterance.samples) <= LOUDEST + 0.0001, "{decibels} dB");
+        }
+        let mut nothing = padded(0, 0);
+        nothing.louder(6.0);
+        assert!(nothing.samples.is_empty());
     }
 
     #[test]

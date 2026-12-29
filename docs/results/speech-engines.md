@@ -42,6 +42,10 @@ are the same four threads held to 200% and 130% of a core, to stand in for a slo
   time lies inside the audio at each of them (2026-12-29).
 - **Silence.** Kokoro puts about 0.3 s of silence before a sentence and 0.5 s after. Cut
   to 0.1 s and 0.3 s, two sentences are 0.4 s apart; a new paragraph adds 0.35 s.
+- **Loudness** (ITU-R BS.1770, the page, 2026-12-29). By themselves the voices lie between
+  -24.3 LUFS (Michael) and -17.9 (Isabella), with peaks up to 1.6 times full scale; with
+  their gains all twelve are at -21.0 to -21.1, and within 0.9 dB on another text, and no
+  peak is over 0.95. `readaloud speak` prints both figures.
 - **A character of prose takes about 57 ms to say**, which is what the time left is
   guessed from before a sentence has been spoken.
 
