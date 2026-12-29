@@ -170,12 +170,21 @@ export interface Backend {
   startSetup(): Promise<void>;
   onSetup(listener: (setup: Setup) => void): Unsubscribe;
 
-  /** In the order to offer them. Empty until setup is ready. */
+  /** In the order to offer them. They can be chosen, and their samples heard, before setup is ready. */
   voices(): Promise<Voice[]>;
   /** The id of the voice in use. */
   voice(): Promise<string>;
   /** Takes effect from the sentence being spoken: it is spoken again in the new voice. */
   setVoice(id: string): Promise<void>;
+  /**
+   * Plays the recording of a voice that comes with the app, about four seconds. What is
+   * being read pauses, and does not go on by itself. Another sample takes this one's place,
+   * and `play` stops it. Resolves when it sounds; rejects with "no-speakers" if it cannot.
+   */
+  sample(voiceId: string): Promise<void>;
+  stopSample(): Promise<void>;
+  /** The id of the voice whose sample sounds now, or null when none does any more. */
+  onSample(listener: (voiceId: string | null) => void): Unsubscribe;
   speed(): Promise<Speed>;
   /** Takes effect as a new voice does, and is kept for the next start. */
   setSpeed(speed: Speed): Promise<void>;
@@ -236,6 +245,8 @@ export interface Backend {
  * | voices      | `voices`      |                                        |
  * | voice       | `voice`       |                                        |
  * | setVoice    | `set_voice`   | `{ id }`                               |
+ * | sample      | `sample`      | `{ id }`                               |
+ * | stopSample  | `stop_sample` |                                        |
  * | speed       | `speed`       |                                        |
  * | setSpeed    | `set_speed`   | `{ speed }`                            |
  * | library     | `library`     |                                        |
@@ -259,11 +270,12 @@ export interface Backend {
  * the header, percent-encoded because a header can only hold ASCII.
  *
  * Events: `setup` carries a `Setup`, `library` a `Library`, `reading` a `Reading` or null,
- * `playback` a `Playback`.
+ * `playback` a `Playback`, `sample` a voice's id or null.
  */
 export const TAURI_EVENTS = {
   setup: "setup",
   library: "library",
   reading: "reading",
   playback: "playback",
+  sample: "sample",
 } as const;

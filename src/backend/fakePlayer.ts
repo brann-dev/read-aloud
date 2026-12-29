@@ -2,10 +2,22 @@
 import type { createLibrary } from "./fakeLibrary";
 import { observable } from "./fakeState";
 import { sayWords } from "./fakeText";
-import type { Document, Place, Playback, Reading, Sentence, Speed, Spoken } from "./types";
+import type {
+  Document,
+  Place,
+  Playback,
+  Problem,
+  Reading,
+  Sentence,
+  Speed,
+  Spoken,
+} from "./types";
+
+const SAMPLE_MS = 4000;
 
 export type PlayerOptions = { slow: boolean; noSpeakers: boolean };
 
+const NO_SPEAKERS: Problem = { kind: "no-speakers", detail: "made up: no output device" };
 const START: Place = { chapter: 0, sentence: 0 };
 
 /** What the player needs of the library. */
@@ -17,6 +29,9 @@ type Shelf = Pick<
 export function createPlayer({ slow, noSpeakers }: PlayerOptions, library: Shelf) {
   const reading = observable<Reading | null>(null);
   const playback = observable<Playback>({ state: "idle", ...START });
+  /** The voice whose sample sounds. */
+  const sample = observable<string | null>(null);
+  let sampleEnds: ReturnType<typeof setTimeout> | undefined;
   let chapters: readonly { sentences: readonly Sentence[] }[] = [];
   let voice = "af_heart";
   let speed: Speed = 1;
@@ -72,9 +87,9 @@ export function createPlayer({ slow, noSpeakers }: PlayerOptions, library: Shelf
     if (place === undefined && (now.state === "playing" || now.state === "preparing")) return;
     const from = place ?? (now.state === "finished" ? START : now);
     if (sentenceAt(from) === undefined) return;
+    stopSample();
     if (noSpeakers) {
-      const problem = { kind: "no-speakers", detail: "made up: no output device" } as const;
-      say({ state: "failed", ...only(from), problem });
+      say({ state: "failed", ...only(from), problem: NO_SPEAKERS });
     } else if (place === undefined && now.state === "paused" && now.durationMs > 0) {
       const { state: _, ...spoken } = now;
       speak(spoken);
@@ -94,6 +109,19 @@ export function createPlayer({ slow, noSpeakers }: PlayerOptions, library: Shelf
       clearTimeout(next);
       say({ state: "paused", ...notReady(now) });
     }
+  }
+
+  function playSample(id: string): void {
+    pause();
+    stopSample();
+    if (noSpeakers) throw NO_SPEAKERS;
+    sample.set(id);
+    sampleEnds = setTimeout(stopSample, SAMPLE_MS);
+  }
+
+  function stopSample(): void {
+    clearTimeout(sampleEnds);
+    if (sample.get() !== null) sample.set(null);
   }
 
   /** With another voice or at another speed, the sentence is said again. */
@@ -117,6 +145,9 @@ export function createPlayer({ slow, noSpeakers }: PlayerOptions, library: Shelf
       voice = id;
       speakAnew();
     },
+    sample: playSample,
+    stopSample,
+    onSample: sample.onChange,
     speed: () => speed,
     setSpeed: (chosen: Speed): void => {
       if (chosen === speed) return;

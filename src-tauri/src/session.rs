@@ -12,11 +12,11 @@ use std::time::{Duration, Instant};
 
 use readaloud_core::models::{self, Go};
 use readaloud_core::runtime::OnnxRuntime;
-use readaloud_core::speech::kokoro::{Fallbacks, Kokoro, KokoroFiles};
+use readaloud_core::speech::kokoro::{self, Fallbacks, Kokoro, KokoroFiles};
 use readaloud_core::speech::{SpeechEngine, SpeechError, Speed};
-use readaloud_core::text;
+use readaloud_core::{text, wav};
 use readaloud_library::{Arrival, Chapter, Contents, DocumentId, Kind, LibraryError};
-use readaloud_player::{Output, OutputError, Player, Speakers, Status, TextId};
+use readaloud_player::{Output, OutputError, Player, Report, Speakers};
 
 use crate::contract::{
     Document, Entry, Event, Library, Place, Playback, Problem, ProblemKind, Reading, Setup, Tell, Voice,
@@ -41,6 +41,8 @@ pub struct Places {
     pub voices: PathBuf,
     /// ONNX Runtime's library file, which comes with the app.
     pub runtime: PathBuf,
+    /// The folder of the voices' samples, which come with the app: a file `ID.wav` for each.
+    pub samples: PathBuf,
     pub settings: PathBuf,
     pub library: LibraryPlace,
 }
@@ -51,7 +53,6 @@ pub struct Session {
     setup: Mutex<Setup>,
     /// The download, or the opening of the voices, is running.
     setting_up: AtomicBool,
-    engine: Mutex<Option<Arc<dyn SpeechEngine>>>,
     settings: Mutex<Settings>,
     shelf: Arc<Shelf>,
     /// The player's listener has it too.
@@ -76,9 +77,12 @@ impl Session {
         let shelf = Arc::new(Shelf::open(&places.library, tell.clone())?);
         let reader = Arc::new(Reader::new(tell.clone(), shelf.clone()));
         let hearing = reader.clone();
-        let player = Player::start(speakers, settings.voice.clone(), move |text: TextId, status: &Status| {
-            hearing.hear(text, status);
-        });
+        let telling = tell.clone();
+        let player =
+            Player::start(speakers, settings.voice.clone(), move |report: Report<'_>| match report {
+                Report::Status(text, status) => hearing.hear(text, status),
+                Report::Sample(voice) => telling(Event::Sample(voice.map(str::to_string))),
+            });
         player.set_speed(settings.speed);
 
         let assets = models::kokoro();
@@ -96,7 +100,6 @@ impl Session {
             tell,
             setup: Mutex::new(setup),
             setting_up: AtomicBool::new(false),
-            engine: Mutex::new(None),
             settings: Mutex::new(settings),
             shelf,
             reader,
@@ -177,7 +180,6 @@ impl Session {
     }
 
     pub(crate) fn set_engine(&self, engine: Arc<dyn SpeechEngine>) {
-        *lock(&self.engine) = Some(engine.clone());
         self.player.set_engine(engine);
     }
 
@@ -186,11 +188,23 @@ impl Session {
         (self.tell)(Event::Setup(setup));
     }
 
-    /// In the order to offer them. Empty until the voices are ready.
+    /// In the order to offer them. All of them are downloaded together, so they are known
+    /// before they are there.
     pub fn voices(&self) -> Vec<Voice> {
-        lock(&self.engine)
-            .as_ref()
-            .map_or_else(Vec::new, |engine| engine.voices().iter().map(Voice::from).collect())
+        kokoro::catalogue().map(|voice| Voice::from(&voice)).collect()
+    }
+
+    /// Plays the recording of a voice that comes with the app. What is being read pauses.
+    pub fn sample(&self, voice: &str) -> Result<(), Problem> {
+        known(voice)?;
+        let file = self.places.samples.join(format!("{voice}.wav"));
+        let sound = wav::read(&file)
+            .map_err(|error| Problem::other(format!("the sample at {}: {error}", file.display())))?;
+        self.player.sample(voice.to_string(), sound).map_err(|problem| (&problem).into())
+    }
+
+    pub fn stop_sample(&self) {
+        self.player.stop_sample();
     }
 
     pub fn voice(&self) -> String {
@@ -198,11 +212,7 @@ impl Session {
     }
 
     pub fn set_voice(&self, id: &str) -> Result<(), Problem> {
-        if let Some(engine) = lock(&self.engine).as_ref()
-            && !engine.voices().iter().any(|voice| voice.id == id)
-        {
-            return Err(Problem::other(SpeechError::UnknownVoice(id.to_string())));
-        }
+        known(id)?;
         let saved = self.change_settings(|settings| settings.voice = id.to_string());
         self.player.set_voice(id.to_string());
         saved
@@ -331,6 +341,15 @@ impl Session {
     pub fn close(&self) {
         self.player.pause();
         self.reader.keep_place();
+    }
+}
+
+/// Whatever comes from the window is made part of a file's name only when it is a voice's id.
+fn known(voice: &str) -> Result<(), Problem> {
+    if kokoro::catalogue().any(|known| known.id == voice) {
+        Ok(())
+    } else {
+        Err(Problem::other(SpeechError::UnknownVoice(voice.to_string())))
     }
 }
 

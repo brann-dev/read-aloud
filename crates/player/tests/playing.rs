@@ -12,7 +12,8 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use readaloud_core::speech::{SpeechEngine, SpeechError, Speed, Utterance, Voice, WordTiming};
-use readaloud_player::{Line, Output, OutputError, Player, Problem, Silent, Status, TextId};
+use readaloud_core::wav::Sound;
+use readaloud_player::{Line, Output, OutputError, Player, Problem, Report, Silent, Status, TextId};
 
 #[derive(Default)]
 struct Fake {
@@ -107,6 +108,8 @@ struct Stage {
     player: Player,
     engine: Arc<Fake>,
     heard: Receiver<Status>,
+    /// Which recording sounds, each time that changes.
+    samples: Receiver<Option<String>>,
     speakers: Arc<Speakers>,
     /// The time by which the output goes, where the test moves it.
     clock: Option<Arc<Mutex<Instant>>>,
@@ -129,6 +132,7 @@ fn held_stage(sentences: &[&str]) -> Stage {
 
 fn set_up(sentences: &[&str], clock: Option<Arc<Mutex<Instant>>>) -> Stage {
     let (tell, heard) = channel();
+    let (tell_sample, samples) = channel();
     let speakers = Arc::new(Speakers::default());
     let open = {
         let (speakers, clock) = (speakers.clone(), clock.clone());
@@ -146,13 +150,18 @@ fn set_up(sentences: &[&str], clock: Option<Arc<Mutex<Instant>>>) -> Stage {
     };
     let current = Arc::new(Mutex::new(None));
     let expected = current.clone();
-    let player = Player::start(open, "first".to_string(), move |text, status: &Status| {
-        assert_eq!(*expected.lock().unwrap(), Some(text), "it speaks of the text that is loaded");
-        let _ = tell.send(status.clone());
+    let player = Player::start(open, "first".to_string(), move |report: Report<'_>| match report {
+        Report::Status(text, status) => {
+            assert_eq!(*expected.lock().unwrap(), Some(text), "it speaks of the text that is loaded");
+            let _ = tell.send(status.clone());
+        }
+        Report::Sample(name) => {
+            let _ = tell_sample.send(name.map(str::to_string));
+        }
     });
     let engine = Arc::new(Fake::default());
     player.set_engine(engine.clone());
-    let stage = Stage { player, engine, heard, speakers, clock, current };
+    let stage = Stage { player, engine, heard, samples, speakers, clock, current };
     stage.load(sentences, 0);
     stage
 }
@@ -222,6 +231,16 @@ impl Stage {
     /// Until this many sounds in all have been given to the speakers.
     fn wait_for_sounds(&self, count: usize) {
         self.wait("the sounds", |stage| stage.speakers.given.load(Ordering::SeqCst) >= count);
+    }
+
+    /// Plays a recording of two seconds.
+    fn sample(&self, name: &str) -> Result<(), Problem> {
+        self.player.sample(name.to_string(), Sound { samples: vec![0.1; 2000], sample_rate: 1000 })
+    }
+
+    /// What was said next about the recordings.
+    fn next_sample(&self) -> Option<String> {
+        self.samples.recv_timeout(PATIENCE).expect("it is said which recording sounds")
     }
 
     fn wait_until_given_back(&self) {
@@ -597,8 +616,10 @@ fn trying_again_without_speakers_is_heard_and_fails_again() {
 fn without_voices_it_says_they_are_not_ready() {
     let (tell, heard) = channel();
     let open = || -> Result<Box<dyn Output>, OutputError> { Ok(Box::new(Silent::new(SPEED))) };
-    let player = Player::start(open, "first".to_string(), move |_, status: &Status| {
-        let _ = tell.send(status.clone());
+    let player = Player::start(open, "first".to_string(), move |report: Report<'_>| {
+        if let Report::Status(_, status) = report {
+            let _ = tell.send(status.clone());
+        }
     });
     player.load(vec![line("aa")], 0);
     player.play(None);
@@ -610,4 +631,145 @@ fn without_voices_it_says_they_are_not_ready() {
         }
     }
     assert_eq!(seen.last(), Some(&Status::Failed { sentence: 0, problem: Problem::NotReady }));
+}
+
+fn sampled(name: &str) -> Option<String> {
+    Some(name.to_string())
+}
+
+#[test]
+fn a_recording_needs_no_engine_and_no_text_and_says_when_it_is_over() {
+    let clock = Arc::new(Mutex::new(Instant::now()));
+    let now = clock.clone();
+    let (tell, reports) = channel();
+    let open = move || -> Result<Box<dyn Output>, OutputError> {
+        let now = now.clone();
+        Ok(Box::new(Silent::with_clock(1.0, Box::new(move || *now.lock().unwrap()))))
+    };
+    let player = Player::start(open, "first".to_string(), move |report: Report<'_>| {
+        let _ = tell.send(format!("{report:?}"));
+    });
+    player.sample("heart".to_string(), Sound { samples: vec![0.1; 2000], sample_rate: 1000 }).unwrap();
+    assert_eq!(reports.recv_timeout(PATIENCE).unwrap(), r#"Sample(Some("heart"))"#);
+    *clock.lock().unwrap() += Duration::from_millis(1999);
+    assert!(reports.recv_timeout(Duration::from_millis(60)).is_err(), "it is not over yet");
+    *clock.lock().unwrap() += Duration::from_millis(1);
+    assert_eq!(reports.recv_timeout(PATIENCE).unwrap(), "Sample(None)");
+    assert_eq!(player.status(), Status::Idle);
+}
+
+#[test]
+fn a_recording_pauses_the_reading_which_does_not_go_on_by_itself() {
+    let stage = held_stage(&["aaaa", "bbbb", "cc"]);
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    stage.forward(5000);
+    stage.until_playing(1);
+    stage.wait_for_sounds(3);
+    stage.sample("heart").unwrap();
+    let seen = stage.until("the pause", |status| matches!(status, Status::Paused(_)));
+    let Some(Status::Paused(paused)) = seen.last() else { unreachable!() };
+    assert_eq!((paused.sentence, paused.position_ms), (1, 1000));
+    assert_eq!(stage.next_sample(), sampled("heart"));
+
+    stage.forward(2000);
+    assert_eq!(stage.next_sample(), None);
+    std::thread::sleep(Duration::from_millis(60));
+    assert!(matches!(stage.player.status(), Status::Paused(_)));
+
+    // What had been made ready of the sentence is gone: it is said from its beginning.
+    stage.player.play(None);
+    let seen = stage.until_playing(1);
+    let Some(Status::Playing(again)) = seen.last() else { unreachable!() };
+    assert_eq!(again.position_ms, 0);
+    stage.wait_for_sounds(3 + 1 + 2);
+    stage.forward(60_000);
+    assert_eq!(played(&stage.until_finished()), [2], "and nothing after it is left out");
+    assert_eq!(stage.opened(), 1, "through the same speakers");
+}
+
+#[test]
+fn a_recording_does_not_wait_for_the_sentence_that_is_being_made_ready() {
+    let stage = held_stage(&["aa", "bb"]);
+    stage.engine.think(true);
+    stage.player.play(Some(1));
+    stage.until("it to get ready", |status| *status == Status::Preparing { sentence: 1 });
+    stage.wait("the engine to be asked", |stage| !stage.asked().is_empty());
+    stage.sample("heart").unwrap();
+    assert_eq!(stage.next_sample(), sampled("heart"));
+    stage.forward(2000);
+    assert_eq!(stage.next_sample(), None, "also its end is noticed while the engine thinks");
+    stage.engine.think(false);
+    stage.player.play(None);
+    stage.until_playing(1);
+}
+
+#[test]
+fn another_recording_takes_the_place_of_the_first() {
+    let stage = held_stage(&["aa"]);
+    stage.sample("heart").unwrap();
+    stage.forward(1500);
+    stage.sample("emma").unwrap();
+    stage.forward(1500);
+    std::thread::sleep(Duration::from_millis(60));
+    stage.player.stop_sample();
+    let said = [stage.next_sample(), stage.next_sample(), stage.next_sample(), stage.next_sample()];
+    assert_eq!(said, [sampled("heart"), None, sampled("emma"), None]);
+    stage.player.stop_sample();
+    std::thread::sleep(Duration::from_millis(60));
+    assert!(stage.samples.try_recv().is_err(), "stopping what does not sound is nothing to tell");
+}
+
+#[test]
+fn playing_the_text_stops_a_recording() {
+    let stage = held_stage(&["aa", "bb"]);
+    stage.sample("heart").unwrap();
+    stage.forward(500);
+    stage.player.play(None);
+    stage.until_playing(0);
+    assert_eq!([stage.next_sample(), stage.next_sample()], [sampled("heart"), None]);
+    // Only the text is left in the output: the recording had a second and a half to go.
+    stage.wait_for_sounds(3);
+    stage.forward(2000);
+    let seen = stage.until_playing(1);
+    let Some(Status::Playing(spoken)) = seen.last() else { unreachable!() };
+    assert_eq!(spoken.position_ms, 0);
+}
+
+#[test]
+fn a_new_voice_speed_or_text_leaves_a_recording_alone() {
+    let stage = held_stage(&["aa"]);
+    stage.sample("heart").unwrap();
+    stage.player.set_voice("second".to_string());
+    stage.player.set_speed(speed(1.5));
+    stage.load(&["bb"], 0);
+    stage.forward(1999);
+    std::thread::sleep(Duration::from_millis(60));
+    assert_eq!(stage.next_sample(), sampled("heart"));
+    assert!(stage.samples.try_recv().is_err(), "it still sounds");
+    stage.forward(1);
+    assert_eq!(stage.next_sample(), None);
+}
+
+#[test]
+fn a_recording_without_speakers_is_refused_with_the_reason() {
+    let stage = held_stage(&["aa"]);
+    stage.speakers.missing.store(true, Ordering::SeqCst);
+    assert!(matches!(stage.sample("heart"), Err(Problem::NoSpeakers(_))));
+    assert!(stage.samples.try_recv().is_err());
+    stage.speakers.missing.store(false, Ordering::SeqCst);
+    stage.sample("heart").unwrap();
+    assert_eq!(stage.next_sample(), sampled("heart"));
+}
+
+#[test]
+fn the_speakers_are_given_back_after_a_recording_and_not_during_it() {
+    let stage = held_stage(&["aa"]);
+    stage.player.rest_after(Duration::from_millis(50));
+    stage.sample("heart").unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(stage.speakers.closed.load(Ordering::SeqCst), 0);
+    stage.forward(2000);
+    stage.wait_until_given_back();
+    assert_eq!([stage.next_sample(), stage.next_sample()], [sampled("heart"), None]);
 }

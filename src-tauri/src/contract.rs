@@ -15,6 +15,8 @@ pub enum Event {
     Library(Library),
     Reading(Option<Reading>),
     Playback(Playback),
+    /// The voice whose sample sounds, or that none does any more.
+    Sample(Option<String>),
 }
 
 pub type Tell = Arc<dyn Fn(Event) + Send + Sync>;

@@ -3,6 +3,7 @@
   "bundle": {
     "resources": {
       "resources/onnxruntime/*": "resources/onnxruntime/",
+      "resources/samples/*": "resources/samples/",
       "resources/vcruntime/*.dll": ""
     }
   }

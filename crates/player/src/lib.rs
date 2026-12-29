@@ -4,6 +4,9 @@
 //! (`readaloud_core::narrate`), gives them to an [`Output`] one ahead of the listener so
 //! that there is no gap, and says through its listener where the voice is: which
 //! sentence, and when each of its words is said.
+//!
+//! It also plays recordings of the voices, through the same output and never at the same
+//! time ([`Player::sample`]).
 
 pub mod output;
 mod speakers;
@@ -17,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use readaloud_core::narrate::{Narration, Next};
 use readaloud_core::speech::{SpeechEngine, Speed, Utterance, WordTiming};
+use readaloud_core::wav::Sound;
 
 pub use output::{Output, OutputError, Silent};
 pub use speakers::Speakers;
@@ -76,7 +80,16 @@ pub enum Status {
     },
 }
 
-/// Why playing stopped by itself.
+/// What the player tells its listener.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Report<'a> {
+    /// Where the voice is in this text.
+    Status(TextId, &'a Status),
+    /// The recording that sounds now, by the name it was given, or that none does any more.
+    Sample(Option<&'a str>),
+}
+
+/// Why playing stopped by itself, or did not begin.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Problem {
     #[error("{0}")]
@@ -94,6 +107,8 @@ enum Command {
     Speed(Speed),
     Play(Option<usize>),
     Pause,
+    Sample { name: String, sound: Sound, begun: Sender<Result<(), Problem>> },
+    StopSample,
     RestAfter(Duration),
     Quit,
 }
@@ -109,12 +124,11 @@ pub struct Player {
 
 impl Player {
     /// Starts the thread. `open` gives it the speakers when it first needs them, and again
-    /// after they have gone; `listener` hears every change of [`Status`], and of which text,
-    /// on that thread.
+    /// after they have gone; `listener` hears every change, on that thread.
     pub fn start<O, L>(open: O, voice: String, listener: L) -> Self
     where
         O: Fn() -> Result<Box<dyn Output>, OutputError> + Send + 'static,
-        L: Fn(TextId, &Status) + Send + 'static,
+        L: Fn(Report<'_>) + Send + 'static,
     {
         let (commands, inbox) = channel();
         let status = Arc::new(Mutex::new(Status::Idle));
@@ -162,6 +176,21 @@ impl Player {
         self.send(Command::Pause);
     }
 
+    /// Plays a recording, which needs no engine. A text that is being read is paused, and
+    /// does not go on by itself afterwards: its sentence is said again when it is played. A
+    /// recording that sounds already is replaced. Returns when this one sounds, or with the
+    /// reason why it does not.
+    pub fn sample(&self, name: String, sound: Sound) -> Result<(), Problem> {
+        let (begun, answer) = channel();
+        self.send(Command::Sample { name, sound, begun });
+        answer.recv().unwrap_or_else(|_| Err(Problem::Speech("the player has ended".to_string())))
+    }
+
+    /// Does nothing when no recording sounds. Playing the text stops one too.
+    pub fn stop_sample(&self) {
+        self.send(Command::StopSample);
+    }
+
     /// How long without sound until the speakers are given back, where half a minute is
     /// not what is wanted.
     pub fn rest_after(&self, quiet: Duration) {
@@ -204,12 +233,18 @@ struct Worker<O, L> {
     /// The sentences given to the output and not finished. The first is being heard.
     sounding: VecDeque<Spoken>,
     narration: Option<Narration>,
+    /// A narration that was given up for a recording. Ending one waits until the sentence it
+    /// is at has been spoken, which the recording must not: it is ended when sound of the
+    /// text is wanted next.
+    given_up: Option<Narration>,
     /// The narration has handed over its last sentence.
     exhausted: bool,
     /// The sentence being heard, or the next one when none is.
     at: usize,
-    /// The listener wants sound.
+    /// The listener wants the text read. Never true while a recording sounds.
     wanted: bool,
+    /// The recording that sounds. The output then has nothing else in it.
+    sample: Option<String>,
     failures: usize,
     rest_after: Duration,
     /// Since when no sound has been wanted while the speakers were held.
@@ -219,7 +254,7 @@ struct Worker<O, L> {
 impl<O, L> Worker<O, L>
 where
     O: Fn() -> Result<Box<dyn Output>, OutputError>,
-    L: Fn(TextId, &Status),
+    L: Fn(Report<'_>),
 {
     fn new(open: O, voice: String, listener: L, shared: Arc<Mutex<Status>>) -> Self {
         Self {
@@ -236,9 +271,11 @@ where
             output: None,
             sounding: VecDeque::new(),
             narration: None,
+            given_up: None,
             exhausted: false,
             at: 0,
             wanted: false,
+            sample: None,
             failures: 0,
             rest_after: REST_AFTER,
             quiet_since: None,
@@ -258,6 +295,7 @@ where
                 Err(RecvTimeoutError::Timeout) => {}
             }
             self.look();
+            self.look_at_sample();
             self.rest();
         }
     }
@@ -314,20 +352,66 @@ where
                 }
                 Status::Idle | Status::Failed { .. } => self.start(),
             },
-            Command::Pause => {
-                if !self.wanted {
-                    return;
-                }
-                self.wanted = false;
-                let paused = match (self.output.as_mut(), self.sounding.front()) {
-                    (Some(output), Some(heard)) => {
-                        output.pause();
-                        Spoken { position_ms: position_ms(output.as_mut()), ..heard.clone() }
-                    }
-                    _ => self.nothing_heard_yet(),
-                };
-                self.set(Status::Paused(paused));
+            Command::Pause => self.pause(),
+            Command::Sample { name, sound, begun } => {
+                // Whoever asked may have stopped waiting.
+                let _ = begun.send(self.play_sample(name, sound));
             }
+            Command::StopSample => self.stop_sample(),
+        }
+    }
+
+    fn pause(&mut self) {
+        if !self.wanted {
+            return;
+        }
+        self.wanted = false;
+        let paused = match (self.output.as_mut(), self.sounding.front()) {
+            (Some(output), Some(heard)) => {
+                output.pause();
+                Spoken { position_ms: position_ms(output.as_mut()), ..heard.clone() }
+            }
+            _ => self.nothing_heard_yet(),
+        };
+        self.set(Status::Paused(paused));
+    }
+
+    fn play_sample(&mut self, name: String, sound: Sound) -> Result<(), Problem> {
+        self.pause();
+        self.stop_sample();
+        self.have_output()?;
+        // What was in the output is lost with this, and what is ready behind it comes after
+        // it: the text begins again at the sentence it was at.
+        self.sounding.clear();
+        self.given_up = self.narration.take().or(self.given_up.take());
+        self.exhausted = false;
+        if let Some(output) = self.output.as_mut() {
+            output.clear();
+            output.resume();
+            output.append(sound.samples, sound.sample_rate);
+        }
+        (self.listener)(Report::Sample(Some(&name)));
+        self.sample = Some(name);
+        Ok(())
+    }
+
+    fn stop_sample(&mut self) {
+        if self.sample.take().is_some() {
+            if let Some(output) = self.output.as_mut() {
+                output.clear();
+            }
+            (self.listener)(Report::Sample(None));
+        }
+    }
+
+    /// Notices that the recording is over, or that the speakers have gone.
+    fn look_at_sample(&mut self) {
+        if self.sample.is_none() {
+            return;
+        }
+        let over = self.output.as_mut().is_none_or(|output| !output.healthy() || output.waiting() == 0);
+        if over {
+            self.stop_sample();
         }
     }
 
@@ -344,6 +428,8 @@ where
         if self.lines.is_empty() {
             return;
         }
+        self.stop_sample();
+        self.given_up = None;
         self.wanted = true;
         self.failures = 0;
         // It was paused when the listener paused, and stays so through a jump or a new text.
@@ -365,15 +451,8 @@ where
         let Some(engine) = self.engine.clone() else {
             return self.fail(Problem::NotReady);
         };
-        if self.output.as_ref().is_some_and(|output| !output.healthy()) {
-            self.output = None;
-            self.forget_sounds();
-        }
-        if self.output.is_none() {
-            match (self.open)() {
-                Ok(output) => self.output = Some(output),
-                Err(error) => return self.fail(Problem::NoSpeakers(error.to_string())),
-            }
+        if let Err(problem) = self.have_output() {
+            return self.fail(problem);
         }
         let Some(output) = self.output.as_mut() else { return };
 
@@ -440,10 +519,23 @@ where
         }
     }
 
+    /// Opens the speakers when there are none, or when those there were have gone.
+    fn have_output(&mut self) -> Result<(), Problem> {
+        if self.output.as_ref().is_some_and(|output| !output.healthy()) {
+            self.output = None;
+            self.forget_sounds();
+        }
+        if self.output.is_none() {
+            let output = (self.open)().map_err(|error| Problem::NoSpeakers(error.to_string()))?;
+            self.output = Some(output);
+        }
+        Ok(())
+    }
+
     /// Gives the speakers back once nothing has been wanted of them for a while. What was
     /// made ready goes with them: a sentence that was paused starts again at its beginning.
     fn rest(&mut self) {
-        if self.wanted || self.output.is_none() {
+        if self.wanted || self.sample.is_some() || self.output.is_none() {
             self.quiet_since = None;
             return;
         }
@@ -474,9 +566,12 @@ where
         }
     }
 
-    /// Throws away what was made ready, in the output and behind it. `at` stays.
+    /// Throws away what was made ready, in the output and behind it. `at` stays. A recording
+    /// is not of the text, and goes on.
     fn forget_sounds(&mut self) {
-        if let Some(output) = self.output.as_mut() {
+        if let Some(output) = self.output.as_mut()
+            && self.sample.is_none()
+        {
             output.clear();
         }
         self.sounding.clear();
@@ -505,7 +600,7 @@ where
         if let Ok(mut shared) = self.shared.lock() {
             *shared = self.status.clone();
         }
-        (self.listener)(self.text, &self.status);
+        (self.listener)(Report::Status(self.text, &self.status));
     }
 }
 

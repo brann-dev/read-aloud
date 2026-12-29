@@ -39,6 +39,12 @@ const VOICES: Voice[] = [
   { id: "af_bella", name: "Bella", accent: "american", speaker: "woman" },
   { id: "bm_george", name: "George", accent: "british", speaker: "man" },
   { id: "af_nicole", name: "Nicole", accent: "american", speaker: "woman" },
+  { id: "am_fenrir", name: "Fenrir", accent: "american", speaker: "man" },
+  { id: "bf_isabella", name: "Isabella", accent: "british", speaker: "woman" },
+  { id: "am_puck", name: "Puck", accent: "american", speaker: "man" },
+  { id: "bm_fable", name: "Fable", accent: "british", speaker: "man" },
+  { id: "af_sarah", name: "Sarah", accent: "american", speaker: "woman" },
+  { id: "bm_lewis", name: "Lewis", accent: "british", speaker: "man" },
 ];
 
 export function fakeOptions(search: string): FakeOptions {
@@ -65,9 +71,12 @@ export function createFakeBackend(options: FakeOptions): Backend {
     startSetup: async () => download.start(),
     onSetup: download.onChange,
 
-    voices: async () => (download.state().state === "ready" ? VOICES : []),
+    voices: async () => VOICES,
     voice: async () => player.voice(),
     setVoice: async (id) => player.setVoice(id),
+    sample: async (id) => player.sample(id),
+    stopSample: async () => player.stopSample(),
+    onSample: player.onSample,
     speed: async () => player.speed(),
     setSpeed: async (speed) => player.setSpeed(speed),
 

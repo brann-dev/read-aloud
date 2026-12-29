@@ -67,6 +67,11 @@ has its size and SHA-256 in the source, a download resumes where it stopped, and
 that does not match is thrown away. ONNX Runtime itself comes inside the installer
 (`scripts/fetch-onnxruntime.mjs` fetches Microsoft's build, checked the same way).
 
+The voices' **samples** come inside the installer too, as twelve WAV files that
+`scripts/make-samples.mjs` made with the same engine. They need neither the download nor the
+engine, and are played through the player's own output: a sample pauses the reading, and
+playing stops the sample.
+
 ## Where this departs from the brief, and why
 
 | The brief | What is built | Why |

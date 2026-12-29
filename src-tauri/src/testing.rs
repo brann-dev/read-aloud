@@ -143,6 +143,7 @@ pub fn stage_without_voices(folder: &Folder) -> Stage {
     let places = Places {
         voices: folder.path().join("voices"),
         runtime: folder.path().join("no-runtime"),
+        samples: Path::new(env!("CARGO_MANIFEST_DIR")).join("resources").join("samples"),
         settings: folder.path().join("settings.json"),
         library: LibraryPlace::File(folder.library()),
     };

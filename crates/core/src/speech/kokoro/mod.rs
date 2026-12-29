@@ -48,9 +48,15 @@ const CATALOGUE: &[(&str, &str, Accent, Speaker)] = &[
     ("bm_lewis", "Lewis", Accent::British, Speaker::Man),
 ];
 
-/// The ids of the voices in the catalogue, in the order they are offered.
-pub fn catalogue_ids() -> impl Iterator<Item = &'static str> {
-    CATALOGUE.iter().map(|(id, ..)| *id)
+/// The voices in the catalogue, in the order they are offered: also before any of them has
+/// been downloaded.
+pub fn catalogue() -> impl Iterator<Item = Voice> {
+    CATALOGUE.iter().map(|&(id, name, accent, speaker)| Voice {
+        id: id.to_string(),
+        name: name.to_string(),
+        accent,
+        speaker,
+    })
 }
 
 /// Where Kokoro's files are.
@@ -102,11 +108,11 @@ impl Kokoro {
 
         let mut voices = Vec::new();
         let mut packs = HashMap::new();
-        for &(id, name, accent, speaker) in CATALOGUE {
-            let path = files.voices.join(format!("{id}.bin"));
+        for voice in catalogue() {
+            let path = files.voices.join(format!("{}.bin", voice.id));
             if path.is_file() {
-                packs.insert(id.to_string(), VoicePack::read(&path)?);
-                voices.push(Voice { id: id.to_string(), name: name.to_string(), accent, speaker });
+                packs.insert(voice.id.clone(), VoicePack::read(&path)?);
+                voices.push(voice);
             }
         }
         if voices.is_empty() {

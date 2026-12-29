@@ -11,7 +11,7 @@ voices (99 MB) download on first start.
 | Milestone | |
 | --- | --- |
 | 1. Paste text, hear it, from installers built by CI | built; each installer is installed and tried by the Build workflow, and is in its run to download |
-| 2. Library, voice picker with samples, the whole first-run flow | the library and the speed of reading are there behind the screens; the screens are not started |
+| 2. Library, voice picker with samples, the whole first-run flow | the library, the speed of reading and the voices' samples are there behind the screens; the screens are not started |
 | 3. EPUB and web articles | not started |
 | 4. Listening on a phone | not started |
 | 5. PDF and Word, auto-update, export | not started |
@@ -34,6 +34,7 @@ or newer. On Linux also what Tauri builds against (`webkit2gtk-4.1`, `libayatana
 | `npm run check` | Typecheck and tests of the screens. |
 | `read-aloud --check FILE` | The built app tries itself as a first run goes (its page comes up, it downloads its voices, it plays a sentence **aloud**), writes what it found to FILE and ends with 0 if all of it worked. The Build workflow does this with each installer it has just installed. |
 | `cargo test --workspace` | The Rust tests. They need neither the voices nor a sound device. |
+| `node scripts/make-samples.mjs` | Makes the voices' samples that come with the app again (`src-tauri/resources/samples`): after a change to how the engine speaks. Files only, nothing is played. |
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check`, `node scripts/check-licences.mjs` | What CI also runs. |
 
 The core without a window, `cargo run --release -p readaloud-cli --` and then:

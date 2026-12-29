@@ -22,7 +22,8 @@ use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{Fallbacks, Kokoro, KokoroFiles};
 use readaloud_core::speech::{SpeechEngine, Speed, Utterance};
 use readaloud_core::text::Passage;
-use readaloud_player::{Line, Output, Player, Speakers, Status};
+use readaloud_core::wav::{self, Sound};
+use readaloud_player::{Line, Output, Player, Report, Speakers, Status};
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -159,8 +160,10 @@ fn play(arguments: &[String]) -> Result<(), String> {
 
     let (tell, heard) = std::sync::mpsc::channel();
     let open = || Speakers::open().map(|speakers| Box::new(speakers) as Box<dyn Output>);
-    let player = Player::start(open, voice, move |_, status: &Status| {
-        let _ = tell.send(status.clone());
+    let player = Player::start(open, voice, move |report: Report<'_>| {
+        if let Report::Status(_, status) = report {
+            let _ = tell.send(status.clone());
+        }
     });
     player.set_engine(engine);
     player.set_speed(speed);
@@ -216,8 +219,9 @@ fn speak(arguments: &[String]) -> Result<(), String> {
         }
         samples.extend_from_slice(&utterance.samples);
     }
-    write_wav(&out, &samples, engine.sample_rate()).map_err(|error| format!("{}: {error}", out.display()))?;
     let seconds = samples.len() as f64 / f64::from(engine.sample_rate());
+    let sound = Sound { samples, sample_rate: engine.sample_rate() };
+    wav::write(&out, &sound).map_err(|error| format!("{}: {error}", out.display()))?;
     eprintln!(
         "{} sentences, {seconds:.1} s of speech in {work:.1} s (real-time factor {:.3}); first sentence after {:.2} s; engine loaded in {:.2} s; {}",
         passage.sentences().len(),
@@ -228,28 +232,4 @@ fn speak(arguments: &[String]) -> Result<(), String> {
     );
     println!("{}", out.display());
     Ok(())
-}
-
-/// A mono 16-bit WAV file.
-fn write_wav(path: &Path, samples: &[f32], sample_rate: u32) -> std::io::Result<()> {
-    let data =
-        u32::try_from(samples.len() * 2).map_err(|_| std::io::Error::other("too long for a WAV file"))?;
-    let mut bytes = Vec::with_capacity(44 + samples.len() * 2);
-    bytes.extend_from_slice(b"RIFF");
-    bytes.extend_from_slice(&(36 + data).to_le_bytes());
-    bytes.extend_from_slice(b"WAVEfmt ");
-    bytes.extend_from_slice(&16_u32.to_le_bytes());
-    bytes.extend_from_slice(&1_u16.to_le_bytes());
-    bytes.extend_from_slice(&1_u16.to_le_bytes());
-    bytes.extend_from_slice(&sample_rate.to_le_bytes());
-    bytes.extend_from_slice(&(sample_rate * 2).to_le_bytes());
-    bytes.extend_from_slice(&2_u16.to_le_bytes());
-    bytes.extend_from_slice(&16_u16.to_le_bytes());
-    bytes.extend_from_slice(b"data");
-    bytes.extend_from_slice(&data.to_le_bytes());
-    for sample in samples {
-        let value = (sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)).round() as i16;
-        bytes.extend_from_slice(&value.to_le_bytes());
-    }
-    std::fs::write(path, bytes)
 }
