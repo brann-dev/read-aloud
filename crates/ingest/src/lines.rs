@@ -41,9 +41,12 @@ impl Words {
             paragraph.push_str(line);
         } else if ends_in_hyphen(paragraph) && line.starts_with(char::is_alphabetic) {
             self.join_at_hyphen(paragraph, line);
-        } else if paragraph.ends_with(['\u{2014}', '\u{2013}'])
+        } else if (paragraph.ends_with(['\u{2014}', '\u{2013}']) && !paragraph.ends_with(" \u{2013}"))
             || paragraph.ends_with("--")
-            || (paragraph.ends_with('-') && line.starts_with(|sign: char| sign.is_ascii_digit()))
+            || (ends_in_hyphen(paragraph) && line.starts_with(|sign: char| sign.is_ascii_digit()))
+            || paragraph
+                .strip_suffix('-')
+                .is_some_and(|before| before.ends_with(|sign: char| sign.is_ascii_digit()))
         {
             paragraph.push_str(line);
         } else {
@@ -80,9 +83,17 @@ impl Words {
         if self.has(&format!("{first}{second_word}")) {
             return false;
         }
-        self.has(&format!("{compound}-{second}")) || (self.has(first) && self.has(second_word))
+        self.has(&format!("{compound}-{second}"))
+            || (self.has(first) && self.has(second_word))
+            || (second_word.chars().count() > 3 && BEGINS_COMPOUNDS.contains(&first.to_lowercase().as_str()))
     }
 }
+
+/// Words that stand in front of a hyphen far more often than they begin a longer word.
+const BEGINS_COMPOUNDS: [&str; 14] = [
+    "end", "first", "five", "high", "long", "old", "one", "second", "self", "state", "third", "three", "two",
+    "well",
+];
 
 fn is_word_sign(sign: char) -> bool {
     sign.is_alphabetic() || matches!(sign, '-' | '\'' | '\u{2019}')
@@ -125,6 +136,14 @@ mod tests {
     }
 
     #[test]
+    fn a_first_half_that_is_a_word_by_itself_keeps_its_hyphen() {
+        assert_eq!(
+            joined("A well-\nknown story of self-\nesteem and high-\nest hopes."),
+            "A well-known story of self-esteem and highest hopes."
+        );
+    }
+
+    #[test]
     fn a_word_the_document_has_whole_elsewhere_is_joined() {
         assert_eq!(
             joined("an-\nother day. An other thing, another day."),
@@ -152,6 +171,9 @@ mod tests {
 
     #[test]
     fn other_lines_are_joined_with_one_space() {
-        assert_eq!(joined("One line \n  and another.\nPages 12-\n14."), "One line and another. Pages 12-14.");
+        assert_eq!(
+            joined("One line \n  and another.\nPages 12-\n14, a 34-\nlayer cake of the mid-\n1980s."),
+            "One line and another. Pages 12-14, a 34-layer cake of the mid-1980s."
+        );
     }
 }

@@ -30,3 +30,13 @@ pub const ARCHIVE_UNPACKED_BYTES: u64 = 128 * MIB as u64;
 pub const FETCH_BYTES: u64 = 64 * MIB as u64;
 /// Redirects followed from an address.
 pub const FETCH_REDIRECTS: u32 = 5;
+/// One stream of a PDF, unpacked: a page's program, a font, a picture. A page scanned in
+/// colour at 600 dots to the inch is 100 MiB.
+pub const PDF_STREAM_BYTES: u64 = 256 * MIB as u64;
+/// All streams of a PDF, unpacked.
+pub const PDF_UNPACKED_BYTES: u64 = 4096 * MIB as u64;
+/// One stream packed in a way whose size cannot be told beforehand (LZW, run lengths).
+pub const PDF_UNTOLD_STREAM_BYTES: usize = MIB;
+/// Everything a PDF draws on all its pages: letters, lines, pictures. A book of 1,000 pages
+/// has three million letters.
+pub const PDF_DRAWN: u64 = 50_000_000;

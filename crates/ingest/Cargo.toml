@@ -18,6 +18,11 @@ dom_smoothie = "0.20"
 quick-xml = "0.43"
 # Reading only, and only the two ways of packing that e-books and Word files use.
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# Reads PDF pages: the letters and where each stands. With its stand-ins for the fonts that a
+# PDF may leave out: without them such a file has no letters at all.
+hayro-interpret = { version = "0.10", default-features = false, features = ["embed-fonts"] }
+# Looks how large a PDF's parts unpack to before the PDF reader unpacks them; `zip` uses it too.
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 # As in `readaloud-core`: rustls, blocking, no gzip (so a small answer cannot unpack to a large one).
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 url = "2"

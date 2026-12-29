@@ -144,7 +144,8 @@ fn parse(source: &str, path: &str) -> Result<Package, IngestError> {
             }
         }
     }
-    for creator in creators {
+    // A bound for a list without end; no title page names more.
+    for creator in creators.into_iter().take(50) {
         let refined = creator.id.as_ref().and_then(|id| roles.get(id)).cloned();
         let role = creator.role.or(refined);
         // Translators and illustrators are named here too, each with what they did.

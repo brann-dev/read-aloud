@@ -49,7 +49,7 @@ fn a_word_document_is_read_with_its_title_and_chapters() {
     assert_eq!(document.kind, Kind::Word);
     assert_eq!(document.title, "The Lamp", "the title on the page, not the one in the properties");
     assert_eq!(document.author.as_deref(), Some("A. Keeper"));
-    assert_eq!(titles(&document), ["The Lamp", "One", "Two"]);
+    assert_eq!(titles(&document), ["One", "Two"]);
     assert_eq!(script(&document), ["# The Lamp", "# One", "A & b.", "# Two", "C."]);
 }
 

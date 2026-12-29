@@ -536,24 +536,12 @@ fn stands_after_a_word(before: &str) -> bool {
     letters > 2 && !is_unit
 }
 
-/// `<sup>3</sup>` as a character of its own, so that `10<sup>3</sup>` is not read as 103.
+/// `<sup>3</sup>` as a character of its own.
 fn raised_number(text: &str) -> Option<String> {
     let text = text.trim();
-    if text.is_empty() || text.len() > 6 {
-        return None;
-    }
-    text.chars()
-        .map(|sign| match sign {
-            '0' => Some('\u{2070}'),
-            '1' => Some('\u{b9}'),
-            '2' => Some('\u{b2}'),
-            '3' => Some('\u{b3}'),
-            '4'..='9' => char::from_u32(0x2070 + u32::from(sign) - u32::from('0')),
-            '-' | '\u{2212}' => Some('\u{207b}'),
-            '+' => Some('\u{207a}'),
-            _ => None,
-        })
-        .collect()
+    let is_number = (1..=6).contains(&text.len())
+        && text.chars().all(|sign| sign.is_ascii_digit() || matches!(sign, '-' | '+' | '\u{2212}'));
+    is_number.then(|| text.chars().map(clean::raised).collect())
 }
 
 fn first_number(list: &NodeRef) -> u32 {

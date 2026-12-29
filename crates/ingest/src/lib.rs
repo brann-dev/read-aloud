@@ -9,7 +9,7 @@
 //! What is left alone is how things are spoken: numbers, abbreviations and addresses come out
 //! as they were written.
 //!
-//! Files come from anywhere. What is read of one is bounded ([`limits`]), nothing in one is
+//! Files come from anywhere. What is read of one is bounded (`limits.rs`), nothing in one is
 //! fetched, expanded or written to disk, and this crate never uses the network but in
 //! [`from_link`].
 

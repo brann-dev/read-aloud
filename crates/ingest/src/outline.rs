@@ -43,24 +43,33 @@ pub fn title(pieces: &[Piece]) -> Option<&str> {
     (first.level() == Some(largest) && alone).then(|| first.text())
 }
 
-/// Chapters begin at the largest headings, or at the next size when the largest is the
-/// title. One heading does not make chapters: it takes two.
+/// Chapters begin at the largest headings of which there are two or more, and at any that
+/// are larger. The title is not one of them. Headings with no text of their own ("Part
+/// One") belong to the chapter that follows.
 pub fn chapters(pieces: Vec<Piece>) -> Vec<Chapter> {
     let after_title = usize::from(title(&pieces).is_some());
-    let begins = pieces[after_title..].iter().filter_map(Piece::level).min().filter(|largest| {
-        pieces[after_title..].iter().filter(|piece| piece.level() == Some(*largest)).count() > 1
-    });
+    let mut levels: Vec<u8> = pieces[after_title..].iter().filter_map(Piece::level).collect();
+    levels.sort_unstable();
+    let smallest = levels.get(1).copied();
     let mut chapters: Vec<Chapter> = Vec::new();
     for (at, piece) in pieces.into_iter().enumerate() {
-        if chapters.is_empty() || (at >= after_title && begins.is_some() && piece.level() == begins) {
+        let begins = at >= after_title
+            && smallest.zip(piece.level()).is_some_and(|(smallest, level)| level <= smallest);
+        let has_text = chapters.last().is_none_or(|chapter: &Chapter| {
+            chapter.blocks.iter().any(|block| matches!(block, Block::Paragraph(_)))
+        });
+        if chapters.is_empty() || (begins && has_text) {
             chapters.push(Chapter { title: None, blocks: Vec::new() });
         }
         if let Some(chapter) = chapters.last_mut() {
+            if begins {
+                chapter.title = Some(piece.text().to_string());
+            }
             chapter.blocks.push(piece.into());
         }
     }
     for chapter in &mut chapters {
-        chapter.title = first_heading(&chapter.blocks);
+        chapter.title = chapter.title.take().or_else(|| first_heading(&chapter.blocks));
     }
     chapters
 }
@@ -93,6 +102,27 @@ pub fn without_empty_headings(pieces: Vec<Piece>) -> Vec<Piece> {
         }
     }
     kept.reverse();
+    kept
+}
+
+/// Takes out sections with one of these names: from the heading to the next as large.
+pub fn without_sections(pieces: Vec<Piece>, names: &[&str]) -> Vec<Piece> {
+    let mut inside: Option<u8> = None;
+    let mut kept = Vec::with_capacity(pieces.len());
+    for piece in pieces {
+        if let Piece::Heading { level, text } = &piece {
+            // "7. References", "REFERENCES"
+            let name = text.trim_matches(|sign: char| !sign.is_alphabetic()).to_lowercase();
+            if names.contains(&name.as_str()) {
+                inside = Some(inside.map_or(*level, |around| around.min(*level)));
+            } else if inside.is_some_and(|around| *level <= around) {
+                inside = None;
+            }
+        }
+        if inside.is_none() {
+            kept.push(piece);
+        }
+    }
     kept
 }
 
@@ -148,6 +178,34 @@ mod tests {
     }
 
     #[test]
+    fn a_single_heading_larger_than_the_others_begins_a_chapter_too() {
+        let pieces = vec![
+            heading(2, "One"),
+            paragraph("a"),
+            heading(2, "Two"),
+            paragraph("b"),
+            heading(1, "Appendix"),
+            paragraph("c"),
+        ];
+        assert_eq!(titles(&chapters(pieces)), [Some("One"), Some("Two"), Some("Appendix")]);
+    }
+
+    #[test]
+    fn a_heading_without_text_belongs_to_the_chapter_after_it() {
+        let pieces = vec![
+            paragraph("Before."),
+            heading(1, "Part One"),
+            heading(1, "The Lamp"),
+            paragraph("a"),
+            heading(1, "The Sea"),
+            paragraph("b"),
+        ];
+        let chapters = chapters(pieces);
+        assert_eq!(titles(&chapters), [None, Some("The Lamp"), Some("The Sea")]);
+        assert_eq!(chapters[1].text(), "Part One\n\nThe Lamp\n\na");
+    }
+
+    #[test]
     fn a_text_without_headings_is_one_chapter() {
         assert_eq!(chapters(vec![paragraph("a"), paragraph("b")]).len(), 1);
         assert_eq!(
@@ -155,6 +213,23 @@ mod tests {
             1
         );
         assert!(chapters(Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn a_section_goes_up_to_the_next_as_large() {
+        let pieces = vec![
+            heading(1, "One"),
+            paragraph("a"),
+            heading(1, "7. REFERENCES"),
+            paragraph("A book."),
+            heading(2, "Printed"),
+            paragraph("Another."),
+            heading(1, "Appendix"),
+            paragraph("b"),
+        ];
+        let kept: Vec<String> =
+            without_sections(pieces, &["references"]).into_iter().map(Piece::into_text).collect();
+        assert_eq!(kept, ["One", "a", "Appendix", "b"]);
     }
 
     #[test]

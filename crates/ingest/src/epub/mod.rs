@@ -111,10 +111,11 @@ impl Book {
 
     /// Where the table of contents says that chapters begin in a document, in its order.
     fn starts(&self, path: &str, page: &Page) -> Vec<(usize, &Entry)> {
-        let mut starts: Vec<(usize, &Entry)> = Vec::new();
-        for entry in self.contents.entries.iter().filter(|entry| entry.path == path) {
+        let mut taken = HashSet::new();
+        let mut starts = Vec::new();
+        for entry in self.contents.entries.get(path).into_iter().flatten() {
             let place = entry.fragment.as_ref().and_then(|id| page.places.get(id)).copied().unwrap_or(0);
-            if place < page.pieces.len() && !starts.iter().any(|(taken, _)| *taken == place) {
+            if place < page.pieces.len() && taken.insert(place) {
                 starts.push((place, entry));
             }
         }
@@ -131,8 +132,8 @@ impl Book {
         }
         let page = match self.archive.text(path)? {
             Some(source) => {
-                let ids = self.contents.entries.iter().filter(|entry| entry.path == path);
-                let ids = ids.filter_map(|entry| entry.fragment.clone()).collect();
+                let entries = self.contents.entries.get(path).into_iter().flatten();
+                let ids = entries.filter_map(|entry| entry.fragment.clone()).collect();
                 let document = html::parse(&source, Source::Book)?;
                 let read = blocks::read(&document.root(), Source::Book, &ids);
                 Some(Page {

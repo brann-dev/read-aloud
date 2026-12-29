@@ -3,6 +3,8 @@
 //! Each file of tests is a program of its own and uses only some of this.
 #![allow(dead_code)]
 
+pub mod paper;
+
 use std::io::{Cursor, Write};
 
 use readaloud_ingest::{Block, Document};

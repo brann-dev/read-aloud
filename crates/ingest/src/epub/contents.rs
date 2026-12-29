@@ -1,6 +1,6 @@
 //! The table of contents: EPUB 3's navigation document, or EPUB 2's NCX.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::package::{Package, Part};
 use super::{resolve, tidied};
@@ -12,8 +12,8 @@ use crate::xml::{Token, Xml};
 
 #[derive(Debug, Default)]
 pub struct Contents {
-    /// The entries that begin a chapter, in the order of the table.
-    pub entries: Vec<Entry>,
+    /// The entries that begin a chapter, by the document they lead to, in the table's order.
+    pub entries: HashMap<String, Vec<Entry>>,
     /// Whole documents that the book says are not text to read.
     pub left_out: HashSet<String>,
 }
@@ -29,19 +29,22 @@ pub struct Entry {
 
 pub fn read(archive: &mut Archive, package: &Package) -> Result<Contents, IngestError> {
     let mut contents = Contents::default();
+    let mut entries = Vec::new();
     let mut landmarks = Vec::new();
     if let Some(path) = &package.nav
         && let Some(source) = archive.text(path)?
     {
-        (contents.entries, landmarks) = from_nav(&source, path)?;
+        (entries, landmarks) = from_nav(&source, path)?;
     }
-    if contents.entries.is_empty()
+    if entries.is_empty()
         && let Some(path) = &package.ncx
         && let Some(source) = archive.text(path)?
     {
-        contents.entries = from_ncx(&source, path)?;
+        entries = from_ncx(&source, path)?;
     }
-    contents.entries = without_sections(contents.entries);
+    for entry in without_sections(entries) {
+        contents.entries.entry(entry.path.clone()).or_default().push(entry);
+    }
     contents.left_out = package
         .guide
         .iter()
@@ -149,11 +152,14 @@ fn without_note_marks(label: &str) -> String {
 }
 
 /// Takes out the entries that are sections inside a chapter: those that stand under an entry
-/// for the whole document they are in. In a book of parts and chapters both stay.
+/// for the whole document they are in, and any that stand deeper than a chapter does. In a
+/// book of parts and chapters both stay.
 fn without_sections(entries: Vec<Entry>) -> Vec<Entry> {
+    const DEEPEST: usize = 6;
     let mut above: Vec<Entry> = Vec::new();
     entries
         .into_iter()
+        .filter(|entry| entry.depth <= DEEPEST)
         .filter(|entry| {
             above.retain(|other| other.depth < entry.depth);
             let is_section = above.iter().any(|other| other.fragment.is_none() && other.path == entry.path);

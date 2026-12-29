@@ -189,7 +189,12 @@ struct Body<'a> {
     run: Run,
     in_text: bool,
     tables: Vec<Row>,
+    /// Tables deeper inside tables than [`DEEPEST_TABLE`], which are read as paragraphs.
+    deeper_tables: usize,
 }
+
+/// Each row hands what is in it on to the table around it. Nobody nests tables this deep.
+const DEEPEST_TABLE: usize = 10;
 
 #[derive(Default)]
 struct Paragraph {
@@ -226,6 +231,7 @@ impl<'a> Body<'a> {
             run: Run::default(),
             in_text: false,
             tables: Vec::new(),
+            deeper_tables: 0,
         }
     }
 
@@ -286,9 +292,13 @@ impl<'a> Body<'a> {
             "noBreakHyphen" => self.text.push('-'),
             "tbl" => {
                 self.end_paragraph();
-                self.tables.push(Row::default());
+                if self.tables.len() < DEEPEST_TABLE {
+                    self.tables.push(Row::default());
+                } else {
+                    self.deeper_tables += 1;
+                }
             }
-            "tc" => {
+            "tc" if self.deeper_tables == 0 => {
                 if let Some(row) = self.tables.last_mut() {
                     row.cells.push(Vec::new());
                 }
@@ -303,7 +313,8 @@ impl<'a> Body<'a> {
             "pPr" => self.paragraph.in_properties = false,
             "t" => self.in_text = false,
             "tc" => self.end_paragraph(),
-            "tr" => self.end_row(),
+            "tbl" if self.deeper_tables > 0 => self.deeper_tables -= 1,
+            "tr" if self.deeper_tables == 0 => self.end_row(),
             "tbl" => {
                 self.tables.pop();
             }
@@ -315,12 +326,7 @@ impl<'a> Body<'a> {
     /// `10` and a raised `6` would read as 106.
     fn push(&mut self, text: &str) {
         if self.run.raised && text.chars().all(|sign| sign.is_ascii_digit()) {
-            self.text.extend(text.chars().map(|sign| match sign {
-                '1' => '\u{b9}',
-                '2' => '\u{b2}',
-                '3' => '\u{b3}',
-                digit => char::from_u32(0x2070 + u32::from(digit) - u32::from('0')).unwrap_or(digit),
-            }));
+            self.text.extend(text.chars().map(clean::raised));
         } else {
             self.text.push_str(text);
         }
@@ -484,6 +490,13 @@ mod tests {
             cell("First")
         );
         assert_eq!(texts(&around), ["First", "Skerry, 30 m.", "Alone", "Last", "After"]);
+    }
+
+    #[test]
+    fn tables_inside_tables_without_end_are_read() {
+        let (open, close) =
+            ("<w:tbl><w:tr><w:tc><w:p><w:r><w:t>One</w:t></w:r></w:p>", "</w:tc></w:tr></w:tbl>");
+        assert_eq!(texts(&format!("{}{}", open.repeat(20_000), close.repeat(20_000))).len(), 20_000);
     }
 
     #[test]
