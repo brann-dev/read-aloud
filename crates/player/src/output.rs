@@ -27,9 +27,11 @@ pub trait Output {
     fn healthy(&self) -> bool;
 }
 
+/// What time it is.
+type Clock = Box<dyn Fn() -> Instant + Send>;
+
 /// Plays nothing, at the right pace: a sound takes as long as it would through speakers,
 /// or `speed` times shorter.
-#[derive(Debug)]
 pub struct Silent {
     speed: f64,
     sounds: VecDeque<Duration>,
@@ -37,22 +39,29 @@ pub struct Silent {
     played: Duration,
     /// When `played` was true. `None` while paused.
     since: Option<Instant>,
+    clock: Clock,
 }
 
 impl Silent {
     pub fn new(speed: f64) -> Self {
+        Self::with_clock(speed, Box::new(Instant::now))
+    }
+
+    /// With a clock other than the computer's, for a test that moves the time itself.
+    fn with_clock(speed: f64, clock: Clock) -> Self {
         Self {
             speed: speed.max(0.001),
             sounds: VecDeque::new(),
             played: Duration::ZERO,
-            since: Some(Instant::now()),
+            since: Some(clock()),
+            clock,
         }
     }
 
     /// Brings `sounds` and `played` up to this moment.
     fn settle(&mut self) {
         let Some(since) = self.since else { return };
-        let now = Instant::now();
+        let now = (self.clock)();
         let mut played = self.played + now.duration_since(since).mul_f64(self.speed);
         while let Some(&length) = self.sounds.front() {
             if played < length {
@@ -90,7 +99,7 @@ impl Output for Silent {
 
     fn resume(&mut self) {
         if self.since.is_none() {
-            self.since = Some(Instant::now());
+            self.since = Some((self.clock)());
         }
     }
 
@@ -98,7 +107,7 @@ impl Output for Silent {
         self.sounds.clear();
         self.played = Duration::ZERO;
         if self.since.is_some() {
-            self.since = Some(Instant::now());
+            self.since = Some((self.clock)());
         }
     }
 
@@ -109,48 +118,78 @@ impl Output for Silent {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use super::*;
 
-    fn wait(ms: u64) {
-        std::thread::sleep(Duration::from_millis(ms));
+    /// A clock that stands still until it is moved, so that nothing here depends on how
+    /// long the computer takes over a line.
+    struct Hand(Arc<Mutex<Instant>>);
+
+    impl Hand {
+        fn new() -> Self {
+            Self(Arc::new(Mutex::new(Instant::now())))
+        }
+
+        fn forward(&self, ms: u64) {
+            *self.0.lock().unwrap() += Duration::from_millis(ms);
+        }
+
+        /// An output that goes by this clock, ten times faster than speakers.
+        fn output(&self) -> Silent {
+            let at = self.0.clone();
+            Silent::with_clock(10.0, Box::new(move || *at.lock().unwrap()))
+        }
     }
 
     #[test]
     fn sounds_end_one_after_another() {
-        let mut output = Silent::new(10.0);
+        let hand = Hand::new();
+        let mut output = hand.output();
         output.append(vec![0.0; 1000], 1000); // one second, so 100 ms at ten times the speed
         output.append(vec![0.0; 1000], 1000);
         assert_eq!(output.waiting(), 2);
-        wait(130);
+        hand.forward(130);
         assert_eq!(output.waiting(), 1);
-        assert!(output.position() < Duration::from_millis(900), "the position is in the second sound");
-        wait(100);
+        assert_eq!(output.position(), Duration::from_millis(300), "the position is in the second sound");
+        hand.forward(100);
         assert_eq!(output.waiting(), 0);
         assert_eq!(output.position(), Duration::ZERO);
     }
 
     #[test]
     fn nothing_moves_while_it_is_paused() {
-        let mut output = Silent::new(10.0);
+        let hand = Hand::new();
+        let mut output = hand.output();
         output.append(vec![0.0; 1000], 1000);
-        wait(30);
+        hand.forward(30);
         output.pause();
-        let position = output.position();
-        wait(150);
-        assert_eq!(output.position(), position);
+        assert_eq!(output.position(), Duration::from_millis(300));
+        hand.forward(150);
+        assert_eq!(output.position(), Duration::from_millis(300));
         assert_eq!(output.waiting(), 1);
         output.resume();
-        wait(100);
+        hand.forward(100);
         assert_eq!(output.waiting(), 0);
     }
 
     #[test]
     fn clearing_throws_everything_away() {
-        let mut output = Silent::new(1.0);
+        let hand = Hand::new();
+        let mut output = hand.output();
         output.append(vec![0.0; 5000], 1000);
         output.append(vec![0.0; 5000], 1000);
+        hand.forward(20);
         output.clear();
         assert_eq!(output.waiting(), 0);
         assert_eq!(output.position(), Duration::ZERO);
+    }
+
+    #[test]
+    fn the_real_clock_is_what_it_goes_by_otherwise() {
+        let mut output = Silent::new(1000.0);
+        output.append(vec![0.0; 1000], 1000); // a second, so a millisecond here
+        std::thread::sleep(Duration::from_millis(20));
+        assert_eq!(output.waiting(), 0);
     }
 }

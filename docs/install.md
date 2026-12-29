@@ -11,6 +11,12 @@ once whether you mean it. These are the steps to give to someone who is not tech
 3. The installer asks nothing else that matters. It installs for you only and needs no
    administrator.
 
+If the app says **Something went wrong** while it gets its voices ready, and trying again
+does not help, the computer lacks a free Microsoft component, the Visual C++ runtime.
+Install it from Microsoft (<https://aka.ms/vs/17/release/vc_redist.x64.exe>, which asks
+for an administrator), then choose **Try again**
+([open-items.md](open-items.md), item 6).
+
 If there is no **Run anyway**, or the box says the app was blocked by **Smart App
 Control**, that computer refuses every unsigned program and nothing in the installer can
 change it. Smart App Control can be switched off in Windows Security, under App & browser

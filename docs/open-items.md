@@ -17,11 +17,16 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
    anything of the GPL is the owner's call; the gold one alone would mean more guessed words.
 5. **Graphics card or NPU.** Not used. Measure CoreML (Mac) and DirectML (Windows) against
    the processor before building it: correctness first, then speed.
-6. **Windows needs Visual C++'s runtime for ONNX Runtime**, if `onnxruntime.dll` asks for
-   it (the Build workflow prints what it asks for). The app itself does not. The choices:
-   ship Microsoft's runtime files beside it (free to pass on, not open source), build ONNX
-   Runtime ourselves with the runtime inside (about an hour of CI), or leave it to the
-   computer and fail on the few that lack it.
+6. **On Windows, the voices need Microsoft's Visual C++ runtime.** `onnxruntime.dll` asks
+   for `MSVCP140.dll`, `MSVCP140_1.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll` (the
+   Build workflow prints it; the app itself asks for none). A Windows that never had the
+   runtime installed lacks them, and the app then says only "Something went wrong."
+   [install.md](install.md) tells a tester what to install. The choices: carry Microsoft's
+   four files beside the app (about 1 MB, free to pass on under Visual Studio's terms, not
+   open source, no administrator needed); build ONNX Runtime ourselves with the runtime
+   inside (open source only; about an hour of Windows CI for each ONNX Runtime version,
+   and a place to keep the result); or have the installer run Microsoft's own installer
+   (asks for an administrator).
 7. **Unsigned installers.** Windows shows "Windows protected your PC" and Smart App
    Control refuses outright; macOS needs Open Anyway in System Settings
    ([install.md](install.md)). Free ways out: the Microsoft Store (MSIX) for Windows, and

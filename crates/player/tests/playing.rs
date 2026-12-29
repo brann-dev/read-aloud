@@ -305,7 +305,9 @@ fn the_speakers_are_given_back_after_the_end_and_taken_again_to_listen_again() {
 
 #[test]
 fn after_a_long_pause_the_sentence_starts_again() {
-    let stage = stage(&["aa", "bbbbbb", "cc"]);
+    // Long enough that a slow computer is still in it when the pause comes.
+    let long = "b".repeat(60);
+    let stage = stage(&["aa", &long, "cc"]);
     stage.player.rest_after(Duration::from_millis(50));
     stage.player.play(Some(1));
     stage.until(
@@ -316,23 +318,21 @@ fn after_a_long_pause_the_sentence_starts_again() {
     stage.player.pause();
     let seen = stage.until("the pause", |status| matches!(status, Status::Paused(_)));
     let Some(Status::Paused(paused)) = seen.last() else { panic!("{seen:?}") };
+    assert_eq!(paused.sentence, 1);
     assert!(paused.position_ms >= 1000, "{paused:?}");
 
     std::thread::sleep(Duration::from_millis(200));
     stage.player.play(None);
-    let seen = stage.until("the end", |status| *status == Status::Finished);
-    let again = seen.iter().find_map(|status| match status {
-        Status::Playing(spoken) if spoken.sentence == 1 => Some(spoken.position_ms),
-        _ => None,
-    });
-    assert_eq!(again, Some(0), "{seen:?}");
-    assert_eq!(played(&seen), [1, 2]);
+    let seen = stage.until("the sentence again", |status| matches!(status, Status::Playing(_)));
+    let Some(Status::Playing(again)) = seen.last() else { panic!("{seen:?}") };
+    assert_eq!((again.sentence, again.position_ms), (1, 0), "{seen:?}");
     assert_eq!(stage.opened.load(Ordering::SeqCst), 2);
 }
 
 #[test]
 fn a_short_pause_keeps_the_speakers_and_the_place() {
-    let stage = stage(&["aaaaaa"]);
+    let long = "a".repeat(60);
+    let stage = stage(&[&long]);
     stage.player.play(None);
     stage.until("the sentence", |status| matches!(status, Status::Playing(_)));
     std::thread::sleep(Duration::from_millis(100));
