@@ -118,16 +118,20 @@ jobs:
           codesign --display --verbose=2 "$app/Contents/Resources/resources/onnxruntime/libonnxruntime.dylib" 2>&1 | head -12
           /usr/bin/find "$app" -maxdepth 4 | head -40
 
+      - name: The installers under names without a space in them
+        run: |
+          shopt -s nullglob
+          mkdir -p installers
+          for file in target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage target/release/bundle/nsis/*.exe target/release/bundle/dmg/*.dmg; do
+            cp "$file" "installers/$(basename "$file" | tr ' ' '-')"
+          done
+          ls -l installers
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: read-aloud-${{ matrix.name }}
           if-no-files-found: error
           retention-days: 14
-          path: |
-            target/release/bundle/deb/*.deb
-            target/release/bundle/appimage/*.AppImage
-            target/release/bundle/nsis/*.exe
-            target/release/bundle/dmg/*.dmg
+          path: installers/*
 
       # The installer is installed as a person would, and the app it leaves tries itself:
       # its page comes up, it downloads its voices, it speaks (src-tauri/src/check.rs).
@@ -159,15 +163,34 @@ jobs:
           $installer = Get-ChildItem target\release\bundle\nsis\*.exe | Select-Object -First 1
           $install = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "The installer ended with $($install.ExitCode)" }
-          $app = Join-Path $env:LOCALAPPDATA 'Read Aloud\read-aloud.exe'
+          $folder = Join-Path $env:LOCALAPPDATA 'Read Aloud'
+          $app = Join-Path $folder 'read-aloud.exe'
           if (-not (Test-Path $app)) {
             Get-ChildItem $env:LOCALAPPDATA | Select-Object -ExpandProperty Name
             throw "The installer left no app at $app"
           }
-          Get-ChildItem (Split-Path $app) -Recurse | Select-Object -ExpandProperty FullName
+          Get-ChildItem $folder -Recurse | Select-Object -ExpandProperty FullName
+          # Microsoft's runtime files, which onnxruntime.dll asks for, beside the program.
+          $names = 'msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'
+          foreach ($name in $names) {
+            if (-not (Test-Path (Join-Path $folder $name))) { throw "The installer left no $name beside the app" }
+          }
           $found = Join-Path $env:RUNNER_TEMP 'found.txt'
-          $check = Start-Process -FilePath $app -ArgumentList '--check', $found -Wait -PassThru
+          $check = Start-Process -FilePath $app -ArgumentList '--check', $found -PassThru
+          # This machine has the runtime in System32 as well. Which copy the app takes shows
+          # whether it would also find one on a computer that has none: look while it runs.
+          $taken = @()
+          while (-not $check.HasExited -and $taken.Count -lt $names.Count) {
+            $modules = (Get-Process -Id $check.Id -ErrorAction SilentlyContinue).Modules
+            $taken = @($modules | Where-Object { $names -contains $_.ModuleName.ToLower() })
+            Start-Sleep -Milliseconds 50
+          }
+          $check.WaitForExit()
           if (Test-Path $found) { Get-Content $found } else { Write-Output 'The app wrote nothing.' }
+          $taken | ForEach-Object { Write-Output "runtime taken from: $($_.FileName)" }
+          $elsewhere = @($taken | Where-Object { -not $_.FileName.StartsWith($folder, [StringComparison]::OrdinalIgnoreCase) })
+          if ($elsewhere.Count -gt 0) { throw "The app took Microsoft's runtime from outside its own folder" }
+          if ($taken.Count -lt $names.Count) { Write-Output "::warning::Only $($taken.Count) of the $($names.Count) runtime files were seen in the app before it closed" }
           if ($check.ExitCode -ne 0) { throw "The app's check ended with $($check.ExitCode)" }
 
   release:

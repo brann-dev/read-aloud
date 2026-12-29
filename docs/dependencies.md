@@ -11,7 +11,7 @@ licences (604 packages on 2026-12-29), and CI runs it.
 | --- | --- | --- | --- |
 | Kokoro-82M v1.0, ONNX with durations (`onnx-community/Kokoro-82M-v1.0-ONNX-timestamped`, pinned commit) | The voice. Downloaded on first run, 99 MB with 12 voices. | Apache-2.0 | Its author says the training data includes synthetic speech from commercial services ([open-items.md](open-items.md), item 9). |
 | `PeterReid/graphemes_to_phonemes_en_us` and `_gb` | Weights of the network that guesses unknown words, 3 MB each, inside `crates/g2p-fallback`. | Apache-2.0 | Stated on the model cards only: neither repository has a licence file. |
-| misaki's pronunciation dictionaries, inside `misaki-rs` | Words to sounds. | MIT | The "silver" dictionary was made with espeak-ng (item 4). |
+| misaki's pronunciation dictionaries, inside `misaki-rs` | Words to sounds. | MIT | The "silver" dictionary was made by running espeak-ng (GPL-3.0) over a word list. Both are used (the owner, 2026-12-29: not a concern); the "gold" one alone would mean more guessed words. |
 | ONNX Runtime 1.32.0, Microsoft's build, inside the installer | Runs the model. | MIT | Windows x64 and arm64, macOS arm64, Linux x64 and arm64. No Intel Mac. |
 
 ## Rust, used directly
@@ -59,4 +59,4 @@ scripts run (`.npmrc`).
 | WebView2 (Windows) | Microsoft's own | Part of Windows 11, and of most Windows 10. The installer fetches it when it is missing. |
 | WebKitGTK, GTK (Linux) | LGPL-2.1 or later | The `.deb` uses the system's. The AppImage carries copies: passing those on is allowed, with their notices, and does not reach our code since they stay separate libraries. |
 | ALSA's library (Linux) | LGPL-2.1 or later | The system's, never shipped. |
-| Visual C++ runtime (Windows) | Microsoft's own, free to pass on | Only if ONNX Runtime's library needs it (item 6). |
+| Visual C++ runtime (Windows): `msvcp140.dll`, `msvcp140_1.dll`, `vcruntime140.dll`, `vcruntime140_1.dll` | Microsoft's own, not open source; free to pass on with a program built with Visual Studio | **Carried by the Windows installer**, beside the program (the owner's choice, 2026-12-29): `onnxruntime.dll` asks for them and a Windows that never had the runtime installed lacks them. Copied from the build machine's Visual Studio by `scripts/fetch-onnxruntime.mjs`, never kept in the repository. Decided against: building ONNX Runtime ourselves with the runtime inside (an hour of CI for each version), and having the installer run Microsoft's (asks for an administrator). |

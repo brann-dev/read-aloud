@@ -7,6 +7,11 @@
 // TARGET is linux-x64, linux-aarch64, osx-arm64, win-x64 or win-arm64; without it, this
 // computer's own. The archive comes from the release page of microsoft/onnxruntime and is
 // checked against the SHA-256 below before anything is taken out of it.
+//
+// On Windows it also copies the four files of Microsoft's Visual C++ runtime that
+// onnxruntime.dll asks for, from this computer's Visual Studio into
+// src-tauri/resources/vcruntime/. The installer puts them beside the program, where Windows
+// looks first, so that the app also speaks on a computer that never had the runtime.
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -42,6 +47,12 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const folder = join(root, "src-tauri", "resources", "onnxruntime");
 const marker = join(folder, "VERSION");
 const stamp = `${VERSION} ${target} ${wanted.sha256}\n`;
+
+if (target.startsWith("win-")) {
+  if (process.platform === "win32") copyVisualCppRuntime(target === "win-arm64" ? "arm64" : "x64");
+  else console.log("Not on Windows: the Visual C++ runtime files are not copied, and a Windows build needs them.");
+}
+
 if (existsSync(join(folder, wanted.as)) && existsSync(marker) && readFileSync(marker, "utf8") === stamp) {
   console.log(`ONNX Runtime ${VERSION} for ${target} is already in ${folder}`);
   process.exit(0);
@@ -87,4 +98,46 @@ try {
   console.log(`ONNX Runtime ${VERSION} for ${target}: ${join(folder, wanted.as)}`);
 } finally {
   rmSync(scratch, { recursive: true, force: true });
+}
+
+/**
+ * The files onnxruntime.dll names (`dumpbin /dependents`) and Windows does not have by
+ * itself. They are Microsoft's, not open source, and free to pass on with a program built
+ * with Visual Studio: its "Microsoft.VC*.CRT" folder is there for exactly this.
+ */
+function copyVisualCppRuntime(cpu) {
+  const files = ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"];
+  const to = join(root, "src-tauri", "resources", "vcruntime");
+  if (files.every((file) => existsSync(join(to, file)))) {
+    console.log(`The Visual C++ runtime files are already in ${to}`);
+    return;
+  }
+  const from = process.env.READALOUD_VCRUNTIME ?? visualStudiosRuntime(cpu);
+  const missing = files.filter((file) => !existsSync(join(from, file)));
+  if (missing.length > 0) {
+    console.error(`No ${missing.join(", ")} in ${from}.`);
+    process.exit(1);
+  }
+  mkdirSync(to, { recursive: true });
+  for (const file of files) copyFileSync(join(from, file), join(to, file));
+  console.log(`The Visual C++ runtime files, from ${from}: ${to}`);
+}
+
+/** The newest "Microsoft.VC*.CRT" folder of the Visual Studio (or its Build Tools) installed here. */
+function visualStudiosRuntime(cpu) {
+  const programs = process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)";
+  const vswhere = join(programs, "Microsoft Visual Studio", "Installer", "vswhere.exe");
+  const pattern = `VC\\Redist\\MSVC\\*\\${cpu}\\Microsoft.VC*.CRT\\vcruntime140.dll`;
+  let found = [];
+  if (existsSync(vswhere)) {
+    const said = execFileSync(vswhere, ["-latest", "-products", "*", "-find", pattern], { encoding: "utf8" });
+    found = said.split(/\r?\n/).filter((line) => line.trim() !== "").sort();
+  }
+  const newest = found.at(-1);
+  if (newest === undefined) {
+    console.error("The Visual C++ runtime files were not found: no Visual Studio with C++ here, or none that vswhere knows.");
+    console.error("Name a folder that holds them in READALOUD_VCRUNTIME, or install the C++ build tools.");
+    process.exit(1);
+  }
+  return dirname(newest);
 }

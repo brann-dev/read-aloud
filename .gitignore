@@ -5,6 +5,8 @@
 /src-tauri/target/
 /src-tauri/gen/
 /src-tauri/resources/onnxruntime/
+# Microsoft's files, copied from the build computer's Visual Studio.
+/src-tauri/resources/vcruntime/
 *.wav
 !/src-tauri/resources/samples/*.wav
 .DS_Store
