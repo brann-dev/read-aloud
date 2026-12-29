@@ -28,7 +28,7 @@ or newer. On Linux also what Tauri builds against (`webkit2gtk-4.1`, `libayatana
 | `npm ci` | The packages for the screens, from the lockfile, no install scripts run. |
 | `node scripts/fetch-onnxruntime.mjs` | ONNX Runtime for this computer, once (checked against a pinned SHA-256). |
 | `npm run tauri dev` | The app from its sources, reloading as they change. |
-| `npm run dev` | The screens alone in a browser at `127.0.0.1:1420`, on a made-up backend. `?fake=offline`, `slow`, `no-speakers` or `ready` in the address force a state. |
+| `npm run dev` | The screens alone in a browser at `127.0.0.1:1420`, on a made-up backend. `?fake=` in the address forces a state: `ready`, `slow`, `offline`, `interrupted`, `no-space`, `damaged`, `other`, `no-speakers`, or several with commas. |
 | `npm run tauri build` | The installer for this system, in `target/release/bundle`. `-- --no-bundle` for the program alone. |
 | `npm run check` | Typecheck and tests of the screens. |
 | `cargo test --workspace` | The Rust tests. They need neither the voices nor a sound device. |

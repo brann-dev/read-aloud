@@ -57,9 +57,11 @@ export const words = {
     text: "The text",
     newText: "New text",
     length: (ms: number): string => {
-      const { hours, minutes, seconds } = splitDuration(ms);
+      // Seconds are rounded up as "left" is, so that the two agree before the voice starts.
+      const whole = Math.ceil(ms / 1000) * 1000;
+      const { hours, minutes, seconds } = splitDuration(whole);
       if (hours > 0) return `${hours} h ${minutes} min`;
-      if (minutes > 0) return `${Math.round(ms / 60_000)} min`;
+      if (minutes > 0) return `${Math.round(whole / 60_000)} min`;
       return `${seconds} sec`;
     },
     timeSoFar: (ms: number): string => {

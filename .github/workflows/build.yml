@@ -87,7 +87,13 @@ jobs:
           cargo run --release -p readaloud-cli -- speak --words --out smoke.wav "The keeper climbed the stairs at dusk. Dr. Okafor arrived at 6:45 with 3 crates of oil."
           node scripts/check-wav.mjs smoke.wav 5 20
       - name: How fast it speaks here (a page of prose, four threads at most)
-        run: cargo run --release -p readaloud-cli -- speak --out page.wav --file scripts/page.txt
+        run: |
+          case "$RUNNER_OS" in
+            Linux) lscpu | grep -E '^(Model name|CPU\(s\):|Thread\(s\) per core)' ;;
+            macOS) sysctl -n machdep.cpu.brand_string hw.ncpu ;;
+            Windows) powershell -NoProfile -Command "Get-CimInstance Win32_Processor | Format-List Name,NumberOfCores,NumberOfLogicalProcessors" ;;
+          esac
+          cargo run --release -p readaloud-cli -- speak --out page.wav --file scripts/page.txt
 
       - name: The installer
         run: npm run tauri build

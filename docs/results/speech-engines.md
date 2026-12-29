@@ -15,6 +15,10 @@ are the same four threads held to 200% and 130% of a core, to stand in for a slo
 | Pocket TTS through sherpa-onnx, 8-bit | 93 MB | 0.285 | | | 1.4 s | 637 MB |
 | Kokoro through sherpa-onnx, 32-bit / 8-bit | | 0.217 / 0.666 | | | | 722 / 555 MB |
 
+- **On GitHub's build machines** (the app's engine, the same page, 2026-12-29): Linux,
+  4 processors, **0.531**, first sentence after 3.3 s; macOS on Apple silicon, 3
+  processors, 0.171, first sentence after 0.9 s. The Linux machine is the slowest this has
+  run on and the nearest to an old laptop: it keeps up with 1.5× and not with 2×.
 - **The app's own engine matches Python on the same file**: 0.137 from Rust, 0.137 from
   `onnxruntime` in Python.
 - **Threads.** 4 threads on 4 cores 0.137; 2 threads 0.218; 4 threads on 2 cores that run

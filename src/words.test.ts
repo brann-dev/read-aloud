@@ -37,6 +37,9 @@ describe("times", () => {
 
   test("of a whole text", () => {
     expect(words.player.length(42_000)).toBe("42 sec");
+    expect(words.player.length(8_400)).toBe("9 sec");
+    expect(words.player.timeLeft(8_400)).toBe("9 sec left");
+    expect(words.player.length(59_500)).toBe("1 min");
     expect(words.player.length(100_000)).toBe("2 min");
     expect(words.player.length(4_800_000)).toBe("1 h 20 min");
   });
