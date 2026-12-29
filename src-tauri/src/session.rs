@@ -1,36 +1,38 @@
-//! The app without its window: the voices on disk, the engine, the open text, the player.
-//! It tells whoever listens (the window) through a function, and knows nothing of Tauri.
+//! The app without its window: the voices on disk, the engine, the library, the document
+//! that is read, the player. It tells whoever listens (the window) through a function, and
+//! knows nothing of Tauri.
+
+#[cfg(test)]
+mod tests;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use readaloud_core::models::{self, Go};
 use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{Fallbacks, Kokoro, KokoroFiles};
 use readaloud_core::speech::{SpeechEngine, SpeechError};
-use readaloud_core::text::{self, Passage};
-use readaloud_player::{Line, Output, Player, Speakers, Status};
+use readaloud_core::text;
+use readaloud_library::{Arrival, Chapter, Contents, DocumentId, Kind, LibraryError};
+use readaloud_player::{Output, OutputError, Player, Speakers, Status, TextId};
 
-use crate::contract::{Document, Playback, Problem, ProblemKind, Sentence, Setup, Voice};
+use crate::contract::{
+    Document, Entry, Event, Library, Place, Playback, Problem, ProblemKind, Reading, Setup, Tell, Voice,
+};
+use crate::lock;
+use crate::opened::{self, Opened};
+use crate::reading::Reader;
 use crate::settings::Settings;
+use crate::shelf::{LibraryPlace, Shelf};
 
-/// The silence between two paragraphs, on top of the 0.4 s between two sentences.
-const PARAGRAPH_PAUSE_MS: u32 = 350;
+/// For somebody who has nothing at hand to listen to. Its first line is its title.
+const STORY: &str = include_str!("story.txt");
 /// How often a download that stops by itself is started again before the person is asked.
 const DOWNLOAD_TRIES: u32 = 3;
 /// The window hears of the download's progress this often at most.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
-
-/// What the window is told without having asked.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Event {
-    Setup(Setup),
-    Playback(Playback),
-}
-
-pub type Tell = Arc<dyn Fn(Event) + Send + Sync>;
 
 /// Where things are on this computer.
 #[derive(Debug, Clone)]
@@ -40,6 +42,7 @@ pub struct Places {
     /// ONNX Runtime's library file, which comes with the app.
     pub runtime: PathBuf,
     pub settings: PathBuf,
+    pub library: LibraryPlace,
 }
 
 pub struct Session {
@@ -48,28 +51,34 @@ pub struct Session {
     setup: Mutex<Setup>,
     /// The download, or the opening of the voices, is running.
     setting_up: AtomicBool,
-    engine: Mutex<Option<Arc<Kokoro>>>,
+    engine: Mutex<Option<Arc<dyn SpeechEngine>>>,
     settings: Mutex<Settings>,
-    /// The sentences of the open text. The player's listener reads them too.
-    texts: Arc<Mutex<Arc<[String]>>>,
+    shelf: Arc<Shelf>,
+    /// The player's listener has it too.
+    reader: Arc<Reader>,
     player: Player,
 }
 
 impl Session {
     /// If the voices are on disk already, they are opened at once, on another thread.
-    pub fn start(places: Places, tell: Tell) -> Arc<Self> {
-        let settings = Settings::read(&places.settings);
-        let texts: Arc<Mutex<Arc<[String]>>> = Arc::new(Mutex::new(Arc::from([])));
+    pub fn start(places: Places, tell: Tell) -> Result<Arc<Self>, LibraryError> {
+        let speakers = || Speakers::open().map(|speakers| Box::new(speakers) as Box<dyn Output>);
+        Self::start_with(places, tell, speakers)
+    }
 
-        let listener = {
-            let (tell, texts) = (tell.clone(), texts.clone());
-            move |status: &Status| {
-                let texts = lock(&texts).clone();
-                tell(Event::Playback(Playback::from_status(status, &texts)));
-            }
-        };
-        let open = || Speakers::open().map(|speakers| Box::new(speakers) as Box<dyn Output>);
-        let player = Player::start(open, settings.voice.clone(), listener);
+    /// With something else than the computer's speakers to play through.
+    pub(crate) fn start_with(
+        places: Places,
+        tell: Tell,
+        speakers: impl Fn() -> Result<Box<dyn Output>, OutputError> + Send + 'static,
+    ) -> Result<Arc<Self>, LibraryError> {
+        let settings = Settings::read(&places.settings);
+        let shelf = Arc::new(Shelf::open(&places.library, tell.clone())?);
+        let reader = Arc::new(Reader::new(tell.clone(), shelf.clone()));
+        let hearing = reader.clone();
+        let player = Player::start(speakers, settings.voice.clone(), move |text: TextId, status: &Status| {
+            hearing.hear(text, status);
+        });
 
         let assets = models::kokoro();
         let total_bytes = assets.iter().map(|asset| asset.bytes).sum();
@@ -88,13 +97,14 @@ impl Session {
             setting_up: AtomicBool::new(false),
             engine: Mutex::new(None),
             settings: Mutex::new(settings),
-            texts,
+            shelf,
+            reader,
             player,
         });
         if on_disk {
             session.start_setup();
         }
-        session
+        Ok(session)
     }
 
     pub fn setup(&self) -> Setup {
@@ -139,8 +149,7 @@ impl Session {
 
         match self.open_voices() {
             Ok(engine) => {
-                *lock(&self.engine) = Some(engine.clone());
-                self.player.set_engine(engine);
+                self.set_engine(engine);
                 self.say_setup(Setup::Ready);
             }
             Err(error) => {
@@ -164,6 +173,11 @@ impl Session {
         let folder = self.places.voices.join(models::KOKORO_FOLDER);
         let files = KokoroFiles { model: folder.join(models::KOKORO_MODEL), voices: folder.join("voices") };
         Kokoro::load(&files, runtime, Fallbacks::guessing()?, Kokoro::sensible_threads()).map(Arc::new)
+    }
+
+    pub(crate) fn set_engine(&self, engine: Arc<dyn SpeechEngine>) {
+        *lock(&self.engine) = Some(engine.clone());
+        self.player.set_engine(engine);
     }
 
     fn say_setup(&self, setup: Setup) {
@@ -198,37 +212,94 @@ impl Session {
         saved.map_err(Problem::other)
     }
 
-    /// Makes this text the document. Whatever was playing stops.
-    pub fn open(&self, text: String) -> Document {
-        let passage = Passage::from_plain_text(text, "en");
-        let sentences = passage.sentences();
-        let lines: Vec<Line> = (sentences.iter().enumerate())
-            .map(|(number, sentence)| {
-                let ends_paragraph =
-                    sentences.get(number + 1).is_some_and(|next| next.paragraph != sentence.paragraph);
-                Line {
-                    text: passage.sentence_text(sentence).to_string(),
-                    pause_after_ms: if ends_paragraph { PARAGRAPH_PAUSE_MS } else { 0 },
-                }
-            })
-            .collect();
-        let document = Document {
-            title: text::title(passage.text()),
-            sentences: (sentences.iter().zip(&lines))
-                .map(|(sentence, line)| Sentence {
-                    text: line.text.clone(),
-                    paragraph: sentence.paragraph,
-                    estimated_ms: text::estimated_ms(&line.text) + line.pause_after_ms,
-                })
-                .collect(),
-        };
-        *lock(&self.texts) = lines.iter().map(|line| line.text.clone()).collect();
-        self.player.load(lines);
-        document
+    pub fn library(&self) -> Result<Library, Problem> {
+        self.shelf.list()
     }
 
-    pub fn play(&self, sentence: Option<usize>) {
-        self.player.play(sentence);
+    /// Adds a pasted text. Without a title it is called by its first line.
+    pub fn add_text(&self, text: String, title: Option<&str>) -> Result<Entry, Problem> {
+        self.add(Kind::Pasted, None, text, title)
+    }
+
+    /// Adds the short story that comes with the app.
+    pub fn add_story(&self) -> Result<Entry, Problem> {
+        self.add(Kind::Text, Some("Read Aloud"), STORY.to_string(), None)
+    }
+
+    fn add(
+        &self,
+        kind: Kind,
+        source: Option<&str>,
+        text: String,
+        title: Option<&str>,
+    ) -> Result<Entry, Problem> {
+        if !text.chars().any(char::is_alphanumeric) {
+            let detail = "there is no letter and no digit in the text".to_string();
+            return Err(Problem { kind: ProblemKind::NoWords, detail });
+        }
+        let title = title.map(str::trim).filter(|title| !title.is_empty());
+        let arrival = Arrival {
+            title: title.map_or_else(|| text::title(&text), str::to_string),
+            kind,
+            source: source.map(str::to_string),
+            origin: None,
+        };
+        let estimated_ms = opened::estimated_ms(&text);
+        let chapters = vec![Chapter { title: None, text, estimated_ms }];
+        let contents = Contents { chapters, ..Contents::default() };
+        self.shelf.change(|library| library.add(&arrival, &contents)).map(Entry::from)
+    }
+
+    /// A title of only white space changes nothing.
+    pub fn rename(&self, id: DocumentId, title: &str) -> Result<(), Problem> {
+        let title = title.trim();
+        if title.is_empty() {
+            return Ok(());
+        }
+        self.shelf.change(|library| library.rename(id, title))?;
+        self.reader.rename(id, title);
+        Ok(())
+    }
+
+    /// Takes a document out of the library. If it is the one that is read, that stops.
+    pub fn remove(&self, id: DocumentId) -> Result<(), Problem> {
+        self.shelf.change(|library| library.remove(id))?;
+        self.reader.close(id, &self.player);
+        Ok(())
+    }
+
+    /// Makes this the document that is read. Whatever was playing stops.
+    pub fn open(&self, id: DocumentId) -> Result<Document, Problem> {
+        // First, since it may be this very document that is opened once more.
+        self.reader.keep_place();
+        let document = self.shelf.look(|library| library.document(id))?;
+        self.shelf.change(|library| library.note_opened(id))?;
+        self.reader.open(document, &self.player).ok_or_else(|| no_chapter(id))
+    }
+
+    /// The document with the sentences of `chapter`, or of the one the listener is at.
+    /// Nothing that is playing changes.
+    pub fn view(&self, id: DocumentId, chapter: Option<usize>) -> Result<Document, Problem> {
+        let opened = Opened::new(self.shelf.look(|library| library.document(id))?);
+        opened.document(chapter, opened.start).ok_or_else(|| no_chapter(id))
+    }
+
+    /// The document that is read, or would be on Play.
+    pub fn reading(&self) -> Option<Reading> {
+        self.reader.reading()
+    }
+
+    /// From `place`, or from where it was when none is given. A place the document does not
+    /// have is not gone to.
+    pub fn play(&self, place: Option<Place>) {
+        match place {
+            None => self.player.play(None),
+            Some(place) => {
+                if let Some(sentence) = self.reader.number(place) {
+                    self.player.play(Some(sentence));
+                }
+            }
+        }
     }
 
     pub fn pause(&self) {
@@ -236,13 +307,17 @@ impl Session {
     }
 
     pub fn playback(&self) -> Playback {
-        let texts = lock(&self.texts).clone();
-        Playback::from_status(&self.player.status(), &texts)
+        self.reader.playback()
+    }
+
+    /// To be called when the app closes. Every sentence that was begun is kept already; this
+    /// is for one that was asked for and not heard yet.
+    pub fn close(&self) {
+        self.player.pause();
+        self.reader.keep_place();
     }
 }
 
-/// A lock that another thread panicked while holding still holds what it held, and what
-/// is kept in these is valid at every moment: carry on with it.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+fn no_chapter(id: DocumentId) -> Problem {
+    Problem::other(format!("document {id} has no such chapter"))
 }

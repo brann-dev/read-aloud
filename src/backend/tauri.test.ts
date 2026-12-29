@@ -17,9 +17,20 @@ test("every call is the command and the arguments of the contract", async () => 
   await backend.voices();
   await backend.voice();
   await backend.setVoice("af_heart");
-  await backend.open("Hello.");
+  await backend.library();
+  await backend.addText("Hello.");
+  await backend.addText("Hello.", "A title");
+  await backend.addStory();
+  await backend.addLink("https://example.org/a");
+  await backend.retry(7);
+  await backend.rename(7, "Another");
+  await backend.remove(7);
+  await backend.open(7);
+  await backend.view(7);
+  await backend.view(7, 0);
+  await backend.reading();
   await backend.play();
-  await backend.play(0);
+  await backend.play({ chapter: 0, sentence: 0 });
   await backend.pause();
   await backend.playback();
   expect(calls).toEqual([
@@ -28,12 +39,34 @@ test("every call is the command and the arguments of the contract", async () => 
     ["voices", {}],
     ["voice", {}],
     ["set_voice", { id: "af_heart" }],
-    ["open", { text: "Hello." }],
+    ["library", {}],
+    ["add_text", { text: "Hello." }],
+    ["add_text", { text: "Hello.", title: "A title" }],
+    ["add_story", {}],
+    ["add_link", { url: "https://example.org/a" }],
+    ["retry", { id: 7 }],
+    ["rename", { id: 7, title: "Another" }],
+    ["remove", { id: 7 }],
+    ["open", { id: 7 }],
+    ["view", { id: 7 }],
+    ["view", { id: 7, chapter: 0 }],
+    ["reading", {}],
     ["play", {}],
-    ["play", { sentence: 0 }],
+    ["play", { place: { chapter: 0, sentence: 0 } }],
     ["pause", {}],
     ["playback", {}],
   ]);
+});
+
+test("a file is sent as its bytes, with its name in a header that can hold it", async () => {
+  const invoke = vi.fn<(...args: unknown[]) => Promise<null>>(async () => null);
+  vi.stubGlobal("__TAURI_INTERNALS__", { invoke });
+  const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+  await createTauriBackend().addFile("Ünï 1.pdf", bytes);
+  expect(invoke).toHaveBeenCalledExactlyOnceWith("add_file", bytes, {
+    headers: { name: "%C3%9Cn%C3%AF%201.pdf" },
+  });
+  vi.unstubAllGlobals();
 });
 
 test("events reach the listener until it stops", async () => {

@@ -47,7 +47,11 @@ describe("times", () => {
 
 describe("problems", () => {
   test("every kind has words, and none of them says how the app is made", () => {
-    const kinds = ["offline", "interrupted", "no-space", "damaged", "no-speakers", "other"] as const;
+    const kinds = [
+      ...(["offline", "interrupted", "no-space", "damaged", "no-speakers", "other"] as const),
+      ...(["library-newer", "library-damaged", "unknown-file", "copy-protected"] as const),
+      ...(["pictures-only", "no-article", "page-unreachable", "no-words"] as const),
+    ];
     for (const kind of kinds) {
       const said = words.problem(kind, 99_000_000);
       expect(said).toMatch(/^[A-Z].*\.$/);

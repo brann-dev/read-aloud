@@ -6,12 +6,14 @@ src/                  the screens (React, TypeScript, Vite, TanStack Router and 
 src-tauri/            the window (Tauri 2): commands that pass on to a Session
 crates/player         playing: sentences ahead, sound out, pause, jump, change of voice
 crates/core           text into sentences, the speech engine, word times, voice download
+crates/library        what was added to listen to, and the place in it (SQLite)
 crates/g2p-fallback   pronunciations for words no dictionary has
 crates/cli            `readaloud`: the core and the player without a window
 ```
 
 Each layer knows only the one below it. The core knows nothing of windows or sound
-devices; the player knows nothing of Tauri; the screens know only `Backend`
+devices; the player knows nothing of Tauri; the library knows neither of them; the screens
+know only `Backend`
 (`src/backend/types.ts`), which Tauri answers today and an HTTP server will answer for
 the phone.
 
@@ -33,6 +35,29 @@ the phone.
 
 `SpeechEngine` (`core::speech`) is the trait a second engine would implement. Nothing
 above it names Kokoro except the code that loads it.
+
+## The library
+
+One file, `library.sqlite`, in the app's local data folder. A document has one or more
+chapters, each a plain text; how a text is cut into sentences is not kept. The listener's
+place is kept as chapter, sentence and the byte where that sentence starts, and on opening
+the sentence that has that byte in it wins, so that a later version may cut sentences
+otherwise.
+
+- **Reading runs through the chapters.** The player is given the sentences of the whole
+  document as one list (`src-tauri/src/opened.rs` counts from the one to the other), so the
+  next chapter is ready when the last one ends. The window is only sent the chapter it shows.
+- **The place is saved** when a sentence begins, on pause, at the end and when the app closes
+  (`src-tauri/src/reading.rs`). The list goes to the window at once when a person changed
+  something, and every five seconds at most for mere progress (`shelf.rs`).
+- **Files and links are in the list before they have been read.** An entry is `reading`, then
+  `ready` or `failed` with the reason. One that was still `reading` when the app closed has
+  failed at the next start.
+- **The file's version** is SQLite's `user_version`; `crates/library/src/schema.rs` has the
+  steps from each version to the next. A file of a newer version is not touched, and a
+  damaged one is renamed `library-damaged-1.sqlite` and a new one begun. Where the file
+  cannot be used, a library in memory stands in, and the window is told why.
+- `read-aloud --check` always uses a library in memory.
 
 ## The voices on disk
 

@@ -6,19 +6,28 @@
  * - `?fake=slow`        a slow download, and sentences that take longer to prepare than to say
  * - `?fake=offline`     the download fails; so do `no-space`, `damaged`, `interrupted`, `other`
  * - `?fake=no-speakers` the voices are there, and nothing to play them through
+ * - `?fake=library`     the voices are there, and in the library is something of every sort
+ * - `?fake=copy-protected` files and links cannot be read in; so do `unknown-file`,
+ *   `pictures-only`, `no-article`, `page-unreachable`, `no-words`, and `unreadable` for a
+ *   reason that has no name
  *
  * It follows the Rust side where the contract leaves room: a sentence paused before it was
  * ready has a length of 0 and no words.
  */
-import { sayWords, splitText } from "./fakeText";
-import type { Backend, Document, Playback, Problem, Setup, Spoken, Unsubscribe, Voice } from "./types";
+import { createLibrary, READING_FAILURES, STORY } from "./fakeLibrary";
+import type { LibraryOptions } from "./fakeLibrary";
+import { createPlayer } from "./fakePlayer";
+import type { PlayerOptions } from "./fakePlayer";
+import { observable } from "./fakeState";
+import type { Backend, Setup, Voice } from "./types";
 
-export type FakeOptions = {
-  ready: boolean;
-  slow: boolean;
-  noSpeakers: boolean;
-  downloadFails: Exclude<Problem["kind"], "no-speakers"> | null;
-};
+const DOWNLOAD_FAILURES = ["offline", "interrupted", "no-space", "damaged", "other"] as const;
+
+export type FakeOptions = LibraryOptions &
+  PlayerOptions & {
+    ready: boolean;
+    downloadFails: (typeof DOWNLOAD_FAILURES)[number] | null;
+  };
 
 const TOTAL_BYTES = 99_000_000;
 const DOWNLOAD_TICK_MS = 100;
@@ -34,19 +43,23 @@ const VOICES: Voice[] = [
 
 export function fakeOptions(search: string): FakeOptions {
   const asked = new Set((new URLSearchParams(search).get("fake") ?? "").split(","));
-  const failures = ["offline", "interrupted", "no-space", "damaged", "other"] as const;
   const noSpeakers = asked.has("no-speakers");
+  const filled = asked.has("library");
+  const unread = Object.entries(READING_FAILURES).find(([name]) => asked.has(name));
   return {
-    ready: asked.has("ready") || noSpeakers,
+    ready: asked.has("ready") || noSpeakers || filled,
     slow: asked.has("slow"),
     noSpeakers,
-    downloadFails: failures.find((kind) => asked.has(kind)) ?? null,
+    filled,
+    downloadFails: DOWNLOAD_FAILURES.find((kind) => asked.has(kind)) ?? null,
+    readingFails: unread?.[1] ?? null,
   };
 }
 
 export function createFakeBackend(options: FakeOptions): Backend {
   const download = createDownload(options);
-  const player = createPlayer(options);
+  const library = createLibrary(options);
+  const player = createPlayer(options, library);
   return {
     setup: async () => download.state(),
     startSetup: async () => download.start(),
@@ -56,28 +69,31 @@ export function createFakeBackend(options: FakeOptions): Backend {
     voice: async () => player.voice(),
     setVoice: async (id) => player.setVoice(id),
 
-    open: async (text) => player.open(splitText(text)),
-    play: async (sentence) => player.play(sentence),
+    library: async () => library.state(),
+    onLibrary: library.onChange,
+    addText: async (text, title) => library.addText("pasted", null, text, title),
+    addStory: async () => library.addText("text", "Read Aloud", STORY),
+    addFile: async (name, bytes) => library.addFile(name, bytes),
+    addLink: async (url) => library.addLink(url),
+    retry: async (id) => library.retry(id),
+    rename: async (id, title) => {
+      library.rename(id, title);
+      player.rename(id, title);
+    },
+    remove: async (id) => {
+      library.remove(id);
+      player.close(id);
+    },
+
+    open: async (id) => player.open(id),
+    view: async (id, chapter) => library.document(id, chapter),
+    reading: async () => player.reading(),
+    onReading: player.onReading,
+
+    play: async (place) => player.play(place),
     pause: async () => player.pause(),
     playback: async () => player.state(),
     onPlayback: player.onChange,
-  };
-}
-
-/** A state that says so when it changes. */
-function observable<State>(initial: State) {
-  let state = initial;
-  const listeners = new Set<(state: State) => void>();
-  return {
-    get: () => state,
-    set: (next: State): void => {
-      state = next;
-      for (const listener of listeners) listener(next);
-    },
-    onChange: (listener: (state: State) => void): Unsubscribe => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
   };
 }
 
@@ -119,97 +135,4 @@ function createDownload({ ready, slow, downloadFails }: FakeOptions) {
       timer = setInterval(() => step((doneBytes += bytesPerTick)), DOWNLOAD_TICK_MS);
     },
   };
-}
-
-function createPlayer({ slow, noSpeakers }: FakeOptions) {
-  const playback = observable<Playback>({ state: "idle" });
-  let document: Document = { title: "", sentences: [] };
-  let voice = "af_heart";
-  /** The one thing that happens next: a sentence is ready, or it has been said. */
-  let next: ReturnType<typeof setTimeout> | undefined;
-  /** When the sentence being said started, as if it had never been paused. */
-  let startedAt = 0;
-
-  function prepare(sentence: number): void {
-    clearTimeout(next);
-    playback.set({ state: "preparing", sentence });
-    next = setTimeout(() => say(ready(sentence)), slow ? 2500 : 700);
-  }
-
-  function ready(sentence: number): Spoken {
-    const text = document.sentences[sentence]?.text ?? "";
-    return { sentence, positionMs: 0, ...sayWords(text) };
-  }
-
-  function say(spoken: Spoken): void {
-    clearTimeout(next);
-    startedAt = performance.now() - spoken.positionMs;
-    playback.set({ state: "playing", ...spoken });
-    next = setTimeout(() => goOnFrom(spoken.sentence + 1), spoken.durationMs - spoken.positionMs);
-  }
-
-  function goOnFrom(sentence: number): void {
-    if (sentence >= document.sentences.length) playback.set({ state: "finished" });
-    else if (slow) prepare(sentence);
-    else say(ready(sentence));
-  }
-
-  function play(sentence?: number): void {
-    const now = playback.get();
-    if (sentence === undefined && (now.state === "playing" || now.state === "preparing")) return;
-    const from = sentence ?? ("sentence" in now ? now.sentence : 0);
-    if (from >= document.sentences.length) return;
-    if (noSpeakers) {
-      const problem = { kind: "no-speakers", detail: "made up: no output device" } as const;
-      playback.set({ state: "failed", sentence: from, problem });
-    } else if (sentence === undefined && now.state === "paused" && now.durationMs > 0) {
-      const { state: _, ...spoken } = now;
-      say(spoken);
-    } else {
-      prepare(from);
-    }
-  }
-
-  function pause(): void {
-    const now = playback.get();
-    if (now.state === "playing") {
-      clearTimeout(next);
-      const { state: _, ...spoken } = now;
-      const positionMs = Math.min(performance.now() - startedAt, spoken.durationMs);
-      playback.set({ state: "paused", ...spoken, positionMs });
-    } else if (now.state === "preparing") {
-      clearTimeout(next);
-      playback.set({ state: "paused", ...notReady(now.sentence) });
-    }
-  }
-
-  function setVoice(id: string): void {
-    if (id === voice) return;
-    voice = id;
-    const now = playback.get();
-    if (now.state === "playing" || now.state === "preparing") prepare(now.sentence);
-    else if (now.state === "paused") playback.set({ state: "paused", ...notReady(now.sentence) });
-  }
-
-  return {
-    state: (): Playback => {
-      const now = playback.get();
-      return now.state === "playing" ? { ...now, positionMs: performance.now() - startedAt } : now;
-    },
-    onChange: playback.onChange,
-    voice: () => voice,
-    setVoice,
-    open: (opened: Document): Document => {
-      clearTimeout(next);
-      document = opened;
-      playback.set({ state: "idle" });
-      return opened;
-    },
-    play,
-    pause,
-  };
-}
-
-function notReady(sentence: number): Spoken {
-  return { sentence, positionMs: 0, durationMs: 0, words: [] };
 }

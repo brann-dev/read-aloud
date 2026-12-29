@@ -1,7 +1,15 @@
 import { expect, test } from "vitest";
 
 import { createFakeBackend, fakeOptions } from "./fake";
-import { connect, createQueryClient, keys, playbackQuery, setupQuery } from "./live";
+import {
+  connect,
+  createQueryClient,
+  keys,
+  libraryQuery,
+  playbackQuery,
+  readingQuery,
+  setupQuery,
+} from "./live";
 import type { Backend, Playback, Setup } from "./types";
 
 /** A backend whose answers and messages the test sends by hand. */
@@ -55,13 +63,31 @@ test("playback is kept with what was learned from the messages before", async ()
   const client = createQueryClient();
   connect(backend, client);
   await client.ensureQueryData(playbackQuery(backend));
-  tellPlayback({ state: "playing", sentence: 0, positionMs: 0, durationMs: 900, words: [] });
-  tellPlayback({ state: "preparing", sentence: 1 });
+  tellPlayback({ state: "playing", chapter: 0, sentence: 0, positionMs: 0, durationMs: 900, words: [] });
+  tellPlayback({ state: "preparing", chapter: 0, sentence: 1 });
   expect(client.getQueryData(playbackQuery(backend).queryKey)).toMatchObject({
     playback: { state: "preparing", sentence: 1 },
     durations: new Map([[0, 900]]),
     behind: true,
   });
+});
+
+test("the library and the document that is read are kept as they change", async () => {
+  const backend = createFakeBackend(fakeOptions("?fake=ready"));
+  const client = createQueryClient();
+  connect(backend, client);
+  expect((await client.ensureQueryData(libraryQuery(backend))).entries).toEqual([]);
+  expect(await client.ensureQueryData(readingQuery(backend))).toBeNull();
+
+  const { id } = await backend.addText("One here.");
+  await backend.open(id);
+  const kept = () => client.getQueryData(libraryQuery(backend).queryKey);
+  expect(kept()?.entries.map((entry) => entry.title)).toEqual(["One here"]);
+  expect(kept()?.lastOpened).toBe(id);
+  const reading = () => client.getQueryData(readingQuery(backend).queryKey);
+  expect(reading()).toEqual({ id, title: "One here", chapter: 0 });
+  await backend.remove(id);
+  expect(reading()).toBeNull();
 });
 
 test("nothing is heard after disconnecting", () => {

@@ -33,10 +33,10 @@ export function Player({ document }: { document: Document }) {
   const foot = useRef<HTMLElement>(null);
 
   const { playback } = heard;
-  const { sentences, title } = document;
+  const { chapter, sentences, title } = document;
   const control = controlFor(setup, heard);
   const follow = useFollow({ text, header, foot }, currentSentence(playback), size);
-  const transport = useTransport({ sentences, playback, control, onJump: follow.expectJump });
+  const transport = useTransport({ chapter, sentences, playback, control, onJump: follow.expectJump });
 
   useWindowTitle(words.windowTitle(title));
   useAnnouncement(announcement(control, playback.state));

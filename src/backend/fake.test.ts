@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { createFakeBackend, fakeOptions } from "./fake";
-import type { Backend, Playback, Setup } from "./types";
+import type { Backend, Document, Entry, Playback, Setup } from "./types";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -14,6 +14,12 @@ function backendOf(asked: string): { backend: Backend; setups: Setup[]; playback
   backend.onPlayback((playback) => playbacks.push(playback));
   return { backend, setups, playbacks };
 }
+
+const openText = async (backend: Backend, text: string): Promise<Document> =>
+  backend.open((await backend.addText(text)).id);
+
+const entryNamed = async (backend: Backend, title: string): Promise<Entry | undefined> =>
+  (await backend.library()).entries.find((entry) => entry.title === title);
 
 test("the download counts up and ends in ready", async () => {
   const { backend, setups } = backendOf("");
@@ -37,7 +43,7 @@ test("a forced failure says which one, and trying again fails again", async () =
 
 test("a document is spoken to its end", async () => {
   const { backend, playbacks } = backendOf("ready");
-  await backend.open("One. Two.");
+  await openText(backend, "One. Two.");
   await backend.play();
   await vi.advanceTimersByTimeAsync(10_000);
   expect(playbacks.map((playback) => playback.state)).toEqual([
@@ -51,7 +57,7 @@ test("a document is spoken to its end", async () => {
 
 test("a pause keeps the place, and playing carries on from it", async () => {
   const { backend, playbacks } = backendOf("ready");
-  await backend.open("One long enough sentence to pause in.");
+  await openText(backend, "One long enough sentence to pause in.");
   await backend.play();
   await vi.advanceTimersByTimeAsync(1200);
   await backend.pause();
@@ -63,7 +69,7 @@ test("a pause keeps the place, and playing carries on from it", async () => {
 
 test("a pause before the sentence is ready has no length, as on the Rust side", async () => {
   const { backend, playbacks } = backendOf("ready");
-  await backend.open("One.");
+  await openText(backend, "One.");
   await backend.play();
   await backend.pause();
   expect(playbacks.at(-1)).toMatchObject({ state: "paused", durationMs: 0, words: [] });
@@ -73,11 +79,118 @@ test("a pause before the sentence is ready has no length, as on the Rust side", 
 
 test("without speakers playing fails, at the sentence that was asked for", async () => {
   const { backend, playbacks } = backendOf("no-speakers");
-  await backend.open("One. Two.");
-  await backend.play(1);
+  await openText(backend, "One. Two.");
+  await backend.play({ chapter: 0, sentence: 1 });
   expect(playbacks.at(-1)).toMatchObject({
     state: "failed",
     sentence: 1,
     problem: { kind: "no-speakers" },
   });
+});
+
+test("reading goes on into the next chapter, and says so before it says a sentence of it", async () => {
+  const { backend } = backendOf("library");
+  const said: string[] = [];
+  backend.onReading((reading) => said.push(`chapter ${reading?.chapter}`));
+  backend.onPlayback((now) => said.push("chapter" in now ? `${now.chapter}.${now.sentence}` : now.state));
+  const { id } = (await entryNamed(backend, "The Lighthouse")) ?? { id: 0 };
+  const document = await backend.open(id);
+  expect(document).toMatchObject({ chapter: 1, sentence: 2 });
+  expect(document.chapters.map(({ title }) => title)).toEqual(["The Tower", "The Stairs", "The Notebook"]);
+  await backend.play();
+  await vi.advanceTimersByTimeAsync(60_000);
+  // Idle, preparing and playing are all at the first of them.
+  expect(said).toEqual([
+    ...["chapter 1", "1.2", "1.2", "1.2", "1.3"],
+    ...["chapter 2", "2.0", "2.1", "2.2", "finished"],
+  ]);
+  expect(await entryNamed(backend, "The Lighthouse")).toMatchObject({ progress: { state: "finished" } });
+});
+
+test("looking at another document leaves the one that is read alone", async () => {
+  const { backend, playbacks } = backendOf("ready");
+  const other = await backend.addText("Something else.");
+  const { id } = await openText(backend, "One. Two.");
+  await backend.play();
+  const before = playbacks.length;
+  expect(await backend.view(other.id)).toMatchObject({ title: "Something else", sentence: 0 });
+  expect(playbacks).toHaveLength(before);
+  expect(await backend.reading()).toEqual({ id, title: "One. Two", chapter: 0 });
+});
+
+test("the place is kept, and shown as how much is left", async () => {
+  const { backend } = backendOf("ready");
+  const { id } = await openText(backend, "One. Two. Three.");
+  expect(await entryNamed(backend, "One. Two. Three")).toMatchObject({ progress: { state: "not-started" } });
+  await backend.play({ chapter: 0, sentence: 2 });
+  await vi.advanceTimersByTimeAsync(800);
+  await backend.pause();
+  expect(await entryNamed(backend, "One. Two. Three")).toMatchObject({
+    progress: { state: "started", leftMs: 6 * 57, chapter: 0, chapters: 1 },
+  });
+  expect(await backend.view(id)).toMatchObject({ sentence: 2 });
+});
+
+test("removing the document that is read stops it", async () => {
+  const { backend, playbacks } = backendOf("ready");
+  const { id } = await openText(backend, "One. Two.");
+  await backend.play();
+  await backend.remove(id);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(playbacks.at(-1)).toEqual({ state: "idle", chapter: 0, sentence: 0 });
+  expect(await backend.reading()).toBeNull();
+  await expect(backend.open(id)).rejects.toMatchObject({ kind: "other" });
+});
+
+test("a text with no words in it is refused", async () => {
+  const { backend } = backendOf("ready");
+  await expect(backend.addText("?! …")).rejects.toMatchObject({ kind: "no-words" });
+  expect((await backend.library()).entries).toEqual([]);
+});
+
+test("a filled library has an entry in every state", async () => {
+  const { backend } = backendOf("library");
+  const { entries, lastOpened } = await backend.library();
+  expect(new Set(entries.map(({ state }) => state))).toEqual(new Set(["ready", "reading", "failed"]));
+  const progress = entries.flatMap((entry) => (entry.state === "ready" ? [entry.progress.state] : []));
+  expect(new Set(progress)).toEqual(new Set(["not-started", "started", "finished"]));
+  expect(entries[0]?.id).toBe(lastOpened);
+});
+
+test("a file is in the list at once, and can be opened when it has been read in", async () => {
+  const { backend } = backendOf("ready");
+  const entry = await backend.addFile("notes.txt", new TextEncoder().encode("My notes\n\nBuy milk."));
+  expect(entry).toMatchObject({ title: "notes.txt", kind: "text", state: "reading" });
+  await expect(backend.open(entry.id)).rejects.toMatchObject({ kind: "other" });
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(await entryNamed(backend, "My notes")).toMatchObject({ id: entry.id, state: "ready" });
+  expect((await backend.open(entry.id)).sentences).toHaveLength(2);
+});
+
+test("a file of a kind it does not know, or with nothing in it, has failed", async () => {
+  const { backend } = backendOf("ready");
+  await backend.addFile("photo.png", new Uint8Array([1]));
+  await backend.addFile("empty.txt", new Uint8Array());
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(await entryNamed(backend, "photo.png")).toMatchObject({ problem: { kind: "unknown-file" } });
+  expect(await entryNamed(backend, "empty.txt")).toMatchObject({ problem: { kind: "no-words" } });
+});
+
+test.each([
+  ["unknown-file", "unknown-file"],
+  ["copy-protected", "copy-protected"],
+  ["pictures-only", "pictures-only"],
+  ["no-article", "no-article"],
+  ["page-unreachable", "page-unreachable"],
+  ["no-words", "no-words"],
+  ["unreadable", "other"],
+])("reading in can be made to fail with %s, and trying again fails again", async (asked, kind) => {
+  const { backend } = backendOf(`ready,${asked}`);
+  const { id } = await backend.addLink("https://example.org/a");
+  const state = async () => (await backend.library()).entries[0];
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(await state()).toMatchObject({ id, state: "failed", problem: { kind } });
+  expect(await backend.retry(id)).toMatchObject({ id, state: "reading" });
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(await state()).toMatchObject({ id, state: "failed", problem: { kind } });
 });

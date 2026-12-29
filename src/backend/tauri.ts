@@ -2,7 +2,17 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { TAURI_EVENTS } from "./types";
-import type { Backend, Document, Playback, Setup, Unsubscribe, Voice } from "./types";
+import type {
+  Backend,
+  Document,
+  Entry,
+  Library,
+  Playback,
+  Reading,
+  Setup,
+  Unsubscribe,
+  Voice,
+} from "./types";
 
 /** The Rust side of the desktop app, reached through Tauri. */
 export function createTauriBackend(): Backend {
@@ -41,8 +51,24 @@ export function createTauriBackend(): Backend {
     voice: () => invoke<string>("voice"),
     setVoice: (id) => invoke<void>("set_voice", { id }),
 
-    open: (text) => invoke<Document>("open", { text }),
-    play: (sentence) => invoke<void>("play", sentence === undefined ? {} : { sentence }),
+    library: () => current<Library>("library"),
+    onLibrary: (listener) => subscribe<Library>(TAURI_EVENTS.library, listener),
+    addText: (text, title) =>
+      invoke<Entry>("add_text", title === undefined ? { text } : { text, title }),
+    addStory: () => invoke<Entry>("add_story"),
+    addFile: (name, bytes) =>
+      invoke<Entry>("add_file", bytes, { headers: { name: encodeURIComponent(name) } }),
+    addLink: (url) => invoke<Entry>("add_link", { url }),
+    retry: (id) => invoke<Entry>("retry", { id }),
+    rename: (id, title) => invoke<void>("rename", { id, title }),
+    remove: (id) => invoke<void>("remove", { id }),
+
+    open: (id) => invoke<Document>("open", { id }),
+    view: (id, chapter) => invoke<Document>("view", chapter === undefined ? { id } : { id, chapter }),
+    reading: () => current<Reading | null>("reading"),
+    onReading: (listener) => subscribe<Reading | null>(TAURI_EVENTS.reading, listener),
+
+    play: (place) => invoke<void>("play", place === undefined ? {} : { place }),
     pause: () => invoke<void>("pause"),
     playback: () => current<Playback>("playback"),
     onPlayback: (listener) => subscribe<Playback>(TAURI_EVENTS.playback, listener),

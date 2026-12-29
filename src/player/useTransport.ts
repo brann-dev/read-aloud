@@ -14,6 +14,8 @@ export type Transport = {
 };
 
 type Props = {
+  /** The chapter the sentences are of. */
+  chapter: number;
   sentences: readonly Sentence[];
   playback: Playback;
   control: Control;
@@ -21,15 +23,15 @@ type Props = {
   onJump: () => void;
 };
 
-export function useTransport({ sentences, playback, control, onJump }: Props): Transport {
-  const { play, pause, place } = useSpeech();
+export function useTransport({ chapter, sentences, playback, control, onJump }: Props): Transport {
+  const speech = useSpeech();
   const startSetup = useStartSetup();
   const voicesReady = control.kind !== "waiting" && control.kind !== "retry-setup";
 
   function target(step: Step): number | null {
     // Three quick presses of Forward go three sentences on, also before the voice is there.
     // After the end, one step back is the last sentence.
-    const from = place() ?? sentences.length;
+    const from = speech.sentence() ?? sentences.length;
     const to = stepFrom(sentences, from, step);
     // In the first sentence, back says it again.
     const again = step === "back" || step === "back-paragraph" ? playback.state !== "idle" : false;
@@ -39,7 +41,7 @@ export function useTransport({ sentences, playback, control, onJump }: Props): T
   function playFrom(sentence: number): void {
     if (!voicesReady) return;
     onJump();
-    play(sentence);
+    speech.play({ chapter, sentence });
   }
 
   return {
@@ -59,9 +61,10 @@ export function useTransport({ sentences, playback, control, onJump }: Props): T
           return playFrom(control.sentence);
         case "pause":
         case "preparing":
-          return pause();
+          return speech.pause();
         case "play":
-          return playback.state === "paused" ? play() : playFrom(0);
+          if (playback.state === "paused") return speech.play();
+          return playFrom(playback.state === "idle" ? playback.sentence : 0);
       }
     },
   };

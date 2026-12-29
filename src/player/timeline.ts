@@ -35,7 +35,6 @@ export function timeline(
 
 /** How far into the whole document the voice is. */
 export function elapsedAt(line: Timeline, playback: Playback, positionMs: number): number {
-  if (playback.state === "idle") return 0;
   if (playback.state === "finished") return line.totalMs;
   const start = line.starts[playback.sentence] ?? line.totalMs;
   return Math.min(start + positionMs, line.totalMs);

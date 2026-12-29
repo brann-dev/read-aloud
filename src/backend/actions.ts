@@ -8,7 +8,7 @@ import { useBackend } from "./context";
 import { keys } from "./live";
 import type { Opened } from "./live";
 import { toProblem } from "./problem";
-import type { Backend, Document, Setup } from "./types";
+import type { Backend, Document, Place, Setup } from "./types";
 
 /** Starts the download, or carries it on after a failure. */
 export function useStartSetup(): () => void {
@@ -36,62 +36,72 @@ export function useStartSetup(): () => void {
   };
 }
 
-/** Makes a text the document in the player. */
+/**
+ * Puts a text in the library and makes it the document in the player. Listening to the text
+ * that is still in the box once more opens the one that was added for it.
+ */
 export function useOpen() {
   const backend = useBackend();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (text: string): Promise<Document> => backend.open(text),
+    mutationFn: async (text: string): Promise<Document> => {
+      const before = client.getQueryData<Opened | null>(keys.opened) ?? null;
+      const added = before?.text === text ? before.document : await backend.addText(text);
+      return backend.open(added.id);
+    },
     onSuccess: (document, text) => {
       client.setQueryData<Opened>(keys.opened, { text, document });
       // Opening stops what was playing. The message that says so may still be on its way,
       // and the player must not open on a place in the last document.
-      client.setQueryData<Heard>(keys.playback, hear(undefined, { state: "idle" }, performance.now()));
+      const { chapter, sentence } = document;
+      const idle = { state: "idle", chapter, sentence } as const;
+      client.setQueryData<Heard>(keys.playback, hear(undefined, idle, performance.now()));
     },
   });
 }
 
 export type Speech = {
-  /** From `sentence`, or from where it was paused. */
-  play: (sentence?: number) => void;
+  /** From `place`, or from where it was paused. */
+  play: (place?: Place) => void;
   pause: () => void;
   /** The sentence the voice is at, or was asked to go to. Null when it is at the end. */
-  place: () => number | null;
+  sentence: () => number | null;
 };
 
 export function useSpeech(): Speech {
   const backend = useBackend();
   const client = useQueryClient();
   const play = useMutation({
-    mutationFn: (sentence: number | undefined) => backend.play(sentence),
-    onError: (error, sentence) => speechFailed(client, error, sentence),
+    mutationFn: (place: Place | undefined) => backend.play(place),
+    onError: (error, place) => speechFailed(client, error, place),
   });
   const pause = useMutation({
     mutationFn: () => backend.pause(),
     onError: (error) => speechFailed(client, error, undefined),
   });
   return {
-    play: (sentence) => {
-      if (sentence !== undefined) {
-        client.setQueryData<Heard>(keys.playback, (before) => before && ask(before, sentence));
+    play: (place) => {
+      if (place !== undefined) {
+        client.setQueryData<Heard>(keys.playback, (before) => before && ask(before, place));
       }
-      play.mutate(sentence);
+      play.mutate(place);
     },
     pause: () => pause.mutate(),
     // From the cache and not from the last drawing of the page: two presses can come between
     // one drawing and the next.
-    place: () => {
+    sentence: () => {
       const heard = client.getQueryData<Heard>(keys.playback);
-      return heard === undefined ? null : (heard.asked ?? currentSentence(heard.playback));
+      return heard === undefined ? null : (heard.asked?.sentence ?? currentSentence(heard.playback));
     },
   };
 }
 
-function speechFailed(client: QueryClient, error: unknown, asked: number | undefined): void {
+function speechFailed(client: QueryClient, error: unknown, asked: Place | undefined): void {
   client.setQueryData<Heard>(keys.playback, (before) => {
-    const here = before === undefined ? null : currentSentence(before.playback);
-    const sentence = asked ?? here ?? 0;
-    return hear(before, { state: "failed", sentence, problem: toProblem(error) }, performance.now());
+    const sentence = asked?.sentence ?? (before && currentSentence(before.playback)) ?? 0;
+    const chapter = asked?.chapter ?? before?.chapter ?? 0;
+    const problem = toProblem(error);
+    return hear(before, { state: "failed", chapter, sentence, problem }, performance.now());
   });
 }
 

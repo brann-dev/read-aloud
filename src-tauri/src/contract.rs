@@ -1,11 +1,23 @@
 //! What the window is told, as JSON. The TypeScript side of every type here is in
 //! `src/backend/types.ts`: change both together.
 
+use std::sync::Arc;
+
 use readaloud_core::models::FetchError;
 use readaloud_core::speech::{Accent, Speaker};
-use readaloud_core::text::utf16_offset;
-use readaloud_player::Status;
-use serde::Serialize;
+use readaloud_library::{DocumentId, FailureKind, LibraryError};
+use serde::{Deserialize, Serialize};
+
+/// What the window is told without having asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    Setup(Setup),
+    Library(Library),
+    Reading(Option<Reading>),
+    Playback(Playback),
+}
+
+pub type Tell = Arc<dyn Fn(Event) + Send + Sync>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,6 +53,14 @@ pub enum ProblemKind {
     NoSpace,
     Damaged,
     NoSpeakers,
+    LibraryNewer,
+    LibraryDamaged,
+    UnknownFile,
+    CopyProtected,
+    PicturesOnly,
+    NoArticle,
+    PageUnreachable,
+    NoWords,
     Other,
 }
 
@@ -81,6 +101,33 @@ impl From<&readaloud_player::Problem> for Problem {
     }
 }
 
+impl From<&LibraryError> for Problem {
+    fn from(error: &LibraryError) -> Self {
+        let kind = match error {
+            LibraryError::Newer { .. } => ProblemKind::LibraryNewer,
+            // Damage found after the start is only a reason why something did not work: that
+            // the file was put aside and a new one begun is said by whoever did that.
+            _ => ProblemKind::Other,
+        };
+        Self { kind, detail: error.to_string() }
+    }
+}
+
+impl From<&readaloud_library::Failure> for Problem {
+    fn from(failure: &readaloud_library::Failure) -> Self {
+        let kind = match failure.kind {
+            FailureKind::UnknownFile => ProblemKind::UnknownFile,
+            FailureKind::CopyProtected => ProblemKind::CopyProtected,
+            FailureKind::PicturesOnly => ProblemKind::PicturesOnly,
+            FailureKind::NoArticle => ProblemKind::NoArticle,
+            FailureKind::PageUnreachable => ProblemKind::PageUnreachable,
+            FailureKind::NoWords => ProblemKind::NoWords,
+            FailureKind::Other => ProblemKind::Other,
+        };
+        Self { kind, detail: failure.detail.clone() }
+    }
+}
+
 /// Getting the voices onto this computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "kebab-case", rename_all_fields = "camelCase")]
@@ -89,6 +136,74 @@ pub enum Setup {
     Downloading { done_bytes: u64, total_bytes: u64 },
     Failed { problem: Problem, done_bytes: u64, total_bytes: u64 },
     Ready,
+}
+
+/// A line of the library's list. No text: a library can be many books long.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    pub id: DocumentId,
+    pub title: String,
+    pub kind: &'static str,
+    pub source: Option<String>,
+    pub author: Option<String>,
+    /// Milliseconds since 1970, as JavaScript counts time.
+    pub added_at: i64,
+    #[serde(flatten)]
+    pub state: EntryState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+pub enum EntryState {
+    Reading,
+    Failed { problem: Problem },
+    Ready { estimated_ms: u64, progress: Progress },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+pub enum Progress {
+    NotStarted,
+    Started { left_ms: u64, chapter: usize, chapters: usize },
+    Finished,
+}
+
+impl From<readaloud_library::Entry> for Entry {
+    fn from(entry: readaloud_library::Entry) -> Self {
+        use readaloud_library::{Progress as Kept, State};
+        let state = match entry.state {
+            State::Reading => EntryState::Reading,
+            State::Failed(failure) => EntryState::Failed { problem: (&failure).into() },
+            State::Ready { estimated_ms, progress } => EntryState::Ready {
+                estimated_ms,
+                progress: match progress {
+                    Kept::NotStarted => Progress::NotStarted,
+                    Kept::Started { left_ms, chapter, chapters } => {
+                        Progress::Started { left_ms, chapter, chapters }
+                    }
+                    Kept::Finished => Progress::Finished,
+                },
+            },
+        };
+        Self {
+            id: entry.id,
+            title: entry.title,
+            kind: entry.kind.as_str(),
+            source: entry.source,
+            author: entry.author,
+            added_at: entry.added_at,
+            state,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Library {
+    pub entries: Vec<Entry>,
+    pub last_opened: Option<DocumentId>,
+    pub problem: Option<Problem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -101,9 +216,38 @@ pub struct Sentence {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct Chapter {
+    pub title: Option<String>,
+    pub estimated_ms: u32,
+}
+
+/// A document as the window shows it: every chapter by name, and the sentences of one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Document {
+    pub id: DocumentId,
     pub title: String,
+    pub chapters: Vec<Chapter>,
+    pub chapter: usize,
     pub sentences: Vec<Sentence>,
+    pub sentence: usize,
+}
+
+/// The document that is being read, or would be on Play.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reading {
+    pub id: DocumentId,
+    pub title: String,
+    pub chapter: usize,
+}
+
+/// A sentence of the document that is being read.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Place {
+    pub chapter: usize,
+    pub sentence: usize,
 }
 
 /// One word of the sentence being spoken. `start` and `end` count as JavaScript counts a
@@ -120,7 +264,8 @@ pub struct Word {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Spoken {
-    pub sentence: usize,
+    #[serde(flatten)]
+    pub place: Place,
     pub position_ms: u32,
     pub duration_ms: u32,
     pub words: Vec<Word>,
@@ -129,43 +274,25 @@ pub struct Spoken {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "kebab-case", rename_all_fields = "camelCase")]
 pub enum Playback {
-    Idle,
-    Preparing { sentence: usize },
+    Idle(Place),
+    Preparing(Place),
     Playing(Spoken),
     Paused(Spoken),
     Finished,
-    Failed { sentence: usize, problem: Problem },
+    Failed {
+        #[serde(flatten)]
+        place: Place,
+        problem: Problem,
+    },
 }
 
 impl Playback {
-    /// `texts` are the sentences of the document that is open: the player counts a
-    /// word's place in bytes, the window in UTF-16 units.
-    pub fn from_status(status: &Status, texts: &[String]) -> Self {
-        let spoken = |spoken: &readaloud_player::Spoken| {
-            let text = texts.get(spoken.sentence).map_or("", String::as_str);
-            Spoken {
-                sentence: spoken.sentence,
-                position_ms: spoken.position_ms,
-                duration_ms: spoken.duration_ms,
-                words: (spoken.words.iter())
-                    .map(|word| Word {
-                        start: utf16_offset(text, word.text.start),
-                        end: utf16_offset(text, word.text.end),
-                        start_ms: word.start_ms,
-                        end_ms: word.end_ms,
-                    })
-                    .collect(),
-            }
-        };
-        match status {
-            Status::Idle => Self::Idle,
-            Status::Preparing { sentence } => Self::Preparing { sentence: *sentence },
-            Status::Playing(heard) => Self::Playing(spoken(heard)),
-            Status::Paused(heard) => Self::Paused(spoken(heard)),
-            Status::Finished => Self::Finished,
-            Status::Failed { sentence, problem } => {
-                Self::Failed { sentence: *sentence, problem: problem.into() }
-            }
+    /// Where the voice is, was stopped, or would begin. Nowhere once all has been heard.
+    pub fn place(&self) -> Option<Place> {
+        match self {
+            Self::Idle(place) | Self::Preparing(place) | Self::Failed { place, .. } => Some(*place),
+            Self::Playing(spoken) | Self::Paused(spoken) => Some(spoken.place),
+            Self::Finished => None,
         }
     }
 }
@@ -173,7 +300,7 @@ impl Playback {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use readaloud_core::speech::WordTiming;
+    use readaloud_library::{Failure, Kind, Progress as Kept, State};
     use serde_json::json;
 
     #[test]
@@ -196,38 +323,67 @@ mod tests {
 
     #[test]
     fn playback_is_written_as_the_window_reads_it() {
-        let status = Status::Playing(readaloud_player::Spoken {
-            sentence: 2,
+        let place = Place { chapter: 1, sentence: 2 };
+        let spoken = Spoken {
+            place,
             position_ms: 40,
             duration_ms: 900,
-            words: vec![WordTiming { text: 6..8, start_ms: 500, end_ms: 800 }],
-        });
-        // The accented letter is two bytes and one UTF-16 unit.
-        let texts = ["".to_string(), "".to_string(), "caf\u{e9} ok".to_string()];
+            words: vec![Word { start: 5, end: 7, start_ms: 500, end_ms: 800 }],
+        };
         assert_eq!(
-            serde_json::to_value(Playback::from_status(&status, &texts)).unwrap(),
+            serde_json::to_value(Playback::Playing(spoken)).unwrap(),
             json!({
-                "state": "playing", "sentence": 2, "positionMs": 40, "durationMs": 900,
+                "state": "playing", "chapter": 1, "sentence": 2, "positionMs": 40, "durationMs": 900,
                 "words": [{"start": 5, "end": 7, "startMs": 500, "endMs": 800}]
             })
         );
-        assert_eq!(serde_json::to_value(Playback::Idle).unwrap(), json!({"state": "idle"}));
         assert_eq!(
-            serde_json::to_value(Playback::Preparing { sentence: 4 }).unwrap(),
-            json!({"state": "preparing", "sentence": 4})
+            serde_json::to_value(Playback::Preparing(place)).unwrap(),
+            json!({"state": "preparing", "chapter": 1, "sentence": 2})
+        );
+        assert_eq!(serde_json::to_value(Playback::Finished).unwrap(), json!({"state": "finished"}));
+        assert_eq!(
+            serde_json::to_value(Playback::Failed { place, problem: Problem::other("x") }).unwrap(),
+            json!({
+                "state": "failed", "chapter": 1, "sentence": 2,
+                "problem": {"kind": "other", "detail": "x"}
+            })
         );
     }
 
     #[test]
-    fn a_sentence_the_document_does_not_have_gets_no_wrong_places() {
-        let status = Status::Paused(readaloud_player::Spoken {
-            sentence: 9,
-            position_ms: 0,
-            duration_ms: 0,
-            words: vec![WordTiming { text: 3..5, start_ms: 0, end_ms: 1 }],
-        });
-        let Playback::Paused(spoken) = Playback::from_status(&status, &[]) else { panic!("paused") };
-        assert_eq!((spoken.words[0].start, spoken.words[0].end), (0, 0));
+    fn an_entry_is_written_as_the_window_reads_it() {
+        let entry = |state| readaloud_library::Entry {
+            id: 7,
+            title: "Report".to_string(),
+            kind: Kind::Pdf,
+            source: Some("report.pdf".to_string()),
+            author: None,
+            added_at: 1_798_000_000_000,
+            state,
+        };
+        let written = |state| serde_json::to_value(Entry::from(entry(state))).unwrap();
+        assert_eq!(
+            written(State::Reading),
+            json!({
+                "id": 7, "title": "Report", "kind": "pdf", "source": "report.pdf", "author": null,
+                "addedAt": 1_798_000_000_000_i64, "state": "reading"
+            })
+        );
+        let failure = Failure { kind: FailureKind::PicturesOnly, detail: "12 pictures".to_string() };
+        let failed = written(State::Failed(failure));
+        assert_eq!(failed["state"], "failed");
+        assert_eq!(failed["problem"], json!({"kind": "pictures-only", "detail": "12 pictures"}));
+
+        let started = Kept::Started { left_ms: 900, chapter: 1, chapters: 3 };
+        let ready = written(State::Ready { estimated_ms: 1200, progress: started });
+        assert_eq!((&ready["state"], &ready["estimatedMs"]), (&json!("ready"), &json!(1200)));
+        assert_eq!(
+            ready["progress"],
+            json!({"state": "started", "leftMs": 900, "chapter": 1, "chapters": 3})
+        );
+        let new = written(State::Ready { estimated_ms: 1200, progress: Kept::NotStarted });
+        assert_eq!(new["progress"], json!({"state": "not-started"}));
     }
 
     #[test]
@@ -238,6 +394,8 @@ mod tests {
         assert_eq!(Problem::from(&cut).kind, ProblemKind::Interrupted);
         let silent = readaloud_player::Problem::NoSpeakers("none".to_string());
         assert_eq!(Problem::from(&silent).kind, ProblemKind::NoSpeakers);
+        let newer = LibraryError::Newer { found: 9, known: 1 };
+        assert_eq!(Problem::from(&newer).kind, ProblemKind::LibraryNewer);
     }
 
     #[test]

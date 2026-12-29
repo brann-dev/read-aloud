@@ -10,7 +10,7 @@ export type Layout = {
   paragraphs: Row[][];
 };
 
-export function layoutOf({ title, sentences }: Document): Layout {
+export function layoutOf({ title, sentences }: Pick<Document, "title" | "sentences">): Layout {
   const paragraphs: Row[][] = [];
   let last: number | null = null;
   sentences.forEach(({ text, paragraph }, index) => {

@@ -6,6 +6,14 @@ const KINDS: ReadonlySet<string> = new Set<Problem["kind"]>([
   "no-space",
   "damaged",
   "no-speakers",
+  "library-newer",
+  "library-damaged",
+  "unknown-file",
+  "copy-protected",
+  "pictures-only",
+  "no-article",
+  "page-unreachable",
+  "no-words",
   "other",
 ]);
 

@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 
-import { sayWords, splitText } from "./fakeText";
+import { sayWords, splitText, titleOf } from "./fakeText";
 
 test("blank lines make paragraphs, and white space inside a sentence is one space", () => {
-  const { title, sentences } = splitText("A title\n\nOne here.\nTwo here.\n\n\nThree.");
-  expect(title).toBe("A title");
-  expect(sentences.map(({ text, paragraph }) => [text, paragraph])).toEqual([
+  const text = "A title\n\nOne here.\nTwo here.\n\n\nThree.";
+  expect(titleOf(text)).toBe("A title");
+  expect(splitText(text).map(({ text, paragraph }) => [text, paragraph])).toEqual([
     ["A title", 0],
     ["One here.", 1],
     ["Two here.", 1],
@@ -14,7 +14,7 @@ test("blank lines make paragraphs, and white space inside a sentence is one spac
 });
 
 test("a long first line is cut at a word for the title", () => {
-  const { title } = splitText("word ".repeat(40));
+  const title = titleOf("word ".repeat(40));
   expect(title.length).toBeLessThanOrEqual(61);
   expect(title).toMatch(/word…$/);
 });

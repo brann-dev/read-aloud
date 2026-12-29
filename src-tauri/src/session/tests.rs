@@ -1,0 +1,321 @@
+use super::*;
+use crate::contract::{EntryState, Progress};
+use crate::testing::{Folder, Stage, stage, stage_without_voices};
+use readaloud_library::{Failure, FailureKind};
+
+const TEXT: &str = "The Notebook\n\nOne. Two. Three.";
+
+fn add_book(stage: &Stage, title: &str, chapters: &[&str]) -> DocumentId {
+    let arrival = Arrival { title: title.to_string(), kind: Kind::Epub, source: None, origin: None };
+    let chapters = (chapters.iter())
+        .map(|text| Chapter {
+            title: None,
+            text: (*text).to_string(),
+            estimated_ms: opened::estimated_ms(text),
+        })
+        .collect();
+    let contents = Contents { chapters, ..Contents::default() };
+    stage.session.shelf.change(|library| library.add(&arrival, &contents)).unwrap().id
+}
+
+fn progress(stage: &Stage, id: DocumentId) -> Progress {
+    let library = stage.session.library().unwrap();
+    let entry = library.entries.into_iter().find(|entry| entry.id == id).expect("it is in the list");
+    let EntryState::Ready { progress, .. } = entry.state else { panic!("it is ready") };
+    progress
+}
+
+fn chapter_of(stage: &Stage, id: DocumentId) -> Option<usize> {
+    match progress(stage, id) {
+        Progress::Started { chapter, .. } => Some(chapter),
+        _ => None,
+    }
+}
+
+const fn place(chapter: usize, sentence: usize) -> Place {
+    Place { chapter, sentence }
+}
+
+#[test]
+fn an_added_text_is_called_by_its_first_line_or_by_the_title_it_is_given() {
+    let folder = Folder::new("titles");
+    let stage = stage(&folder);
+    assert_eq!(stage.session.add_text(TEXT.to_string(), None).unwrap().title, "The Notebook");
+    assert_eq!(stage.session.add_text(TEXT.to_string(), Some("  Mine ")).unwrap().title, "Mine");
+    assert_eq!(stage.session.add_text(TEXT.to_string(), Some(" ")).unwrap().title, "The Notebook");
+    let library = stage.session.library().unwrap();
+    assert_eq!(library.entries.len(), 3);
+    assert!(library.entries.iter().all(|entry| entry.kind == "pasted"));
+    assert_eq!((library.last_opened, library.problem), (None, None));
+}
+
+#[test]
+fn a_text_without_words_is_not_added() {
+    let folder = Folder::new("no-words");
+    let stage = stage(&folder);
+    for text in ["", " \n\n ", "?! \u{2026}"] {
+        let refused = stage.session.add_text(text.to_string(), None).unwrap_err();
+        assert_eq!(refused.kind, ProblemKind::NoWords);
+    }
+    assert!(stage.session.library().unwrap().entries.is_empty());
+}
+
+#[test]
+fn the_story_takes_two_to_three_minutes_and_has_a_title() {
+    let folder = Folder::new("story");
+    let stage = stage(&folder);
+    let entry = stage.session.add_story().unwrap();
+    assert_eq!(entry.title, STORY.lines().next().unwrap());
+    let EntryState::Ready { estimated_ms, .. } = entry.state else { panic!("it is ready") };
+    assert!((120_000..=180_000).contains(&estimated_ms), "{estimated_ms} ms");
+}
+
+#[test]
+fn the_place_is_there_when_the_app_is_opened_again() {
+    let folder = Folder::new("place");
+    let id = {
+        let stage = stage(&folder);
+        let id = stage.session.add_text(TEXT.to_string(), None).unwrap().id;
+        assert_eq!(progress(&stage, id), Progress::NotStarted);
+        stage.session.open(id).unwrap();
+        stage.session.play(None);
+        stage.until_playing(0, 0);
+        stage.end_sentence(2);
+        stage.until_playing(0, 1);
+        stage.wait("the place to be kept", |stage| chapter_of(stage, id).is_some());
+        stage.end_sentence(3);
+        stage.until_playing(0, 2);
+        stage.session.pause();
+        stage.until("the pause", |event| matches!(event, Event::Playback(Playback::Paused(_))));
+        id
+    };
+
+    let stage = stage(&folder);
+    assert_eq!(stage.session.reading(), None, "nothing is opened by itself");
+    assert_eq!(stage.session.library().unwrap().last_opened, Some(id));
+    let Progress::Started { left_ms, chapter: 0, chapters: 1 } = progress(&stage, id) else {
+        panic!("{:?}", progress(&stage, id))
+    };
+    assert_eq!(left_ms, u64::from(opened::estimated_ms("Two. Three.")));
+
+    let document = stage.session.open(id).unwrap();
+    assert_eq!((document.title.as_str(), document.sentence), ("The Notebook", 2));
+    assert_eq!(document.sentences[2].text, "Two.");
+    assert_eq!(stage.session.playback(), Playback::Idle(place(0, 2)));
+    stage.session.play(None);
+    stage.until_playing(0, 2);
+}
+
+#[test]
+fn a_sentence_that_was_asked_for_and_not_heard_yet_is_the_place_when_the_app_closes() {
+    let folder = Folder::new("close");
+    let stage = stage(&folder);
+    let id = stage.session.add_text(TEXT.to_string(), None).unwrap().id;
+    stage.session.open(id).unwrap();
+    stage.engine.think(true);
+    stage.session.play(Some(place(0, 3)));
+    stage.until("it to get ready", |event| *event == Event::Playback(Playback::Preparing(place(0, 3))));
+    assert_eq!(progress(&stage, id), Progress::NotStarted, "nothing has been heard");
+    stage.session.close();
+    assert_eq!(stage.session.view(id, None).unwrap().sentence, 3);
+    stage.engine.think(false);
+}
+
+#[test]
+fn reading_carries_on_into_the_next_chapter_and_the_window_is_told() {
+    let folder = Folder::new("chapters");
+    let stage = stage(&folder);
+    // The chapter in the middle is only a picture.
+    let id = add_book(&stage, "Book", &["One. Two.", "", "Three."]);
+    let document = stage.session.open(id).unwrap();
+    assert_eq!((document.chapters.len(), document.chapter, document.sentences.len()), (3, 0, 2));
+    stage.session.play(None);
+    stage.until_playing(0, 0);
+    stage.end_sentence(2);
+    stage.until_playing(0, 1);
+    stage.end_sentence(3);
+
+    let seen = stage.until_playing(2, 0);
+    let told =
+        seen.iter().position(|event| matches!(event, Event::Reading(Some(Reading { chapter: 2, .. }))));
+    assert_eq!(
+        told,
+        seen.len().checked_sub(2),
+        "the chapter comes first, then what is heard of it: {seen:?}"
+    );
+    assert_eq!(stage.session.reading().map(|reading| reading.chapter), Some(2));
+    stage.wait("the place to be kept", |stage| chapter_of(stage, id) == Some(2));
+
+    stage.forward(60_000);
+    stage.until("the end", |event| *event == Event::Playback(Playback::Finished));
+    stage.wait("the end to be kept", |stage| progress(stage, id) == Progress::Finished);
+    assert_eq!(stage.session.open(id).unwrap().chapter, 0, "it starts again from the beginning");
+}
+
+#[test]
+fn it_plays_from_a_sentence_of_any_chapter_and_from_none_that_is_not_there() {
+    let folder = Folder::new("jump");
+    let stage = stage(&folder);
+    let id = add_book(&stage, "Book", &["One. Two.", "Three. Four."]);
+    stage.session.open(id).unwrap();
+    stage.session.play(Some(place(0, 2)));
+    stage.session.play(Some(place(5, 0)));
+    stage.session.play(Some(place(1, 1)));
+    let seen = stage.until_playing(1, 1);
+    let started = |event: &&Event| matches!(event, Event::Playback(Playback::Preparing(_)));
+    assert_eq!(seen.iter().filter(started).count(), 1, "{seen:?}");
+}
+
+#[test]
+fn looking_at_another_document_changes_nothing_for_the_one_that_is_read() {
+    let folder = Folder::new("view");
+    let stage = stage(&folder);
+    let first = add_book(&stage, "First", &["One. Two.", "Three. Four."]);
+    let second = stage.session.add_text(TEXT.to_string(), None).unwrap().id;
+    stage.session.open(first).unwrap();
+    stage.session.play(None);
+    stage.until_playing(0, 0);
+
+    let other = stage.session.view(second, None).unwrap();
+    assert_eq!((other.id, other.chapter, other.sentence, other.sentences.len()), (second, 0, 0, 4));
+    let chapter = stage.session.view(first, Some(1)).unwrap();
+    assert_eq!((chapter.chapter, chapter.sentence, chapter.sentences.len()), (1, 0, 2));
+    assert!(stage.session.view(first, Some(2)).is_err());
+
+    let reading = Reading { id: first, title: "First".to_string(), chapter: 0 };
+    assert_eq!(stage.session.reading(), Some(reading));
+    assert!(matches!(stage.session.playback(), Playback::Playing(_)));
+    assert_eq!(stage.session.library().unwrap().last_opened, Some(first), "looking is not opening");
+}
+
+#[test]
+fn opening_another_document_stops_the_first_and_keeps_its_place() {
+    let folder = Folder::new("another");
+    let stage = stage(&folder);
+    let first = add_book(&stage, "First", &["One. Two."]);
+    let second = add_book(&stage, "Second", &["Three. Four."]);
+    stage.session.open(first).unwrap();
+    stage.session.play(None);
+    stage.until_playing(0, 0);
+    stage.end_sentence(2);
+    stage.until_playing(0, 1);
+    stage.session.open(second).unwrap();
+
+    let seen =
+        stage.until("the other to be there", |event| *event == Event::Playback(Playback::Idle(place(0, 0))));
+    let reading = Reading { id: second, title: "Second".to_string(), chapter: 0 };
+    assert_eq!(seen[seen.len() - 2], Event::Reading(Some(reading)));
+    assert_eq!(stage.session.view(first, None).unwrap().sentence, 1);
+    assert_eq!(progress(&stage, second), Progress::NotStarted);
+    let entries = stage.session.library().unwrap().entries;
+    assert_eq!(entries.iter().map(|entry| entry.id).collect::<Vec<_>>(), [second, first]);
+}
+
+#[test]
+fn removing_the_document_that_is_read_stops_it() {
+    let folder = Folder::new("remove");
+    let stage = stage(&folder);
+    let id = add_book(&stage, "Book", &["One. Two. Three."]);
+    let other = stage.session.add_text(TEXT.to_string(), None).unwrap().id;
+    stage.session.open(id).unwrap();
+    stage.session.play(None);
+    stage.until_playing(0, 0);
+
+    stage.session.remove(other).unwrap();
+    assert!(matches!(stage.session.playback(), Playback::Playing(_)), "another one is not its business");
+    stage.session.remove(id).unwrap();
+    assert_eq!(stage.session.reading(), None);
+    assert_eq!(stage.session.playback(), Playback::Idle(place(0, 0)));
+    stage.until("the window to be told", |event| *event == Event::Reading(None));
+    assert!(stage.session.library().unwrap().entries.is_empty());
+
+    // Nothing is left to play, and nothing that is left wants to be kept.
+    let given = stage.given();
+    stage.session.play(None);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(stage.given(), given);
+    assert_eq!(stage.session.library().unwrap().problem, None);
+    assert!(stage.session.open(id).is_err());
+}
+
+#[test]
+fn a_new_name_is_told_to_the_list_and_to_the_one_who_reads() {
+    let folder = Folder::new("rename");
+    let stage = stage(&folder);
+    let id = stage.session.add_text(TEXT.to_string(), None).unwrap().id;
+    stage.session.open(id).unwrap();
+    stage.session.rename(id, "  Another name ").unwrap();
+    stage.session.rename(id, "   ").unwrap();
+    assert_eq!(stage.session.reading().unwrap().title, "Another name");
+    assert_eq!(stage.session.library().unwrap().entries[0].title, "Another name");
+    stage.until(
+        "the list",
+        |event| matches!(event, Event::Library(library) if library.entries[0].title == "Another name"),
+    );
+}
+
+#[test]
+fn what_is_not_read_in_cannot_be_opened_and_stays_in_the_list() {
+    let folder = Folder::new("unready");
+    let stage = stage(&folder);
+    let arrival = Arrival {
+        title: "report.pdf".to_string(),
+        kind: Kind::Pdf,
+        source: None,
+        origin: Some("/somewhere/report.pdf".to_string()),
+    };
+    let id = stage.session.shelf.change(|library| library.add_reading(&arrival)).unwrap().id;
+    assert!(stage.session.open(id).is_err());
+    assert!(stage.session.view(id, None).is_err());
+
+    let failure = Failure { kind: FailureKind::PicturesOnly, detail: "12 pages".to_string() };
+    stage.session.shelf.change(|library| library.fail(id, &failure)).unwrap();
+    assert!(stage.session.open(id).is_err());
+    assert_eq!(stage.session.reading(), None);
+    let state = stage.session.library().unwrap().entries.remove(0).state;
+    let problem = Problem { kind: ProblemKind::PicturesOnly, detail: "12 pages".to_string() };
+    assert_eq!(state, EntryState::Failed { problem });
+}
+
+#[test]
+fn a_library_that_cannot_be_used_is_said_and_texts_can_still_be_heard() {
+    let folder = Folder::new("newer");
+    {
+        stage(&folder).session.add_text(TEXT.to_string(), None).unwrap();
+    }
+    // The version is a number at a fixed place in the file's first page.
+    let mut bytes = std::fs::read(folder.library()).unwrap();
+    bytes[60..64].copy_from_slice(&900_u32.to_be_bytes());
+    std::fs::write(folder.library(), &bytes).unwrap();
+
+    let stage = stage(&folder);
+    let library = stage.session.library().unwrap();
+    assert!(library.entries.is_empty());
+    assert_eq!(library.problem.map(|problem| problem.kind), Some(ProblemKind::LibraryNewer));
+    let id = stage.session.add_text(TEXT.to_string(), None).unwrap().id;
+    stage.session.open(id).unwrap();
+    stage.session.play(None);
+    stage.until_playing(0, 0);
+    assert!(std::fs::read(folder.library()).unwrap() == bytes, "the file is left as it is");
+}
+
+#[test]
+fn a_damaged_library_is_said_once_with_where_it_went() {
+    let folder = Folder::new("damaged");
+    std::fs::write(folder.library(), "no database, only words ".repeat(100)).unwrap();
+    let problem = stage(&folder).session.library().unwrap().problem.expect("it is said");
+    assert_eq!(problem.kind, ProblemKind::LibraryDamaged);
+    assert!(problem.detail.contains("library-damaged-1.sqlite"), "{}", problem.detail);
+    assert_eq!(stage(&folder).session.library().unwrap().problem, None);
+}
+
+#[test]
+fn a_text_can_be_opened_before_the_voices_are_there() {
+    let folder = Folder::new("no-voices");
+    let stage = stage_without_voices(&folder);
+    let id = stage.session.add_text(TEXT.to_string(), None).unwrap().id;
+    assert_eq!(stage.session.open(id).unwrap().sentences.len(), 4);
+    stage.session.play(None);
+    stage.until("the failure", |event| matches!(event, Event::Playback(Playback::Failed { .. })));
+    assert_eq!(progress(&stage, id), Progress::NotStarted);
+}

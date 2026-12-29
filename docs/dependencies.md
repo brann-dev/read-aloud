@@ -3,7 +3,7 @@
 The rule: open source only, MIT or Apache-2.0 where there is a choice, nothing under GPL,
 AGPL, LGPL or a non-commercial licence in what we ship as our own code.
 `node scripts/check-licences.mjs` holds every Rust and npm package to the list of allowed
-licences (604 packages on 2026-12-29), and CI runs it.
+licences (609 packages on 2026-12-29), and CI runs it.
 
 ## The model and other data
 
@@ -24,6 +24,7 @@ licences (604 packages on 2026-12-29), and CI runs it.
 | `ureq` 3 with rustls | The download of the voices. Blocking: one thread, no async runtime. | MIT OR Apache-2.0 | all three | reqwest, which brings tokio for one download. |
 | `sha2` | Checks every downloaded file. | MIT OR Apache-2.0 | all three | Taking the digest from the TLS library, which would tie the two together. |
 | `rodio` 0.23, playback only | Sound out of the speakers (WASAPI, CoreAudio, ALSA through `cpal`). | MIT OR Apache-2.0 | all three | The web view's audio element: on Linux it needs GStreamer plugins. |
+| `rusqlite` 0.44 with `bundled` (SQLite 3 compiled in; the C source is public domain) | The library: texts, chapters, the place in each. | MIT | all three | sqlx, which brings an async runtime. A JSON file, which is written whole at every saved place. A key-value store in pure Rust (redb), which has no SQL to search and sort with. |
 | `tauri` 2 | The window, on the system's web view. | Apache-2.0 OR MIT | all three | The brief's choice. |
 | `serde`, `serde_json`, `thiserror` | JSON, error types. | MIT OR Apache-2.0 | all three | |
 

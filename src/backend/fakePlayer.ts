@@ -1,0 +1,149 @@
+/** The player of the made-up backend: made-up words, by the computer's clock. */
+import type { createLibrary } from "./fakeLibrary";
+import { observable } from "./fakeState";
+import { sayWords } from "./fakeText";
+import type { Document, Place, Playback, Reading, Sentence, Spoken } from "./types";
+
+export type PlayerOptions = { slow: boolean; noSpeakers: boolean };
+
+const START: Place = { chapter: 0, sentence: 0 };
+
+/** What the player needs of the library. */
+type Shelf = Pick<
+  ReturnType<typeof createLibrary>,
+  "chapters" | "document" | "noteFinished" | "noteOpened" | "notePlace"
+>;
+
+export function createPlayer({ slow, noSpeakers }: PlayerOptions, library: Shelf) {
+  const reading = observable<Reading | null>(null);
+  const playback = observable<Playback>({ state: "idle", ...START });
+  let chapters: readonly { sentences: readonly Sentence[] }[] = [];
+  let voice = "af_heart";
+  /** The one thing that happens next: a sentence is ready, or it has been said. */
+  let next: ReturnType<typeof setTimeout> | undefined;
+  /** When the sentence being said started, as if it had never been paused. */
+  let startedAt = 0;
+
+  function sentenceAt({ chapter, sentence }: Place): Sentence | undefined {
+    return chapters[chapter]?.sentences[sentence];
+  }
+
+  /** Says which chapter it is in before it says anything about a sentence of it. */
+  function say(now: Playback): void {
+    const { id, title, chapter } = reading.get() ?? { id: 0, title: "", chapter: 0 };
+    if ("chapter" in now && now.chapter !== chapter) reading.set({ id, title, chapter: now.chapter });
+    playback.set(now);
+    if (now.state === "playing" || now.state === "paused") {
+      library.notePlace(id, { chapter: now.chapter, sentence: now.sentence });
+    }
+    if (now.state === "finished") library.noteFinished(id);
+  }
+
+  function prepare(place: Place): void {
+    clearTimeout(next);
+    say({ state: "preparing", ...only(place) });
+    next = setTimeout(() => speak(ready(place)), slow ? 2500 : 700);
+  }
+
+  function ready(place: Place): Spoken {
+    return { ...only(place), positionMs: 0, ...sayWords(sentenceAt(place)?.text ?? "") };
+  }
+
+  function speak(spoken: Spoken): void {
+    clearTimeout(next);
+    startedAt = performance.now() - spoken.positionMs;
+    say({ state: "playing", ...spoken });
+    next = setTimeout(() => goOnAfter(spoken), spoken.durationMs - spoken.positionMs);
+  }
+
+  function goOnAfter({ chapter, sentence }: Place): void {
+    let place: Place = { chapter, sentence: sentence + 1 };
+    while (sentenceAt(place) === undefined && place.chapter < chapters.length) {
+      place = { chapter: place.chapter + 1, sentence: 0 };
+    }
+    if (sentenceAt(place) === undefined) say({ state: "finished" });
+    else if (slow) prepare(place);
+    else speak(ready(place));
+  }
+
+  function play(place?: Place): void {
+    const now = playback.get();
+    if (place === undefined && (now.state === "playing" || now.state === "preparing")) return;
+    const from = place ?? (now.state === "finished" ? START : now);
+    if (sentenceAt(from) === undefined) return;
+    if (noSpeakers) {
+      const problem = { kind: "no-speakers", detail: "made up: no output device" } as const;
+      say({ state: "failed", ...only(from), problem });
+    } else if (place === undefined && now.state === "paused" && now.durationMs > 0) {
+      const { state: _, ...spoken } = now;
+      speak(spoken);
+    } else {
+      prepare(from);
+    }
+  }
+
+  function pause(): void {
+    const now = playback.get();
+    if (now.state === "playing") {
+      clearTimeout(next);
+      const { state: _, ...spoken } = now;
+      const positionMs = Math.min(performance.now() - startedAt, spoken.durationMs);
+      say({ state: "paused", ...spoken, positionMs });
+    } else if (now.state === "preparing") {
+      clearTimeout(next);
+      say({ state: "paused", ...notReady(now) });
+    }
+  }
+
+  function setVoice(id: string): void {
+    if (id === voice) return;
+    voice = id;
+    const now = playback.get();
+    if (now.state === "playing" || now.state === "preparing") prepare(now);
+    else if (now.state === "paused") say({ state: "paused", ...notReady(now) });
+  }
+
+  return {
+    state: (): Playback => {
+      const now = playback.get();
+      return now.state === "playing" ? { ...now, positionMs: performance.now() - startedAt } : now;
+    },
+    onChange: playback.onChange,
+    reading: reading.get,
+    onReading: reading.onChange,
+    voice: () => voice,
+    setVoice,
+    open: (id: number): Document => {
+      const document = library.document(id);
+      clearTimeout(next);
+      chapters = library.chapters(id);
+      library.noteOpened(id);
+      reading.set({ id, title: document.title, chapter: document.chapter });
+      playback.set({ state: "idle", ...only(document) });
+      return document;
+    },
+    /** For when the document was removed. */
+    close: (id: number): void => {
+      if (reading.get()?.id !== id) return;
+      clearTimeout(next);
+      chapters = [];
+      reading.set(null);
+      playback.set({ state: "idle", ...START });
+    },
+    rename: (id: number, title: string): void => {
+      const now = reading.get();
+      if (now?.id === id && title.trim() !== "") reading.set({ ...now, title: title.trim() });
+    },
+    play,
+    pause,
+  };
+}
+
+/** The place alone, of something that has more to it. */
+function only({ chapter, sentence }: Place): Place {
+  return { chapter, sentence };
+}
+
+function notReady(place: Place): Spoken {
+  return { ...only(place), positionMs: 0, durationMs: 0, words: [] };
+}

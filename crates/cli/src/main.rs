@@ -152,11 +152,11 @@ fn play(arguments: &[String]) -> Result<(), String> {
 
     let (tell, heard) = std::sync::mpsc::channel();
     let open = || Speakers::open().map(|speakers| Box::new(speakers) as Box<dyn Output>);
-    let player = Player::start(open, voice, move |status: &Status| {
+    let player = Player::start(open, voice, move |_, status: &Status| {
         let _ = tell.send(status.clone());
     });
     player.set_engine(engine);
-    player.load(lines);
+    player.load(lines, 0);
     player.play(None);
     let started = Instant::now();
     for status in heard {

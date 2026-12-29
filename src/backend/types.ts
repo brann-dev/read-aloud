@@ -24,6 +24,15 @@ export type Problem = {
     | "no-space" // the disk is full
     | "damaged" // a downloaded file did not pass its check, twice
     | "no-speakers" // nothing to play sound through
+    | "library-newer" // a newer version of the app wrote the library: it is left alone
+    | "library-damaged" // the library's file was damaged: kept aside, and a new one begun
+    // Why something that was added cannot be read (docs/ux/flows.md, section 2):
+    | "unknown-file" // a kind of file the app cannot read
+    | "copy-protected" // an e-book that only opens in its shop's own programs
+    | "pictures-only" // a PDF made of pictures of pages
+    | "no-article" // a page with no article on it
+    | "page-unreachable" // the page could not be reached
+    | "no-words" // nothing in it that could be said aloud
     | "other";
   detail: string;
 };
@@ -35,19 +44,84 @@ export type Setup =
   | { state: "failed"; problem: Problem; doneBytes: number; totalBytes: number }
   | { state: "ready" };
 
+/** Something in the library. Its text is not here: `open` and `view` give that. */
+export type Entry = {
+  id: number;
+  title: string;
+  /** What it was made from. */
+  kind: "pasted" | "web" | "epub" | "pdf" | "word" | "markdown" | "text";
+  /** Where it is from, to be shown: a site or a file name. */
+  source: string | null;
+  author: string | null;
+  /** As `Date.now()` counts. */
+  addedAt: number;
+} & (
+  /** Just added, and still being read in. It cannot be opened yet. */
+  | { state: "reading" }
+  /** It could not be read in, and stays until it is removed or tried again. */
+  | { state: "failed"; problem: Problem }
+  /** `estimatedMs` is a guess at the length of the whole at normal speed. */
+  | { state: "ready"; estimatedMs: number; progress: Progress }
+);
+
+/** How far somebody has listened. */
+export type Progress =
+  | { state: "not-started" }
+  /** `leftMs` is a guess at normal speed. `chapter` counts from 0, of `chapters` in all. */
+  | { state: "started"; leftMs: number; chapter: number; chapters: number }
+  | { state: "finished" };
+
+export type Library = {
+  /** What was opened or added last comes first. */
+  entries: Entry[];
+  /** The id of the one that was opened last, for the app to begin with. */
+  lastOpened: number | null;
+  /**
+   * What is wrong with the library as a whole. "library-damaged" is said until the app is
+   * closed. With any other kind what is added can be listened to, and may be gone at the
+   * next start.
+   */
+  problem: Problem | null;
+};
+
 export type Sentence = {
   /** The sentence as written, without the white space around it. */
   text: string;
-  /** Which paragraph it is in, from 0. Sentences of one paragraph follow each other. */
+  /** Which paragraph of the chapter it is in, from 0. Sentences of one paragraph follow each other. */
   paragraph: number;
   /** A guess at how long it takes to say at normal speed, until it has been spoken. */
   estimatedMs: number;
 };
 
-export type Document = {
-  title: string;
-  sentences: Sentence[];
+export type Chapter = {
+  /** Null for a text that has no chapters, which is one, and for a chapter without a name. */
+  title: string | null;
+  estimatedMs: number;
 };
+
+/** A document with the sentences of one of its chapters: a whole book is too much to send. */
+export type Document = {
+  id: number;
+  title: string;
+  /** At least one. */
+  chapters: Chapter[];
+  /** Which chapter the sentences are of, from 0. */
+  chapter: number;
+  sentences: Sentence[];
+  /** Where to carry on in this chapter: where the listener was, or else the first sentence. */
+  sentence: number;
+};
+
+/** The document that is being read, or would be on Play. */
+export type Reading = {
+  id: number;
+  title: string;
+  /** The chapter the voice is in. It moves on by itself at the end of one. */
+  chapter: number;
+};
+
+/** A sentence of the document that is being read: `sentence` counts from 0 in its chapter. */
+export type Place = { chapter: number; sentence: number };
 
 /** One word of the sentence being spoken, and when it is said. */
 export type Word = {
@@ -60,8 +134,7 @@ export type Word = {
 };
 
 /** A sentence that has audio: which one, how far into it, and its words. */
-export type Spoken = {
-  sentence: number;
+export type Spoken = Place & {
   /** How far into the sentence the voice was when this was sent. */
   positionMs: number;
   durationMs: number;
@@ -69,13 +142,14 @@ export type Spoken = {
 };
 
 export type Playback =
-  | { state: "idle" }
+  /** Nothing has been heard since the document was opened. Play begins at the place. */
+  | ({ state: "idle" } & Place)
   /** The sentence is being made ready: at the start, after a jump, or when listening has caught up. */
-  | { state: "preparing"; sentence: number }
+  | ({ state: "preparing" } & Place)
   | ({ state: "playing" } & Spoken)
   | ({ state: "paused" } & Spoken)
   | { state: "finished" }
-  | { state: "failed"; sentence: number; problem: Problem };
+  | ({ state: "failed"; problem: Problem } & Place);
 
 export type Unsubscribe = () => void;
 
@@ -92,30 +166,88 @@ export interface Backend {
   /** Takes effect from the sentence being spoken: it is spoken again in the new voice. */
   setVoice(id: string): Promise<void>;
 
-  /** Makes this text the document. Whatever was playing stops. */
-  open(text: string): Promise<Document>;
-  /** Plays from `sentence`, or carries on from where it was paused when none is given. */
-  play(sentence?: number): Promise<void>;
+  library(): Promise<Library>;
+  /**
+   * The whole of it again when anything in it has changed. How far somebody has listened
+   * changes all the time, and is sent every few seconds only.
+   */
+  onLibrary(listener: (library: Library) => void): Unsubscribe;
+  /** Without a title it is called by its first line. Refused with "no-words" if it has none. */
+  addText(text: string, title?: string): Promise<Entry>;
+  /** Adds the short story that comes with the app. */
+  addStory(): Promise<Entry>;
+  /**
+   * Adds a file that was dropped or chosen. This and `addLink` return at once with an entry
+   * that is still `reading`; that it is `ready` or has `failed` comes through `onLibrary`.
+   */
+  addFile(name: string, bytes: Uint8Array): Promise<Entry>;
+  addLink(url: string): Promise<Entry>;
+  /** Tries a link that has failed once more. It is `reading` again. */
+  retry(id: number): Promise<Entry>;
+  /** A title with nothing but white space changes nothing. */
+  rename(id: number, title: string): Promise<void>;
+  /** Takes it out for good. If it is being read, that stops. */
+  remove(id: number): Promise<void>;
+
+  /**
+   * Makes this the document that is read, at the chapter and sentence the listener was at.
+   * Whatever was playing stops; `play` starts this one.
+   */
+  open(id: number): Promise<Document>;
+  /**
+   * The same document to look at, with the sentences of any chapter, or of the one the
+   * listener is at when none is given. What is being read does not change.
+   */
+  view(id: number, chapter?: number): Promise<Document>;
+  /** Null when nothing has been opened since the start, or what was open has been removed. */
+  reading(): Promise<Reading | null>;
+  /** Another document, another chapter or another title. It comes before the playback in it. */
+  onReading(listener: (reading: Reading | null) => void): Unsubscribe;
+
+  /** Plays from a place, or carries on from where it was when none is given. */
+  play(place?: Place): Promise<void>;
   pause(): Promise<void>;
   playback(): Promise<Playback>;
   onPlayback(listener: (playback: Playback) => void): Unsubscribe;
 }
 
 /**
- * How the Tauri backend is reached. Commands take and return the types above as JSON.
+ * How the Tauri backend is reached. Commands take and return the types above as JSON. One
+ * that is refused rejects with a `Problem`.
  *
- * | Backend     | Command       | Arguments              |
- * | ----------- | ------------- | ---------------------- |
- * | setup       | `setup`       |                        |
- * | startSetup  | `start_setup` |                        |
- * | voices      | `voices`      |                        |
- * | voice       | `voice`       |                        |
- * | setVoice    | `set_voice`   | `{ id }`               |
- * | open        | `open`        | `{ text }`             |
- * | play        | `play`        | `{ sentence }` or `{}` |
- * | pause       | `pause`       |                        |
- * | playback    | `playback`    |                        |
+ * | Backend     | Command       | Arguments                              |
+ * | ----------- | ------------- | -------------------------------------- |
+ * | setup       | `setup`       |                                        |
+ * | startSetup  | `start_setup` |                                        |
+ * | voices      | `voices`      |                                        |
+ * | voice       | `voice`       |                                        |
+ * | setVoice    | `set_voice`   | `{ id }`                               |
+ * | library     | `library`     |                                        |
+ * | addText     | `add_text`    | `{ text }` or `{ text, title }`        |
+ * | addStory    | `add_story`   |                                        |
+ * | addFile     | `add_file`    | the bytes, and a header `name` (below) |
+ * | addLink     | `add_link`    | `{ url }`                              |
+ * | retry       | `retry`       | `{ id }`                               |
+ * | rename      | `rename`      | `{ id, title }`                        |
+ * | remove      | `remove`      | `{ id }`                               |
+ * | open        | `open`        | `{ id }`                               |
+ * | view        | `view`        | `{ id }` or `{ id, chapter }`          |
+ * | reading     | `reading`     |                                        |
+ * | play        | `play`        | `{ place }` or `{}`                    |
+ * | pause       | `pause`       |                                        |
+ * | playback    | `playback`    |                                        |
  *
- * Events: `setup` carries a `Setup`, `playback` carries a `Playback`.
+ * `add_file`, `add_link` and `retry` are not there on the Rust side yet: they come with the
+ * code that reads files and pages in, and are refused until then. A file is sent as the raw
+ * body of the call, since as JSON every byte would be a number written out; its name goes in
+ * the header, percent-encoded because a header can only hold ASCII.
+ *
+ * Events: `setup` carries a `Setup`, `library` a `Library`, `reading` a `Reading` or null,
+ * `playback` a `Playback`.
  */
-export const TAURI_EVENTS = { setup: "setup", playback: "playback" } as const;
+export const TAURI_EVENTS = {
+  setup: "setup",
+  library: "library",
+  reading: "reading",
+  playback: "playback",
+} as const;

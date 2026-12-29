@@ -12,7 +12,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use readaloud_core::speech::{SpeechEngine, SpeechError, Utterance, Voice, WordTiming};
-use readaloud_player::{Line, Output, OutputError, Player, Problem, Silent, Status};
+use readaloud_player::{Line, Output, OutputError, Player, Problem, Silent, Status, TextId};
 
 #[derive(Default)]
 struct Fake {
@@ -110,6 +110,7 @@ struct Stage {
     speakers: Arc<Speakers>,
     /// The time by which the output goes, where the test moves it.
     clock: Option<Arc<Mutex<Instant>>>,
+    current: Arc<Mutex<Option<TextId>>>,
 }
 
 const SPEED: f64 = 20.0;
@@ -143,13 +144,17 @@ fn set_up(sentences: &[&str], clock: Option<Arc<Mutex<Instant>>>) -> Stage {
             Ok(Box::new(Counted { silent, speakers: speakers.clone() }))
         }
     };
-    let player = Player::start(open, "first".to_string(), move |status: &Status| {
+    let current = Arc::new(Mutex::new(None));
+    let expected = current.clone();
+    let player = Player::start(open, "first".to_string(), move |text, status: &Status| {
+        assert_eq!(*expected.lock().unwrap(), Some(text), "it speaks of the text that is loaded");
         let _ = tell.send(status.clone());
     });
     let engine = Arc::new(Fake::default());
     player.set_engine(engine.clone());
-    player.load(sentences.iter().map(|text| line(text)).collect());
-    Stage { player, engine, heard, speakers, clock }
+    let stage = Stage { player, engine, heard, speakers, clock, current };
+    stage.load(sentences, 0);
+    stage
 }
 
 fn line(text: &str) -> Line {
@@ -157,6 +162,12 @@ fn line(text: &str) -> Line {
 }
 
 impl Stage {
+    fn load(&self, sentences: &[&str], start: usize) {
+        // Held while it loads, so that a report that comes at once finds the new number.
+        let mut current = self.current.lock().unwrap();
+        *current = Some(self.player.load(sentences.iter().map(|text| line(text)).collect(), start));
+    }
+
     /// Every status up to and including the first that `wanted` accepts.
     fn until(&self, what: &str, wanted: impl Fn(&Status) -> bool) -> Vec<Status> {
         let deadline = Instant::now() + PATIENCE;
@@ -263,7 +274,9 @@ fn a_playing_sentence_carries_its_length_and_its_words() {
 #[test]
 fn the_silence_after_a_sentence_is_part_of_its_length() {
     let stage = stage(&[]);
-    stage.player.load(vec![Line { text: "abcd".to_string(), pause_after_ms: 300 }]);
+    let mut current = stage.current.lock().unwrap();
+    *current = Some(stage.player.load(vec![Line { text: "abcd".to_string(), pause_after_ms: 300 }], 0));
+    drop(current);
     stage.player.play(None);
     let seen = stage.until_playing(0);
     let Some(Status::Playing(spoken)) = seen.last() else { unreachable!() };
@@ -382,7 +395,7 @@ fn a_new_text_stops_the_old_one() {
     let stage = held_stage(&["aa", "bb"]);
     stage.player.play(None);
     stage.until_playing(0);
-    stage.player.load(vec![line("new")]);
+    stage.load(&["new"], 0);
     stage.until("it to stop", |status| *status == Status::Idle);
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(stage.player.status(), Status::Idle, "it does not start the new text by itself");
@@ -392,6 +405,20 @@ fn a_new_text_stops_the_old_one() {
     stage.forward(60_000);
     assert_eq!(played(&stage.until_finished()), [0]);
     assert_eq!(stage.asked().last(), Some(&("new".to_string(), "first".to_string())));
+}
+
+#[test]
+fn a_text_begins_where_it_was_told_to() {
+    let stage = stage(&[]);
+    stage.load(&["aa", "bb", "cc"], 1);
+    stage.player.play(None);
+    assert_eq!(played(&stage.until_finished()), [1, 2]);
+    stage.player.play(None);
+    assert_eq!(played(&stage.until_finished()), [0, 1, 2], "listening again is from the beginning");
+
+    stage.load(&["aa", "bb"], 9);
+    stage.player.play(None);
+    assert_eq!(played(&stage.until_finished()), [1], "a place past the end is the last sentence");
 }
 
 #[test]
@@ -505,10 +532,10 @@ fn trying_again_without_speakers_is_heard_and_fails_again() {
 fn without_voices_it_says_they_are_not_ready() {
     let (tell, heard) = channel();
     let open = || -> Result<Box<dyn Output>, OutputError> { Ok(Box::new(Silent::new(SPEED))) };
-    let player = Player::start(open, "first".to_string(), move |status: &Status| {
+    let player = Player::start(open, "first".to_string(), move |_, status: &Status| {
         let _ = tell.send(status.clone());
     });
-    player.load(vec![line("aa")]);
+    player.load(vec![line("aa")], 0);
     player.play(None);
     let mut seen = Vec::new();
     while let Ok(status) = heard.recv_timeout(PATIENCE) {

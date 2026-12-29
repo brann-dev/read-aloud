@@ -44,16 +44,17 @@ describe("the whole document", () => {
 
   test("how far along the voice is", () => {
     const line = timeline(sentences, new Map([[0, 1500]]));
-    const spoken = { sentence: 1, positionMs: 0, durationMs: 2000, words: [] };
-    expect(elapsedAt(line, { state: "idle" }, 0)).toBe(0);
+    const spoken = { chapter: 0, sentence: 1, positionMs: 0, durationMs: 2000, words: [] };
+    expect(elapsedAt(line, { state: "idle", chapter: 0, sentence: 0 }, 0)).toBe(0);
+    expect(elapsedAt(line, { state: "idle", chapter: 0, sentence: 2 }, 0)).toBe(3500);
     expect(elapsedAt(line, { state: "playing", ...spoken }, 400)).toBe(1900);
-    expect(elapsedAt(line, { state: "preparing", sentence: 2 }, 0)).toBe(3500);
+    expect(elapsedAt(line, { state: "preparing", chapter: 0, sentence: 2 }, 0)).toBe(3500);
     expect(elapsedAt(line, { state: "finished" }, 0)).toBe(6500);
   });
 
   test("a place outside the document is its end, not a number that is none", () => {
     const line = timeline(sentences, new Map());
-    expect(elapsedAt(line, { state: "preparing", sentence: 12 }, 0)).toBe(6000);
+    expect(elapsedAt(line, { state: "preparing", chapter: 0, sentence: 12 }, 0)).toBe(6000);
     expect(timeline([], new Map())).toEqual({ starts: [], totalMs: 0 });
   });
 });

@@ -95,7 +95,9 @@ fn voices_arrive(session: &Arc<Session>) -> Result<String, String> {
 }
 
 fn sentence_is_spoken(session: &Arc<Session>) -> Result<String, String> {
-    session.open(SENTENCE.to_string());
+    // Into the library in memory that a check is given: a person's own is not touched.
+    let entry = session.add_text(SENTENCE.to_string(), None).map_err(|problem| problem.detail)?;
+    session.open(entry.id).map_err(|problem| problem.detail)?;
     session.play(None);
     let (ended, took) = wait(SPEECH_PATIENCE, || match session.playback() {
         Playback::Finished => Some(Ok(None)),
@@ -104,7 +106,7 @@ fn sentence_is_spoken(session: &Arc<Session>) -> Result<String, String> {
             Some(Ok(Some(problem.detail)))
         }
         Playback::Failed { problem, .. } => Some(Err(format!("{:?}: {}", problem.kind, problem.detail))),
-        Playback::Idle | Playback::Preparing { .. } | Playback::Playing(_) | Playback::Paused(_) => None,
+        Playback::Idle(_) | Playback::Preparing(_) | Playback::Playing(_) | Playback::Paused(_) => None,
     })
     .ok_or_else(|| format!("not finished after {} s: {:?}", SPEECH_PATIENCE.as_secs(), session.playback()))?;
     Ok(match ended? {
@@ -130,6 +132,7 @@ fn wait<T>(patience: Duration, mut look: impl FnMut() -> Option<T>) -> Option<(T
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{Folder, stage};
 
     fn arguments(given: &[&str]) -> Vec<OsString> {
         given.iter().map(OsString::from).collect()
@@ -145,6 +148,19 @@ mod tests {
         assert_eq!(report_file(arguments(&["read-aloud", "--check"])), None);
         // The program's own name is not an argument, whatever it is.
         assert_eq!(report_file(arguments(&["--check", "found.txt"])), None);
+    }
+
+    #[test]
+    fn a_sentence_is_spoken_by_way_of_the_library() {
+        let folder = Folder::new("check");
+        let stage = stage(&folder);
+        std::thread::scope(|scope| {
+            let check = scope.spawn(|| sentence_is_spoken(&stage.session));
+            stage.until_playing(0, 0);
+            stage.forward(60_000);
+            let found = check.join().unwrap().unwrap();
+            assert!(found.contains("played to its end"), "{found}");
+        });
     }
 
     #[test]

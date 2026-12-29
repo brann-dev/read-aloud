@@ -1,0 +1,291 @@
+//! A document cut into the sentences it is read by.
+//!
+//! The player is given every chapter at once, as one long list of sentences: the next
+//! chapter is then made ready while the last sentence of this one is still being heard, and
+//! the reading carries on by itself. The window and the library count sentences by chapter,
+//! and this goes from the one to the other.
+
+use std::ops::Range;
+
+use readaloud_core::text::{Passage, estimated_ms as estimated_sentence_ms, utf16_offset};
+use readaloud_library::{self as library, DocumentId};
+use readaloud_player::{Line, Status};
+
+use crate::contract::{self, Place, Playback, Sentence, Spoken, Word};
+
+/// The silence between two paragraphs, on top of the 0.4 s between two sentences.
+const PARAGRAPH_PAUSE_MS: u32 = 350;
+/// The silence before a new chapter, on top of the same.
+const CHAPTER_PAUSE_MS: u32 = 1200;
+
+pub struct Opened {
+    pub id: DocumentId,
+    title: String,
+    chapters: Vec<Chapter>,
+    /// The sentence to carry on from, counted through all chapters.
+    pub start: usize,
+}
+
+struct Chapter {
+    title: Option<String>,
+    /// How many sentences the chapters before it have.
+    first: usize,
+    sentences: Vec<Cut>,
+}
+
+/// A sentence as the window is told of it, and where it was in the chapter's text.
+struct Cut {
+    said: Sentence,
+    pause_after_ms: u32,
+    range: Range<usize>,
+}
+
+fn cut(text: String) -> Vec<Cut> {
+    let passage = Passage::from_plain_text(text, "en");
+    let sentences = passage.sentences();
+    (sentences.iter().enumerate())
+        .map(|(number, sentence)| {
+            let ends_paragraph =
+                sentences.get(number + 1).is_some_and(|next| next.paragraph != sentence.paragraph);
+            let pause_after_ms = if ends_paragraph { PARAGRAPH_PAUSE_MS } else { 0 };
+            let text = passage.sentence_text(sentence).to_string();
+            let estimated_ms = estimated_sentence_ms(&text) + pause_after_ms;
+            Cut {
+                said: Sentence { text, paragraph: sentence.paragraph, estimated_ms },
+                pause_after_ms,
+                range: sentence.range.clone(),
+            }
+        })
+        .collect()
+}
+
+fn length_ms(sentences: &[Cut]) -> u32 {
+    sentences.iter().fold(0, |length, sentence| length.saturating_add(sentence.said.estimated_ms))
+}
+
+/// How long a chapter with this text takes to say at normal speed, as a guess: what the
+/// library keeps beside the text.
+pub fn estimated_ms(text: &str) -> u32 {
+    length_ms(&cut(text.to_string()))
+}
+
+impl Opened {
+    pub fn new(document: library::Document) -> Self {
+        let mut first = 0;
+        let chapters: Vec<Chapter> = (document.chapters.into_iter())
+            .map(|chapter| {
+                let sentences = cut(chapter.text);
+                let cut = Chapter { title: chapter.title, first, sentences };
+                first += cut.sentences.len();
+                cut
+            })
+            .collect();
+        let start = document.place.map_or(0, |place| {
+            chapters.get(place.chapter).map_or(0, |chapter| {
+                let ranges: Vec<_> =
+                    chapter.sentences.iter().map(|sentence| sentence.range.clone()).collect();
+                chapter.first + place.sentence_among(&ranges)
+            })
+        });
+        Self { id: document.id, title: document.title, chapters, start }
+    }
+
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    /// What the player is to say.
+    pub fn lines(&self) -> Vec<Line> {
+        let mut lines = Vec::with_capacity(self.chapters.iter().map(|chapter| chapter.sentences.len()).sum());
+        for chapter in &self.chapters {
+            // Not after the last chapter, where nothing follows that would take it off.
+            if let Some(Line { pause_after_ms, .. }) = lines.last_mut()
+                && !chapter.sentences.is_empty()
+            {
+                *pause_after_ms = CHAPTER_PAUSE_MS;
+            }
+            lines.extend(chapter.sentences.iter().map(|sentence| Line {
+                text: sentence.said.text.clone(),
+                pause_after_ms: sentence.pause_after_ms,
+            }));
+        }
+        lines
+    }
+
+    /// The document as the window shows it, with the sentences of `chapter`, or of the one
+    /// `at` is in. `None` when there is no such chapter.
+    pub fn document(&self, chapter: Option<usize>, at: usize) -> Option<contract::Document> {
+        let here = self.place(at);
+        let number = chapter.unwrap_or(here.chapter);
+        let shown = self.chapters.get(number)?;
+        Some(contract::Document {
+            id: self.id,
+            title: self.title.clone(),
+            chapters: (self.chapters.iter())
+                .map(|chapter| contract::Chapter {
+                    title: chapter.title.clone(),
+                    estimated_ms: length_ms(&chapter.sentences),
+                })
+                .collect(),
+            chapter: number,
+            sentences: shown.sentences.iter().map(|sentence| sentence.said.clone()).collect(),
+            sentence: if number == here.chapter { here.sentence } else { 0 },
+        })
+    }
+
+    /// Which sentence of which chapter the player's sentence `at` is.
+    pub fn place(&self, at: usize) -> Place {
+        // The last of the chapters that begin at or before it. One without sentences begins
+        // where the next one does, and is passed over.
+        let chapter = self.chapters.partition_point(|chapter| chapter.first <= at).saturating_sub(1);
+        let first = self.chapters.get(chapter).map_or(0, |chapter| chapter.first);
+        Place { chapter, sentence: at - first }
+    }
+
+    /// The player's number for a sentence, if there is such a sentence.
+    pub fn number(&self, place: Place) -> Option<usize> {
+        let chapter = self.chapters.get(place.chapter)?;
+        (place.sentence < chapter.sentences.len()).then_some(chapter.first + place.sentence)
+    }
+
+    /// The same place as the library keeps it.
+    pub fn kept_place(&self, place: Place) -> Option<library::Place> {
+        let sentences = &self.chapters.get(place.chapter)?.sentences;
+        Some(library::Place {
+            chapter: place.chapter,
+            sentence: place.sentence,
+            offset: sentences.get(place.sentence)?.range.start,
+            before_ms: length_ms(&sentences[..place.sentence]),
+        })
+    }
+
+    /// What the player says of this document, as the window is told it.
+    pub fn playback(&self, status: &Status) -> Playback {
+        match status {
+            Status::Idle => Playback::Idle(self.place(self.start)),
+            Status::Preparing { sentence } => Playback::Preparing(self.place(*sentence)),
+            Status::Playing(heard) => Playback::Playing(self.spoken(heard)),
+            Status::Paused(heard) => Playback::Paused(self.spoken(heard)),
+            Status::Finished => Playback::Finished,
+            Status::Failed { sentence, problem } => {
+                Playback::Failed { place: self.place(*sentence), problem: problem.into() }
+            }
+        }
+    }
+
+    /// The player counts a word's place in bytes, the window in UTF-16 units.
+    fn spoken(&self, heard: &readaloud_player::Spoken) -> Spoken {
+        let place = self.place(heard.sentence);
+        let text = (self.chapters.get(place.chapter))
+            .and_then(|chapter| chapter.sentences.get(place.sentence))
+            .map_or("", |sentence| sentence.said.text.as_str());
+        Spoken {
+            place,
+            position_ms: heard.position_ms,
+            duration_ms: heard.duration_ms,
+            words: (heard.words.iter())
+                .map(|word| Word {
+                    start: utf16_offset(text, word.text.start),
+                    end: utf16_offset(text, word.text.end),
+                    start_ms: word.start_ms,
+                    end_ms: word.end_ms,
+                })
+                .collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use readaloud_core::speech::WordTiming;
+
+    fn opened(chapters: &[&str], place: Option<library::Place>) -> Opened {
+        Opened::new(library::Document {
+            id: 1,
+            title: "T".to_string(),
+            chapters: (chapters.iter())
+                .map(|text| library::Chapter { title: None, text: (*text).to_string(), estimated_ms: 0 })
+                .collect(),
+            place,
+        })
+    }
+
+    #[test]
+    fn the_player_gets_every_chapter_with_a_longer_silence_between_them() {
+        let opened = opened(&["One. Two.\n\nThree.", "Four."], None);
+        let lines: Vec<_> = opened.lines().into_iter().map(|line| (line.text, line.pause_after_ms)).collect();
+        let line = |text: &str, pause| (text.to_string(), pause);
+        assert_eq!(
+            lines,
+            [
+                line("One.", 0),
+                line("Two.", PARAGRAPH_PAUSE_MS),
+                line("Three.", CHAPTER_PAUSE_MS),
+                line("Four.", 0)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_sentence_is_counted_by_chapter_and_through_the_whole() {
+        // A chapter that is only a picture has no sentences.
+        let opened = opened(&["One. Two.", "", "Three. Four."], None);
+        let place = |chapter, sentence| Place { chapter, sentence };
+        for (number, expected) in [place(0, 0), place(0, 1), place(2, 0), place(2, 1)].into_iter().enumerate()
+        {
+            assert_eq!(opened.place(number), expected);
+            assert_eq!(opened.number(expected), Some(number));
+        }
+        for nowhere in [place(0, 2), place(1, 0), place(3, 0)] {
+            assert_eq!(opened.number(nowhere), None);
+        }
+    }
+
+    #[test]
+    fn it_begins_at_the_sentence_the_saved_place_is_in_now() {
+        // Kept as sentence 7 by a version that cut sentences otherwise: "Four." is at 5.
+        let kept = library::Place { chapter: 1, sentence: 7, offset: 5, before_ms: 0 };
+        let opened = opened(&["One. Two.", "Tri. Four. Five."], Some(kept));
+        assert_eq!(opened.place(opened.start), Place { chapter: 1, sentence: 1 });
+        let document = opened.document(None, opened.start).expect("the chapter is there");
+        assert_eq!((document.chapter, document.sentence, document.sentences.len()), (1, 1, 3));
+        assert_eq!(document.chapters.len(), 2);
+
+        let other = opened.document(Some(0), opened.start).expect("the chapter is there");
+        assert_eq!((other.chapter, other.sentence, other.sentences.len()), (0, 0, 2));
+        assert_eq!(opened.document(Some(2), opened.start), None);
+    }
+
+    #[test]
+    fn a_place_is_kept_with_how_much_of_the_chapter_comes_before_it() {
+        let opened = opened(&["Zero.", "One. Two.\n\nThree."], None);
+        let kept = opened.kept_place(Place { chapter: 1, sentence: 2 }).expect("it is a sentence");
+        assert_eq!((kept.chapter, kept.sentence, kept.offset), (1, 2, 11));
+        assert_eq!(kept.before_ms, 2 * estimated_sentence_ms("One.") + PARAGRAPH_PAUSE_MS);
+        assert_eq!(opened.kept_place(Place { chapter: 1, sentence: 3 }), None);
+    }
+
+    #[test]
+    fn words_are_counted_as_the_window_counts() {
+        // The accented letter is two bytes and one UTF-16 unit.
+        let opened = opened(&["One.", "Caf\u{e9} ok."], None);
+        let heard = |sentence, text| readaloud_player::Spoken {
+            sentence,
+            position_ms: 40,
+            duration_ms: 900,
+            words: vec![WordTiming { text, start_ms: 500, end_ms: 800 }],
+        };
+        let Playback::Playing(spoken) = opened.playback(&Status::Playing(heard(1, 6..8))) else {
+            panic!("it plays")
+        };
+        assert_eq!(spoken.place, Place { chapter: 1, sentence: 0 });
+        assert_eq!(spoken.words, [Word { start: 5, end: 7, start_ms: 500, end_ms: 800 }]);
+
+        // A sentence the document does not have gets no wrong places.
+        let Playback::Paused(spoken) = opened.playback(&Status::Paused(heard(9, 3..5))) else {
+            panic!("it is paused")
+        };
+        assert_eq!((spoken.words[0].start, spoken.words[0].end), (0, 0));
+    }
+}

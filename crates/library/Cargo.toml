@@ -1,0 +1,17 @@
+[package]
+name = "readaloud-library"
+description = "What a person has added to listen to, kept between runs in one SQLite file."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+# SQLite's own source is compiled in (`bundled`), so that every system has the same one and
+# Windows, which has none, needs nothing installed (MIT; SQLite itself is public domain).
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "fallible_uint"] }
+
+[lints]
+workspace = true

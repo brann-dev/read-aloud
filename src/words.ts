@@ -116,6 +116,22 @@ export const words = {
         return "The voices arrived damaged twice. Try again later.";
       case "no-speakers":
         return "No speakers or headphones were found.";
+      case "library-newer":
+        return "Your library was made by a newer version of Read Aloud. Install that version to see it.";
+      case "library-damaged":
+        return "Your library was damaged. It was put aside, and a new one was started.";
+      case "unknown-file":
+        return "This kind of file can’t be opened here. PDF, EPUB, Word, Markdown and text files can.";
+      case "copy-protected":
+        return "This book is copy-protected by the shop it came from, so it can’t be opened here.";
+      case "pictures-only":
+        return "This PDF is made of pictures of pages. Reading those isn’t possible yet.";
+      case "no-article":
+        return "No article was found on that page. You can copy the text there and paste it instead.";
+      case "page-unreachable":
+        return "That page couldn’t be reached. Check the link and that this computer is online.";
+      case "no-words":
+        return "There are no words in this to read.";
       case "other":
         return "Something went wrong.";
     }

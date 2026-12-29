@@ -6,18 +6,25 @@
 
 mod check;
 mod contract;
+mod opened;
+mod reading;
 mod session;
 mod settings;
+mod shelf;
+#[cfg(test)]
+mod testing;
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use readaloud_core::runtime::OnnxRuntime;
-use tauri::{AppHandle, Emitter, Manager, State};
+use readaloud_library::DocumentId;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 use check::PageSeen;
-use contract::{Document, Playback, Problem, Setup, Voice};
-use session::{Event, Places, Session};
+use contract::{Document, Entry, Event, Library, Place, Playback, Problem, Reading, Setup, Voice};
+use session::{Places, Session};
+use shelf::LibraryPlace;
 
 type Held<'a> = State<'a, Arc<Session>>;
 
@@ -48,15 +55,52 @@ fn set_voice(session: Held<'_>, id: String) -> Result<(), Problem> {
     session.set_voice(&id)
 }
 
-/// On a thread of its own, not the window's: a whole book takes a moment to cut into sentences.
+// What reads or writes the library is `async`: on a thread of its own and not the window's,
+// which would stand still while a slow disk is waited for.
+
 #[tauri::command(async)]
-fn open(session: Held<'_>, text: String) -> Document {
-    session.open(text)
+fn library(session: Held<'_>) -> Result<Library, Problem> {
+    session.library()
+}
+
+#[tauri::command(async)]
+fn add_text(session: Held<'_>, text: String, title: Option<String>) -> Result<Entry, Problem> {
+    session.add_text(text, title.as_deref())
+}
+
+#[tauri::command(async)]
+fn add_story(session: Held<'_>) -> Result<Entry, Problem> {
+    session.add_story()
+}
+
+#[tauri::command(async)]
+fn rename(session: Held<'_>, id: DocumentId, title: String) -> Result<(), Problem> {
+    session.rename(id, &title)
+}
+
+#[tauri::command(async)]
+fn remove(session: Held<'_>, id: DocumentId) -> Result<(), Problem> {
+    session.remove(id)
+}
+
+#[tauri::command(async)]
+fn open(session: Held<'_>, id: DocumentId) -> Result<Document, Problem> {
+    session.open(id)
+}
+
+#[tauri::command(async)]
+fn view(session: Held<'_>, id: DocumentId, chapter: Option<usize>) -> Result<Document, Problem> {
+    session.view(id, chapter)
 }
 
 #[tauri::command]
-fn play(session: Held<'_>, sentence: Option<usize>) {
-    session.play(sentence);
+fn reading(session: Held<'_>) -> Option<Reading> {
+    session.reading()
+}
+
+#[tauri::command]
+fn play(session: Held<'_>, place: Option<Place>) {
+    session.play(place);
 }
 
 #[tauri::command]
@@ -69,7 +113,14 @@ fn playback(session: Held<'_>) -> Playback {
     session.playback()
 }
 
-fn places(app: &AppHandle) -> Result<Places, tauri::Error> {
+/// A lock that another thread panicked while holding still holds what it held, and what is
+/// kept in the app's locks is valid at every moment: carry on with it.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// With `checking`, the app tries itself and must leave a person's library alone.
+fn places(app: &AppHandle, checking: bool) -> Result<Places, tauri::Error> {
     let paths = app.path();
     // READALOUD_ONNXRUNTIME is for running from the sources, where nothing is bundled.
     let runtime = match std::env::var_os("READALOUD_ONNXRUNTIME") {
@@ -80,6 +131,11 @@ fn places(app: &AppHandle) -> Result<Places, tauri::Error> {
     };
     Ok(Places {
         voices: paths.app_local_data_dir()?.join("voices"),
+        library: if checking {
+            LibraryPlace::Memory
+        } else {
+            LibraryPlace::File(paths.app_local_data_dir()?.join("library.sqlite"))
+        },
         runtime,
         settings: paths.app_config_dir()?.join("settings.json"),
     })
@@ -104,10 +160,12 @@ pub fn run() -> Result<(), tauri::Error> {
                 // Nobody to tell when the window has gone; the app is closing then.
                 let _ = match event {
                     Event::Setup(setup) => handle.emit("setup", setup),
+                    Event::Library(library) => handle.emit("library", library),
+                    Event::Reading(reading) => handle.emit("reading", reading),
                     Event::Playback(playback) => handle.emit("playback", playback),
                 };
             });
-            let session = Session::start(places(app.handle())?, tell);
+            let session = Session::start(places(app.handle(), report.is_some())?, tell)?;
             let page = Arc::new(PageSeen::default());
             app.manage(session.clone());
             app.manage(page.clone());
@@ -125,10 +183,25 @@ pub fn run() -> Result<(), tauri::Error> {
             voices,
             voice,
             set_voice,
+            library,
+            add_text,
+            add_story,
+            rename,
+            remove,
             open,
+            view,
+            reading,
             play,
             pause,
             playback
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())?
+        .run(|app, event| {
+            if let RunEvent::Exit = event
+                && let Some(session) = app.try_state::<Arc<Session>>()
+            {
+                session.close();
+            }
+        });
+    Ok(())
 }

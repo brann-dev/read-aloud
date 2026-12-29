@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vi
 import { App } from "./App";
 import { createFakeBackend, fakeOptions } from "./backend/fake";
 import { connect, createQueryClient } from "./backend/live";
-import type { Backend, Playback, Setup, Spoken } from "./backend/types";
+import type { Backend, Place, Playback, Setup, Spoken } from "./backend/types";
 import { createAppRouter } from "./router";
 
 type Options = { setup?: Setup } & Partial<Omit<Backend, "setup">>;
@@ -66,8 +66,10 @@ async function openPlayer(options?: Options) {
   return app;
 }
 
+/** A sentence of the only chapter. */
+const at = (sentence: number): Place => ({ chapter: 0, sentence });
 const spoken = (sentence: number): Spoken => ({
-  sentence,
+  ...at(sentence),
   positionMs: 0,
   durationMs: 60_000,
   words: [{ start: 0, end: 3, startMs: 0, endMs: 60_000 }],
@@ -149,9 +151,40 @@ describe("a text", () => {
     expect(screen.queryByRole("heading", { name: "?! …" })).toBeNull();
   });
 
+  test("is added to the library once, however often it is listened to", async () => {
+    const backend = createFakeBackend(fakeOptions("?fake=ready"));
+    const { addText, open, library } = backend;
+    const calls = { addText: vi.fn(addText), open: vi.fn(open) };
+    await openPlayer(calls);
+    fireEvent.click(screen.getByRole("link", { name: "New text" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Listen" }));
+    await screen.findByRole("heading", { name: "The Notebook" });
+    expect(calls.addText).toHaveBeenCalledExactlyOnceWith(TEXT);
+    expect(calls.open).toHaveBeenCalledTimes(2);
+    expect((await library()).entries).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("link", { name: "New text" }));
+    fireEvent.change(await screen.findByLabelText("Text"), { target: { value: "Another." } });
+    fireEvent.click(screen.getByRole("button", { name: "Listen" }));
+    await waitFor(() => expect(calls.addText).toHaveBeenLastCalledWith("Another."));
+  });
+
+  test("opens at the sentence the listener was at, and Play carries on from it", async () => {
+    const backend = createFakeBackend(fakeOptions("?fake=ready"));
+    const play = vi.fn<Backend["play"]>(async () => undefined);
+    await openPlayer({
+      addText: backend.addText,
+      open: async (id) => ({ ...(await backend.open(id)), sentence: 2 }),
+      play,
+    });
+    expect(sentence("Two is here.").getAttribute("aria-current")).toBe("true");
+    await settled(() => fireEvent.click(screen.getByRole("button", { name: "Play" })));
+    expect(play).toHaveBeenLastCalledWith(at(2));
+  });
+
   test("that the backend refuses shows what it said, on request", async () => {
     start({
-      open: async () => {
+      addText: async () => {
         throw new Error("the text is too long");
       },
     });
@@ -182,8 +215,8 @@ describe("the player", () => {
       fireEvent.click(forward);
       fireEvent.click(forward);
     });
-    expect(app.play.mock.calls).toEqual([[1], [2], [3]]);
-    await app.playback({ state: "preparing", sentence: 3 });
+    expect(app.play.mock.calls).toEqual([[at(1)], [at(2)], [at(3)]]);
+    await app.playback({ state: "preparing", ...at(3) });
     expect(status()).toBe("Getting ready…");
   });
 
@@ -192,10 +225,10 @@ describe("the player", () => {
     const forward = screen.getByRole("button", { name: "Forward a sentence" });
     await settled(() => {
       fireEvent.click(forward);
-      app.tellPlayback({ state: "preparing", sentence: 1 });
+      app.tellPlayback({ state: "preparing", ...at(1) });
       fireEvent.click(forward);
     });
-    expect(app.play.mock.calls).toEqual([[1], [2]]);
+    expect(app.play.mock.calls).toEqual([[at(1)], [at(2)]]);
   });
 
   test("has one tab stop in the text", async () => {
@@ -207,21 +240,21 @@ describe("the player", () => {
 
   test("says why it waits: a start, or having caught up", async () => {
     const app = await openPlayer();
-    await app.playback({ state: "preparing", sentence: 0 });
+    await app.playback({ state: "preparing", ...at(0) });
     expect(status()).toBe("Getting ready…");
     await app.playback({ state: "playing", ...spoken(0) });
-    await app.playback({ state: "preparing", sentence: 1 });
+    await app.playback({ state: "preparing", ...at(1) });
     expect(status()).toBe("Catching up…");
   });
 
   test("offers another try at the sentence that failed", async () => {
     const app = await openPlayer();
     const problem = { kind: "no-speakers", detail: "ALSA lib pcm.c" } as const;
-    await app.playback({ state: "failed", sentence: 2, problem });
+    await app.playback({ state: "failed", ...at(2), problem });
     expect(screen.getAllByText("No speakers or headphones were found.")).not.toHaveLength(0);
     expect(screen.queryByText("ALSA lib pcm.c")).toBeNull();
     await settled(() => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
-    expect(app.play).toHaveBeenLastCalledWith(2);
+    expect(app.play).toHaveBeenLastCalledWith(at(2));
   });
 
   test("a command that is refused is shown like any other failure", async () => {
@@ -240,7 +273,7 @@ describe("the player", () => {
     await app.playback({ state: "finished" });
     expect(screen.getByRole("heading", { name: "That’s the end." })).toBeTruthy();
     await settled(() => fireEvent.click(screen.getByRole("button", { name: "Listen again" })));
-    expect(app.play).toHaveBeenLastCalledWith(0);
+    expect(app.play).toHaveBeenLastCalledWith(at(0));
   });
 
   test("at the end the controls are still there, and Play starts it again", async () => {
@@ -250,7 +283,7 @@ describe("the player", () => {
     expect(screen.getByRole("button", { name: /Text size/ })).toBeTruthy();
     expect(screen.queryByText(/ left$/)).toBeNull();
     await settled(() => fireEvent.click(screen.getByRole("button", { name: "Play" })));
-    expect(app.play).toHaveBeenLastCalledWith(0);
+    expect(app.play).toHaveBeenLastCalledWith(at(0));
   });
 
   test("leaving it pauses the voice", async () => {
@@ -280,7 +313,7 @@ describe("the settings", () => {
   });
 
   test.each<[string, Playback]>([
-    ["before anything was read", { state: "idle" }],
+    ["before anything was read", { state: "idle", ...at(0) }],
     ["while it is paused", { state: "paused", ...spoken(1) }],
     ["after the end", { state: "finished" }],
   ])("a voice chosen %s is heard at once", async (_case, playback) => {

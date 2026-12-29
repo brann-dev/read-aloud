@@ -7,13 +7,15 @@ import type { QueryFunctionContext } from "@tanstack/react-query";
 
 import { hear } from "./heard";
 import type { Heard } from "./heard";
-import type { Backend, Document, Setup, Unsubscribe } from "./types";
+import type { Backend, Document, Library, Reading, Setup, Unsubscribe } from "./types";
 
 /** The document in the player, with the text it was made from. */
 export type Opened = { text: string; document: Document };
 
 export const keys = {
   setup: ["setup"],
+  library: ["library"],
+  reading: ["reading"],
   playback: ["playback"],
   voices: ["voices"],
   voice: ["voice"],
@@ -34,12 +36,20 @@ export function createQueryClient(): QueryClient {
 /** Puts every change the backend sends into the cache. Call it once, before the first query. */
 export function connect(backend: Backend, client: QueryClient): Unsubscribe {
   const stopSetup = backend.onSetup((setup) => client.setQueryData<Setup>(keys.setup, setup));
+  const stopLibrary = backend.onLibrary((library) =>
+    client.setQueryData<Library>(keys.library, library),
+  );
+  const stopReading = backend.onReading((reading) =>
+    client.setQueryData<Reading | null>(keys.reading, reading),
+  );
   const stopPlayback = backend.onPlayback((playback) => {
     const now = performance.now();
     client.setQueryData<Heard>(keys.playback, (before) => hear(before, playback, now));
   });
   return () => {
     stopSetup();
+    stopLibrary();
+    stopReading();
     stopPlayback();
   };
 }
@@ -49,7 +59,7 @@ function newest<State>({ client, queryKey }: QueryFunctionContext, answer: State
   return client.getQueryData<State>(queryKey) ?? answer;
 }
 
-/** Only ever put there by opening a text: the backend cannot be asked for it. */
+/** Only ever put there by opening a text: the backend cannot be asked for the text. */
 export const openedQuery = queryOptions<Opened | null>({
   queryKey: keys.opened,
   queryFn: () => null,
@@ -59,6 +69,26 @@ export function setupQuery(backend: Backend) {
   return queryOptions({
     queryKey: keys.setup,
     queryFn: async (context): Promise<Setup> => newest(context, await backend.setup()),
+  });
+}
+
+export function libraryQuery(backend: Backend) {
+  return queryOptions({
+    queryKey: keys.library,
+    queryFn: async (context): Promise<Library> => newest(context, await backend.library()),
+  });
+}
+
+/** The document that is being read, or would be on Play. */
+export function readingQuery(backend: Backend) {
+  return queryOptions({
+    queryKey: keys.reading,
+    queryFn: async (context): Promise<Reading | null> => {
+      const answer = await backend.reading();
+      // Not `newest`: that nothing is being read any more is an answer too.
+      const told = context.client.getQueryData<Reading | null>(context.queryKey);
+      return told === undefined ? answer : told;
+    },
   });
 }
 

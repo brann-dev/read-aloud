@@ -9,6 +9,7 @@ pub mod output;
 mod speakers;
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -33,6 +34,11 @@ const REST_AFTER: Duration = Duration::from_secs(30);
 /// After this many sentences in a row that could not be spoken, something is wrong with
 /// more than a sentence, and the player stops and says so.
 const FAILURES_IN_A_ROW: usize = 3;
+
+/// Which of the texts it was given the player speaks of. What it reports about one text can
+/// arrive after another was loaded, and this tells them apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TextId(u64);
 
 /// One sentence to say, and the silence to leave after it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,7 +89,7 @@ pub enum Problem {
 
 enum Command {
     Engine(Arc<dyn SpeechEngine>),
-    Load(Vec<Line>),
+    Load { text: TextId, lines: Vec<Line>, start: usize },
     Voice(String),
     Play(Option<usize>),
     Pause,
@@ -95,16 +101,19 @@ enum Command {
 pub struct Player {
     commands: Sender<Command>,
     status: Arc<Mutex<Status>>,
+    /// How many texts it has been given.
+    texts: AtomicU64,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Player {
     /// Starts the thread. `open` gives it the speakers when it first needs them, and again
-    /// after they have gone; `listener` hears every change of [`Status`], on that thread.
+    /// after they have gone; `listener` hears every change of [`Status`], and of which text,
+    /// on that thread.
     pub fn start<O, L>(open: O, voice: String, listener: L) -> Self
     where
         O: Fn() -> Result<Box<dyn Output>, OutputError> + Send + 'static,
-        L: Fn(&Status) + Send + 'static,
+        L: Fn(TextId, &Status) + Send + 'static,
     {
         let (commands, inbox) = channel();
         let status = Arc::new(Mutex::new(Status::Idle));
@@ -113,7 +122,7 @@ impl Player {
             .name("player".to_string())
             .spawn(move || Worker::new(open, voice, listener, shared).run(&inbox))
             .ok();
-        Self { commands, status, thread }
+        Self { commands, status, texts: AtomicU64::new(0), thread }
     }
 
     /// Gives the player the voice to speak with. Until then it can play nothing.
@@ -121,9 +130,13 @@ impl Player {
         self.send(Command::Engine(engine));
     }
 
-    /// Makes these sentences the text. Whatever was playing stops.
-    pub fn load(&self, lines: Vec<Line>) {
-        self.send(Command::Load(lines));
+    /// Makes these sentences the text. Whatever was playing stops, and playing begins at
+    /// sentence `start` unless it is told another. Returns what the text is called in the
+    /// reports about it.
+    pub fn load(&self, lines: Vec<Line>, start: usize) -> TextId {
+        let text = TextId(self.texts.fetch_add(1, Ordering::Relaxed) + 1);
+        self.send(Command::Load { text, lines, start });
+        text
     }
 
     /// From the sentence being heard on, which is spoken again in the new voice.
@@ -174,6 +187,7 @@ struct Worker<O, L> {
     status: Status,
 
     engine: Option<Arc<dyn SpeechEngine>>,
+    text: TextId,
     lines: Vec<Line>,
     texts: Arc<[String]>,
     voice: String,
@@ -197,7 +211,7 @@ struct Worker<O, L> {
 impl<O, L> Worker<O, L>
 where
     O: Fn() -> Result<Box<dyn Output>, OutputError>,
-    L: Fn(&Status),
+    L: Fn(TextId, &Status),
 {
     fn new(open: O, voice: String, listener: L, shared: Arc<Mutex<Status>>) -> Self {
         Self {
@@ -206,6 +220,7 @@ where
             shared,
             status: Status::Idle,
             engine: None,
+            text: TextId(0),
             lines: Vec::new(),
             texts: Arc::from([]),
             voice,
@@ -246,11 +261,12 @@ where
                 self.engine = Some(engine);
                 self.forget_sounds();
             }
-            Command::Load(lines) => {
+            Command::Load { text, lines, start } => {
                 self.forget_sounds();
+                self.text = text;
                 self.texts = lines.iter().map(|line| line.text.clone()).collect();
+                self.at = start.min(lines.len().saturating_sub(1));
                 self.lines = lines;
-                self.at = 0;
                 self.wanted = false;
                 self.set(Status::Idle);
             }
@@ -467,7 +483,7 @@ where
         if let Ok(mut shared) = self.shared.lock() {
             *shared = self.status.clone();
         }
-        (self.listener)(&self.status);
+        (self.listener)(self.text, &self.status);
     }
 }
 
