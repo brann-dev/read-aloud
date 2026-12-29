@@ -59,6 +59,8 @@ pub enum ProblemKind {
     LibraryDamaged,
     UnknownFile,
     CopyProtected,
+    Password,
+    TooLarge,
     PicturesOnly,
     NoArticle,
     PageUnreachable,
@@ -120,6 +122,8 @@ impl From<&readaloud_library::Failure> for Problem {
         let kind = match failure.kind {
             FailureKind::UnknownFile => ProblemKind::UnknownFile,
             FailureKind::CopyProtected => ProblemKind::CopyProtected,
+            FailureKind::Password => ProblemKind::Password,
+            FailureKind::TooLarge => ProblemKind::TooLarge,
             FailureKind::PicturesOnly => ProblemKind::PicturesOnly,
             FailureKind::NoArticle => ProblemKind::NoArticle,
             FailureKind::PageUnreachable => ProblemKind::PageUnreachable,

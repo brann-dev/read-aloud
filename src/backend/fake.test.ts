@@ -207,7 +207,7 @@ test("a filled library has an entry in every state", async () => {
 test("a file is in the list at once, and can be opened when it has been read in", async () => {
   const { backend } = backendOf("ready");
   const entry = await backend.addFile("notes.txt", new TextEncoder().encode("My notes\n\nBuy milk."));
-  expect(entry).toMatchObject({ title: "notes.txt", kind: "text", state: "reading" });
+  expect(entry).toMatchObject({ title: "notes", source: "notes.txt", kind: "text", state: "reading" });
   await expect(backend.open(entry.id)).rejects.toMatchObject({ kind: "other" });
   await vi.advanceTimersByTimeAsync(2000);
   expect(await entryNamed(backend, "My notes")).toMatchObject({ id: entry.id, state: "ready" });
@@ -219,13 +219,32 @@ test("a file of a kind it does not know, or with nothing in it, has failed", asy
   await backend.addFile("photo.png", new Uint8Array([1]));
   await backend.addFile("empty.txt", new Uint8Array());
   await vi.advanceTimersByTimeAsync(2000);
-  expect(await entryNamed(backend, "photo.png")).toMatchObject({ problem: { kind: "unknown-file" } });
-  expect(await entryNamed(backend, "empty.txt")).toMatchObject({ problem: { kind: "no-words" } });
+  expect(await entryNamed(backend, "photo")).toMatchObject({ problem: { kind: "unknown-file" } });
+  expect(await entryNamed(backend, "empty")).toMatchObject({ problem: { kind: "no-words" } });
+});
+
+test("a file that failed cannot be tried again, as on the Rust side", async () => {
+  const { backend } = backendOf("ready");
+  const { id } = await backend.addFile("empty.txt", new Uint8Array());
+  await vi.advanceTimersByTimeAsync(2000);
+  await expect(backend.retry(id)).rejects.toMatchObject({ kind: "other" });
+  expect(await entryNamed(backend, "empty")).toMatchObject({ state: "failed" });
+});
+
+test("a link is called by its address until its page has been read in", async () => {
+  const { backend } = backendOf("ready");
+  const entry = await backend.addLink("https://example.org/a");
+  expect(entry).toMatchObject({ title: "https://example.org/a", source: "example.org", kind: "web" });
+  expect(await backend.retry(entry.id)).toEqual(entry);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(await entryNamed(backend, "The Kettle")).toMatchObject({ id: entry.id, state: "ready" });
 });
 
 test.each([
   ["unknown-file", "unknown-file"],
   ["copy-protected", "copy-protected"],
+  ["password", "password"],
+  ["too-large", "too-large"],
   ["pictures-only", "pictures-only"],
   ["no-article", "no-article"],
   ["page-unreachable", "page-unreachable"],

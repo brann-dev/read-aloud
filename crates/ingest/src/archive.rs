@@ -66,7 +66,7 @@ impl Archive {
         };
         let entry = self.zip.by_index(index).map_err(|error| match error {
             ZipError::UnsupportedArchive(ZipError::PASSWORD_REQUIRED) | ZipError::InvalidPassword => {
-                IngestError::Protected(format!("{name} asks for a password"))
+                IngestError::Password(format!("{name} in an archive"))
             }
             other => IngestError::Damaged(format!("{name}: {other}")),
         })?;

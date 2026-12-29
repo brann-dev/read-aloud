@@ -12,6 +12,7 @@ rust-version = "1.101"
 [workspace.dependencies]
 readaloud-core = { path = "crates/core" }
 readaloud-g2p-fallback = { path = "crates/g2p-fallback" }
+readaloud-ingest = { path = "crates/ingest" }
 readaloud-library = { path = "crates/library" }
 readaloud-player = { path = "crates/player" }
 thiserror = "2"

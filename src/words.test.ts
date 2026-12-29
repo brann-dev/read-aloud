@@ -51,6 +51,7 @@ describe("problems", () => {
       ...(["offline", "interrupted", "no-space", "damaged", "no-speakers", "other"] as const),
       ...(["library-newer", "library-damaged", "unknown-file", "copy-protected"] as const),
       ...(["pictures-only", "no-article", "page-unreachable", "no-words"] as const),
+      ...(["password", "too-large"] as const),
     ];
     for (const kind of kinds) {
       const said = words.problem(kind, 99_000_000);

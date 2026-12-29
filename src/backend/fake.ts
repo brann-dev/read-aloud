@@ -8,8 +8,8 @@
  * - `?fake=no-speakers` the voices are there, and nothing to play them through
  * - `?fake=library`     the voices are there, and in the library is something of every sort
  * - `?fake=copy-protected` files and links cannot be read in; so do `unknown-file`,
- *   `pictures-only`, `no-article`, `page-unreachable`, `no-words`, and `unreadable` for a
- *   reason that has no name
+ *   `password`, `too-large`, `pictures-only`, `no-article`, `page-unreachable`, `no-words`,
+ *   and `unreadable` for a reason that has no name
  *
  * It follows the Rust side where the contract leaves room: a sentence paused before it was
  * ready has a length of 0 and no words.

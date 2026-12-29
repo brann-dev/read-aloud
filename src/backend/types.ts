@@ -33,6 +33,8 @@ export type Problem = {
     // Why something that was added cannot be read (docs/ux/flows.md, section 2):
     | "unknown-file" // a kind of file the app cannot read
     | "copy-protected" // an e-book that only opens in its shop's own programs
+    | "password" // a file that asks for a password before it can be read
+    | "too-large" // a file or a page larger than the app takes on
     | "pictures-only" // a PDF made of pictures of pages
     | "no-article" // a page with no article on it
     | "page-unreachable" // the page could not be reached
@@ -51,8 +53,13 @@ export type Setup =
 /** Something in the library. Its text is not here: `open` and `view` give that. */
 export type Entry = {
   id: number;
+  /** Until a file or a link has been read in: the file's name without its ending, or the link. */
   title: string;
-  /** What it was made from. */
+  /**
+   * What it was made from. Until a file has been read in, this is a guess by its name, and
+   * never "web": of what is `reading` or has `failed`, "web" is said of links and of nothing
+   * else, whatever they lead to.
+   */
   kind: "pasted" | "web" | "epub" | "pdf" | "word" | "markdown" | "text";
   /** Where it is from, to be shown: a site or a file name. */
   source: string | null;
@@ -202,10 +209,16 @@ export interface Backend {
   /**
    * Adds a file that was dropped or chosen. This and `addLink` return at once with an entry
    * that is still `reading`; that it is `ready` or has `failed` comes through `onLibrary`.
+   * Several are read in one after another, in the order they were added: wait for each answer
+   * before adding the next one to keep that order.
    */
   addFile(name: string, bytes: Uint8Array): Promise<Entry>;
+  /** `url` with its `https://` or `http://`. One without any is a page that cannot be reached. */
   addLink(url: string): Promise<Entry>;
-  /** Tries a link that has failed once more. It is `reading` again. */
+  /**
+   * Tries a link that has failed once more. It is `reading` again. A file is refused, and its
+   * entry stays as it is: what was in it is not kept, and the person has to add it again.
+   */
   retry(id: number): Promise<Entry>;
   /** A title with nothing but white space changes nothing. */
   rename(id: number, title: string): Promise<void>;
@@ -264,10 +277,9 @@ export interface Backend {
  * | pause       | `pause`       |                                        |
  * | playback    | `playback`    |                                        |
  *
- * `add_file`, `add_link` and `retry` are not there on the Rust side yet: they come with the
- * code that reads files and pages in, and are refused until then. A file is sent as the raw
- * body of the call, since as JSON every byte would be a number written out; its name goes in
- * the header, percent-encoded because a header can only hold ASCII.
+ * A file is sent as the raw body of the call, since as JSON every byte would be a number
+ * written out, and a body that comes as JSON is refused. Its name goes in the header,
+ * percent-encoded because a header can only hold ASCII.
  *
  * Events: `setup` carries a `Setup`, `library` a `Library`, `reading` a `Reading` or null,
  * `playback` a `Playback`, `sample` a voice's id or null.

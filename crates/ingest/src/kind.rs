@@ -29,7 +29,10 @@ pub fn of(bytes: &mut Vec<u8>, name: &str) -> Result<Format, IngestError> {
     if start.starts_with(b"PK\x03\x04") || start.starts_with(b"PK\x05\x06") {
         return archive(std::mem::take(bytes));
     }
-    if let Some(what) = known_and_not_read(start, bytes) {
+    if is_locked_office(start, bytes) {
+        return Err(IngestError::Password("an Office file".to_string()));
+    }
+    if let Some(what) = known_and_not_read(start) {
         return Err(IngestError::Unsupported(what.to_string()));
     }
     if bytes.len() > TEXT_BYTES {
@@ -67,18 +70,20 @@ fn archive(bytes: Vec<u8>) -> Result<Format, IngestError> {
     Err(IngestError::Unsupported("a ZIP archive that is neither an e-book nor a Word document".to_string()))
 }
 
+/// What Office files began with before they were archives.
+const OLD_OFFICE: &[u8] = b"\xd0\xcf\x11\xe0";
+
+/// A password turns a .docx into a file of the old kind with the new one inside.
+fn is_locked_office(start: &[u8], bytes: &[u8]) -> bool {
+    let locked: Vec<u8> = "EncryptedPackage".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let within = &bytes[..bytes.len().min(1 << 20)];
+    start.starts_with(OLD_OFFICE) && within.windows(locked.len()).any(|window| window == locked)
+}
+
 /// Files that are easily taken for ones that are read, named for a report.
-fn known_and_not_read(start: &[u8], bytes: &[u8]) -> Option<&'static str> {
-    if start.starts_with(b"\xd0\xcf\x11\xe0") {
-        // A password turns a .docx into a file of the old kind with the new one inside.
-        let locked: Vec<u8> = "EncryptedPackage".encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let within = &bytes[..bytes.len().min(1 << 20)];
-        let is_locked = within.windows(locked.len()).any(|window| window == locked);
-        return Some(if is_locked {
-            "an Office file locked with a password"
-        } else {
-            "an old Office file (.doc)"
-        });
+fn known_and_not_read(start: &[u8]) -> Option<&'static str> {
+    if start.starts_with(OLD_OFFICE) {
+        return Some("an old Office file (.doc)");
     }
     if start.get(60..68).is_some_and(|kind| kind == b"BOOKMOBI") || start.starts_with(b"TPZ") {
         return Some("a Kindle book");
@@ -159,6 +164,14 @@ mod tests {
                 other => panic!("expected Unsupported for {name}, got {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn an_office_file_with_a_password_is_told_from_an_old_one() {
+        let mut locked = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".to_vec();
+        locked.extend("EncryptedPackage".encode_utf16().flat_map(u16::to_le_bytes));
+        let read = kind(&locked, "a.docx");
+        assert!(matches!(read, Err(IngestError::Password(_))), "{read:?}");
     }
 
     #[test]

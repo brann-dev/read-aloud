@@ -15,12 +15,14 @@ use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{self, Fallbacks, Kokoro, KokoroFiles};
 use readaloud_core::speech::{SpeechEngine, SpeechError, Speed};
 use readaloud_core::{text, wav};
+use readaloud_ingest::Reach;
 use readaloud_library::{Arrival, Chapter, Contents, DocumentId, Kind, LibraryError};
 use readaloud_player::{Output, OutputError, Player, Report, Speakers};
 
 use crate::contract::{
     Document, Entry, Event, Library, Place, Playback, Problem, ProblemKind, Reading, Setup, Tell, Voice,
 };
+use crate::intake::Intake;
 use crate::lock;
 use crate::opened::{self, Opened};
 use crate::reading::Reader;
@@ -55,6 +57,7 @@ pub struct Session {
     setting_up: AtomicBool,
     settings: Mutex<Settings>,
     shelf: Arc<Shelf>,
+    intake: Intake,
     /// The player's listener has it too.
     reader: Arc<Reader>,
     player: Player,
@@ -101,6 +104,7 @@ impl Session {
             setup: Mutex::new(setup),
             setting_up: AtomicBool::new(false),
             settings: Mutex::new(settings),
+            intake: Intake::start(shelf.clone()),
             shelf,
             reader,
             player,
@@ -274,6 +278,24 @@ impl Session {
         let chapters = vec![Chapter { title: None, text, estimated_ms }];
         let contents = Contents { chapters, ..Contents::default() };
         self.shelf.change(|library| library.add(&arrival, &contents)).map(Entry::from)
+    }
+
+    /// Adds a file by its name and what is in it. It is in the list at once, and read in when
+    /// those that were added before it have been.
+    pub fn add_file(&self, name: &str, bytes: Vec<u8>) -> Result<Entry, Problem> {
+        self.intake.file(name, bytes)
+    }
+
+    /// Adds the page behind a link, or the file it leads to, in the same way. `reach` says
+    /// which computers it may lead to: any for whoever sits at this one.
+    pub fn add_link(&self, address: &str, reach: Reach) -> Result<Entry, Problem> {
+        self.intake.link(address, reach)
+    }
+
+    /// Tries a link that has failed once more. The reach it was added with is not kept, and is
+    /// for the one who asks now to say.
+    pub fn retry(&self, id: DocumentId, reach: Reach) -> Result<Entry, Problem> {
+        self.intake.again(id, reach)
     }
 
     /// A title of only white space changes nothing.

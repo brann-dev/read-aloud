@@ -27,7 +27,7 @@ pub fn read(bytes: Vec<u8>, file_title: String) -> Result<Document, IngestError>
     bounds::check_packed(&bytes)?;
     let pdf = Pdf::new(bytes).map_err(|error| match error {
         LoadPdfError::Decryption(DecryptionError::PasswordProtected) => {
-            IngestError::Protected("the PDF asks for a password".to_string())
+            IngestError::Password("a PDF".to_string())
         }
         other => IngestError::Damaged(format!("the PDF: {other:?}")),
     })?;

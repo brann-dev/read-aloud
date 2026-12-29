@@ -289,9 +289,9 @@ fn write_contents(
     }
     let changed = transaction.execute(
         "UPDATE document SET state = 'ready', problem = NULL, problem_detail = NULL,
-             title = COALESCE(?, title), author = ?
+             title = COALESCE(?, title), kind = COALESCE(?, kind), source = COALESCE(?, source), author = ?
          WHERE id = ?",
-        params![contents.title, contents.author, id],
+        params![contents.title, contents.kind, contents.source, contents.author, id],
     )?;
     found(id, changed)
 }

@@ -94,6 +94,7 @@ fn what_is_added_is_there_at_the_next_start() {
             title: Some("The Book".to_string()),
             author: Some("A. Writer".to_string()),
             chapters: vec![chapter(Some("One"), "Caf\u{e9}.\n\nMore.", 1000), chapter(None, "End.", 500)],
+            ..Contents::default()
         };
         library.add(&arrival, &contents).unwrap().id
     };
@@ -201,18 +202,21 @@ fn what_is_done_to_a_document_that_is_not_there_is_an_error() {
 #[test]
 fn a_document_that_is_being_read_in_is_listed_and_cannot_be_opened_until_it_is_there() {
     let mut library = Library::in_memory().unwrap();
-    let entry = library.add_reading(&arrival("report.pdf", Kind::Pdf)).unwrap();
+    let link = Arrival { source: Some("example.org".to_string()), ..arrival("report.pdf", Kind::Web) };
+    let entry = library.add_reading(&link).unwrap();
     assert_eq!(entry.state, State::Reading);
     assert_eq!(titles(&library), ["report.pdf"]);
     assert!(matches!(library.document(entry.id), Err(LibraryError::NotReady(_))));
 
     let found = Contents {
         title: Some("Annual report".to_string()),
-        author: None,
+        kind: Some(Kind::Pdf),
         chapters: vec![chapter(None, "Numbers.", 700)],
+        ..Contents::default()
     };
     let filled = library.fill(entry.id, &found).unwrap();
-    assert_eq!(filled.title, "Annual report");
+    assert_eq!((filled.title.as_str(), filled.kind), ("Annual report", Kind::Pdf));
+    assert_eq!(filled.source.as_deref(), Some("example.org"), "nothing better was found");
     assert_eq!(filled.state, State::Ready { estimated_ms: 700, progress: Progress::NotStarted });
     assert_eq!(library.document(entry.id).unwrap().chapters.len(), 1);
     assert!(matches!(library.fill(entry.id, &found), Err(LibraryError::AlreadyReady(_))));
@@ -230,8 +234,11 @@ fn a_document_that_failed_says_why_until_it_is_tried_again() {
 
     assert_eq!(library.read_again(id).unwrap().state, State::Reading);
     assert_eq!(library.origin(id).unwrap().as_deref(), Some("https://example.org/a"));
-    library.fill(id, &contents(vec![chapter(None, "There after all.", 900)])).unwrap();
-    assert!(matches!(library.entry(id).unwrap().state, State::Ready { .. }));
+    let source = Some("The Example".to_string());
+    let found = Contents { source, ..contents(vec![chapter(None, "There after all.", 900)]) };
+    let filled = library.fill(id, &found).unwrap();
+    assert!(matches!(filled.state, State::Ready { .. }));
+    assert_eq!((filled.kind, filled.source.as_deref()), (Kind::Web, Some("The Example")));
 }
 
 #[test]

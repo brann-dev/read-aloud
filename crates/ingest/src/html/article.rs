@@ -222,7 +222,7 @@ fn author(stated: &str) -> Option<String> {
     is_name.then_some(name)
 }
 
-fn host(address: Option<&Url>) -> Option<String> {
+pub fn host(address: Option<&Url>) -> Option<String> {
     let host = address?.host_str()?;
     Some(host.strip_prefix("www.").unwrap_or(host).to_string())
 }

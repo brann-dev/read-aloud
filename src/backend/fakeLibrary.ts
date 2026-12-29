@@ -7,6 +7,8 @@ import type { Document, Entry, Library, Place, Problem, Progress, Sentence } fro
 export const READING_FAILURES = {
   "unknown-file": "unknown-file",
   "copy-protected": "copy-protected",
+  password: "password",
+  "too-large": "too-large",
   "pictures-only": "pictures-only",
   "no-article": "no-article",
   "page-unreachable": "page-unreachable",
@@ -129,15 +131,15 @@ export function createLibrary({ filled, slow, readingFails }: LibraryOptions) {
     const web = { kind: "web", source: "example.org" } as const;
     add({ ...web, title: "An old article", chapters: oneChapter(STORY), finished: true, addedAt: ago(9000) });
     add({
-      title: "borrowed.epub",
+      title: "borrowed",
       kind: "epub",
       source: "borrowed.epub",
       state: problem("copy-protected", "made up"),
       addedAt: ago(300),
     });
-    add({ ...web, title: "example.org", state: problem("page-unreachable", "made up"), addedAt: ago(200) });
+    add({ ...web, title: "https://example.org/a", state: problem("page-unreachable", "made up"), addedAt: ago(200) });
     add({ title: "Notes for Tuesday", kind: "pasted", chapters: oneChapter(STORY), addedAt: ago(60) });
-    add({ title: "report.pdf", kind: "pdf", source: "report.pdf", state: "reading" });
+    add({ title: "report", kind: "pdf", source: "report.pdf", state: "reading" });
     add({
       title: "The Lighthouse",
       kind: "epub",
@@ -163,11 +165,12 @@ export function createLibrary({ filled, slow, readingFails }: LibraryOptions) {
 
     addFile: (name: string, bytes: Uint8Array): Entry => {
       const kind = KINDS[name.split(".").at(-1)?.toLowerCase() ?? ""];
-      const added = add({ title: name, kind: kind ?? "text", source: name, state: "reading" });
+      const title = withoutEnding(name);
+      const added = add({ title, kind: kind ?? "text", source: name, state: "reading" });
       library.set(list());
       readIn(added.id, () => {
         if (kind === undefined) return { state: problem("unknown-file", name) };
-        if (kind !== "text" && kind !== "markdown") return read(book(), name.replace(/\.\w+$/, ""));
+        if (kind !== "text" && kind !== "markdown") return read(book(), title);
         const text = new TextDecoder().decode(bytes);
         const chapters = oneChapter(text);
         if (chapters[0]?.sentences.length === 0) return { state: problem("no-words", name) };
@@ -178,14 +181,17 @@ export function createLibrary({ filled, slow, readingFails }: LibraryOptions) {
 
     addLink: (url: string): Entry => {
       const site = URL.canParse(url) ? new URL(url).hostname : url;
-      const added = add({ title: site, kind: "web", source: site, state: "reading" });
+      const added = add({ title: url, kind: "web", source: site, state: "reading" });
       library.set(list());
       readIn(added.id, () => read(oneChapter(STORY), titleOf(STORY)));
       return entryOf(added);
     },
 
     retry: (id: number): Entry => {
-      if (typeof find(id).state !== "object") throw problem("other", `document ${id} has not failed`);
+      const { state, kind } = find(id);
+      if (state === "ready") throw problem("other", `document ${id} has not failed`);
+      if (kind !== "web") throw problem("other", `document ${id} is no link`);
+      if (state === "reading") return entryOf(find(id));
       const again = change(id, { state: "reading" });
       readIn(id, () => read(oneChapter(STORY), titleOf(STORY)));
       return again;
@@ -229,6 +235,10 @@ export function createLibrary({ filled, slow, readingFails }: LibraryOptions) {
       };
     },
   };
+}
+
+function withoutEnding(name: string): string {
+  return name.replace(/(.)\.\w+$/, "$1");
 }
 
 function problem(kind: Problem["kind"], detail: string): Problem {

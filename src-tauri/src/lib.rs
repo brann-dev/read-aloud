@@ -6,6 +6,7 @@
 
 mod check;
 mod contract;
+mod intake;
 mod opened;
 mod reading;
 mod session;
@@ -13,14 +14,17 @@ mod settings;
 mod shelf;
 #[cfg(test)]
 mod testing;
+mod upload;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::Speed;
+use readaloud_ingest::Reach;
 use readaloud_library::DocumentId;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+use tauri::ipc::{Invoke, Request};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, State};
 
 use check::PageSeen;
 use contract::{Document, Entry, Event, Library, Place, Playback, Problem, Reading, Setup, Voice};
@@ -93,6 +97,22 @@ fn add_text(session: Held<'_>, text: String, title: Option<String>) -> Result<En
 #[tauri::command(async)]
 fn add_story(session: Held<'_>) -> Result<Entry, Problem> {
     session.add_story()
+}
+
+#[tauri::command(async)]
+fn add_file(session: Held<'_>, request: Request<'_>) -> Result<Entry, Problem> {
+    let (name, bytes) = upload::file(request.body(), request.headers())?;
+    session.add_file(&name, bytes)
+}
+
+#[tauri::command(async)]
+fn add_link(session: Held<'_>, url: String) -> Result<Entry, Problem> {
+    session.add_link(&url, Reach::Anywhere)
+}
+
+#[tauri::command(async)]
+fn retry(session: Held<'_>, id: DocumentId) -> Result<Entry, Problem> {
+    session.retry(id, Reach::Anywhere)
 }
 
 #[tauri::command(async)]
@@ -173,6 +193,35 @@ fn check_and_close(app: AppHandle, session: Arc<Session>, page: Arc<PageSeen>, r
     app.exit(if finding.passed && written.is_ok() { 0 } else { 1 });
 }
 
+/// The table at the end of `src/backend/types.ts`.
+fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![
+        setup,
+        start_setup,
+        voices,
+        voice,
+        set_voice,
+        sample,
+        stop_sample,
+        speed,
+        set_speed,
+        library,
+        add_text,
+        add_story,
+        add_file,
+        add_link,
+        retry,
+        rename,
+        remove,
+        open,
+        view,
+        reading,
+        play,
+        pause,
+        playback
+    ]
+}
+
 pub fn run() -> Result<(), tauri::Error> {
     let report = check::report_file(std::env::args_os());
     tauri::Builder::default()
@@ -200,28 +249,7 @@ pub fn run() -> Result<(), tauri::Error> {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            setup,
-            start_setup,
-            voices,
-            voice,
-            set_voice,
-            sample,
-            stop_sample,
-            speed,
-            set_speed,
-            library,
-            add_text,
-            add_story,
-            rename,
-            remove,
-            open,
-            view,
-            reading,
-            play,
-            pause,
-            playback
-        ])
+        .invoke_handler(commands())
         .build(tauri::generate_context!())?
         .run(|app, event| {
             if let RunEvent::Exit = event
@@ -231,4 +259,70 @@ pub fn run() -> Result<(), tauri::Error> {
             }
         });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{Folder, stage};
+    use serde_json::{Value, json};
+    use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
+    use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
+    use tauri::webview::InvokeRequest;
+
+    #[test]
+    fn every_command_the_window_calls_is_there() {
+        let contract = include_str!("../../src/backend/types.ts");
+        let here = include_str!("lib.rs");
+        let list = here.split_once("generate_handler![").unwrap().1.split_once(']').unwrap().0;
+        let mut there: Vec<&str> = list.split(',').map(str::trim).collect();
+        // " * | addFile | `add_file` | ... |"
+        let mut called: Vec<&str> = (contract.lines())
+            .filter_map(|line| line.strip_prefix(" * | ")?.split('|').nth(1)?.trim().strip_prefix('`'))
+            .filter_map(|command| command.strip_suffix('`'))
+            .collect();
+        there.sort_unstable();
+        called.sort_unstable();
+        assert_eq!(called, there);
+    }
+
+    #[test]
+    fn a_file_comes_through_the_call_as_its_bytes_and_the_name_in_a_header() {
+        let folder = Folder::new("call");
+        let stage = stage(&folder);
+        let app = mock_builder()
+            .manage(stage.session.clone())
+            .invoke_handler(commands())
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
+        let call = |cmd: &str, body: InvokeBody, headers: &[(&'static str, &'static str)]| {
+            let headers =
+                headers.iter().map(|&(name, value)| (name.parse().unwrap(), value.parse().unwrap()));
+            let request = InvokeRequest {
+                cmd: cmd.to_string(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: "tauri://localhost".parse().unwrap(),
+                body,
+                headers: headers.collect(),
+                invoke_key: INVOKE_KEY.to_string(),
+            };
+            get_ipc_response(&window, request).map(|answer| match answer {
+                InvokeResponseBody::Json(text) => serde_json::from_str::<Value>(&text).unwrap(),
+                InvokeResponseBody::Raw(bytes) => panic!("{} bytes", bytes.len()),
+            })
+        };
+
+        let bytes = || b"Dear Ruth.".to_vec();
+        let name = [("name", "Caf%C3%A9.txt")];
+        let entry = call("add_file", InvokeBody::Raw(bytes()), &name).unwrap();
+        assert_eq!((&entry["title"], &entry["state"]), (&json!("Caf\u{e9}"), &json!("reading")));
+        let refused = call("add_file", InvokeBody::Json(json!(bytes())), &name).unwrap_err();
+        assert_eq!(refused["kind"], "other");
+        let refused = call("add_link", InvokeBody::Json(json!({"url": ""})), &[]).unwrap_err();
+        assert_eq!(refused["kind"], "page-unreachable");
+        let refused = call("retry", InvokeBody::Json(json!({"id": 99})), &[]).unwrap_err();
+        assert_eq!(refused["kind"], "other");
+    }
 }

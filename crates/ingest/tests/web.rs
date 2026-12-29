@@ -7,7 +7,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 
 use common::script;
-use readaloud_ingest::{Document, IngestError, Kind, Reach, from_html, from_link};
+use readaloud_ingest::{Document, IngestError, Kind, Reach, from_html, from_link, site_of};
 
 const PROSE: [&str; 3] = [
     "The lighthouse at the end of the harbour was sold on a Tuesday, and nobody on the quay could say who had bought it, or why.",
@@ -64,6 +64,13 @@ fn a_page_that_does_not_name_its_site_is_from_its_address() {
         (document.title.as_str(), document.site.as_deref(), document.author),
         ("A post", Some("example.org"), None)
     );
+}
+
+#[test]
+fn a_link_is_from_its_address_before_its_page_is_read() {
+    assert_eq!(site_of(" https://www.example.org:8080/post?a=b ").as_deref(), Some("example.org"));
+    assert_eq!(site_of("http://127.0.0.1/a").as_deref(), Some("127.0.0.1"));
+    assert_eq!(site_of("not a link"), None);
 }
 
 #[test]
