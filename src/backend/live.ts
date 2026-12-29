@@ -102,7 +102,6 @@ export function playbackQuery(backend: Backend) {
   });
 }
 
-/** Ask only when setup is ready: until then the backend has no voices to name. */
 export function voicesQuery(backend: Backend) {
   return queryOptions({ queryKey: keys.voices, queryFn: () => backend.voices() });
 }

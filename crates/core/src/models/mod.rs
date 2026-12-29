@@ -82,7 +82,7 @@ pub fn kokoro() -> Vec<Asset> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::speech::kokoro::catalogue_ids;
+    use crate::speech::kokoro::catalogue;
 
     #[test]
     fn every_voice_in_the_catalogue_is_downloaded_and_nothing_else() {
@@ -92,7 +92,7 @@ mod tests {
                 asset.file.strip_prefix(&format!("{KOKORO_FOLDER}/voices/")).map(str::to_string)
             })
             .collect();
-        let offered: Vec<String> = catalogue_ids().map(|id| format!("{id}.bin")).collect();
+        let offered: Vec<String> = catalogue().map(|voice| format!("{}.bin", voice.id)).collect();
         assert_eq!(downloaded, offered);
     }
 

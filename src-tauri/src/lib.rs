@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use readaloud_core::runtime::OnnxRuntime;
+use readaloud_core::speech::Speed;
 use readaloud_library::DocumentId;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
@@ -53,6 +54,27 @@ fn voice(session: Held<'_>) -> String {
 #[tauri::command]
 fn set_voice(session: Held<'_>, id: String) -> Result<(), Problem> {
     session.set_voice(&id)
+}
+
+/// `async`, since it returns when the recording sounds.
+#[tauri::command(async)]
+fn sample(session: Held<'_>, id: String) -> Result<(), Problem> {
+    session.sample(&id)
+}
+
+#[tauri::command]
+fn stop_sample(session: Held<'_>) {
+    session.stop_sample();
+}
+
+#[tauri::command]
+fn speed(session: Held<'_>) -> Speed {
+    session.speed()
+}
+
+#[tauri::command]
+fn set_speed(session: Held<'_>, speed: f64) -> Result<(), Problem> {
+    session.set_speed(speed)
 }
 
 // What reads or writes the library is `async`: on a thread of its own and not the window's,
@@ -122,12 +144,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// With `checking`, the app tries itself and must leave a person's library alone.
 fn places(app: &AppHandle, checking: bool) -> Result<Places, tauri::Error> {
     let paths = app.path();
+    let resources = paths.resource_dir()?.join("resources");
     // READALOUD_ONNXRUNTIME is for running from the sources, where nothing is bundled.
     let runtime = match std::env::var_os("READALOUD_ONNXRUNTIME") {
         Some(file) => PathBuf::from(file),
-        None => {
-            paths.resource_dir()?.join("resources").join("onnxruntime").join(OnnxRuntime::library_file_name())
-        }
+        None => resources.join("onnxruntime").join(OnnxRuntime::library_file_name()),
     };
     Ok(Places {
         voices: paths.app_local_data_dir()?.join("voices"),
@@ -137,6 +158,7 @@ fn places(app: &AppHandle, checking: bool) -> Result<Places, tauri::Error> {
             LibraryPlace::File(paths.app_local_data_dir()?.join("library.sqlite"))
         },
         runtime,
+        samples: resources.join("samples"),
         settings: paths.app_config_dir()?.join("settings.json"),
     })
 }
@@ -163,6 +185,7 @@ pub fn run() -> Result<(), tauri::Error> {
                     Event::Library(library) => handle.emit("library", library),
                     Event::Reading(reading) => handle.emit("reading", reading),
                     Event::Playback(playback) => handle.emit("playback", playback),
+                    Event::Sample(voice) => handle.emit("sample", voice),
                 };
             });
             let session = Session::start(places(app.handle(), report.is_some())?, tell)?;
@@ -183,6 +206,10 @@ pub fn run() -> Result<(), tauri::Error> {
             voices,
             voice,
             set_voice,
+            sample,
+            stop_sample,
+            speed,
+            set_speed,
             library,
             add_text,
             add_story,

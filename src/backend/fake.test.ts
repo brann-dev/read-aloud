@@ -24,12 +24,10 @@ const entryNamed = async (backend: Backend, title: string): Promise<Entry | unde
 test("the download counts up and ends in ready", async () => {
   const { backend, setups } = backendOf("");
   expect((await backend.setup()).state).toBe("needed");
-  expect(await backend.voices()).toEqual([]);
   await backend.startSetup();
   await vi.advanceTimersByTimeAsync(10_000);
   expect(setups[0]).toMatchObject({ state: "downloading", doneBytes: 0 });
   expect(setups.at(-1)).toEqual({ state: "ready" });
-  expect(await backend.voices()).not.toEqual([]);
 });
 
 test("a forced failure says which one, and trying again fails again", async () => {
@@ -86,6 +84,55 @@ test("without speakers playing fails, at the sentence that was asked for", async
     sentence: 1,
     problem: { kind: "no-speakers" },
   });
+});
+
+test("a sample is heard before the voices are there, and makes way for another", async () => {
+  const { backend } = backendOf("");
+  expect(await backend.voices()).toHaveLength(12);
+  const heard: (string | null)[] = [];
+  backend.onSample((voice) => heard.push(voice));
+  await backend.sample("af_heart");
+  await vi.advanceTimersByTimeAsync(3000);
+  await backend.sample("bm_george");
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(heard).toEqual(["af_heart", null, "bm_george"]);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(heard.at(-1)).toBeNull();
+});
+
+test("a sample pauses the reading, and play stops the sample", async () => {
+  const { backend, playbacks } = backendOf("ready");
+  const heard: (string | null)[] = [];
+  backend.onSample((voice) => heard.push(voice));
+  await openText(backend, "One long enough sentence to be paused.");
+  await backend.play();
+  await vi.advanceTimersByTimeAsync(1000);
+  await backend.sample("af_heart");
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(playbacks.at(-1)).toMatchObject({ state: "paused" });
+  await backend.sample("af_heart");
+  await backend.play();
+  expect(heard).toEqual(["af_heart", null, "af_heart", null]);
+  expect(playbacks.at(-1)).toMatchObject({ state: "playing" });
+});
+
+test("without speakers a sample is refused", async () => {
+  const { backend } = backendOf("no-speakers");
+  await expect(backend.sample("af_heart")).rejects.toMatchObject({ kind: "no-speakers" });
+});
+
+test("a new speed says the sentence again, and in less time", async () => {
+  const { backend, playbacks } = backendOf("ready");
+  await openText(backend, "One long enough sentence to change the speed in.");
+  await backend.play();
+  await vi.advanceTimersByTimeAsync(1000);
+  const before = playbacks.at(-1);
+  await backend.setSpeed(2);
+  expect(playbacks.at(-1)).toMatchObject({ state: "preparing", sentence: 0 });
+  await vi.advanceTimersByTimeAsync(700);
+  const durationMs = before?.state === "playing" ? before.durationMs / 2 : 0;
+  expect(playbacks.at(-1)).toMatchObject({ state: "playing", positionMs: 0, durationMs });
+  expect(await backend.speed()).toBe(2);
 });
 
 test("reading goes on into the next chapter, and says so before it says a sentence of it", async () => {

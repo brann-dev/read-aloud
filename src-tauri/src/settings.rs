@@ -1,18 +1,26 @@
-//! What the app remembers between runs. One small file, until there is a library.
+//! What the app remembers between runs besides the library. One small file.
 
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use readaloud_core::speech::Speed;
+use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub voice: String,
+    #[serde(deserialize_with = "speed_or_normal")]
+    pub speed: Speed,
+}
+
+/// A speed this version does not have must not take the voice down with it.
+fn speed_or_normal<'de, D: Deserializer<'de>>(from: D) -> Result<Speed, D::Error> {
+    Ok(Speed::try_from(f64::deserialize(from)?).unwrap_or_default())
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { voice: "af_heart".to_string() }
+        Self { voice: "af_heart".to_string(), speed: Speed::NORMAL }
     }
 }
 
@@ -60,7 +68,7 @@ mod tests {
     #[test]
     fn what_is_saved_is_read_back() {
         let path = scratch("round");
-        let settings = Settings { voice: "bf_emma".to_string() };
+        let settings = Settings { voice: "bf_emma".to_string(), speed: Speed::try_from(1.2).unwrap() };
         settings.save(&path).expect("saved");
         assert_eq!(Settings::read(&path), settings);
     }
@@ -73,6 +81,11 @@ mod tests {
         std::fs::write(&path, "{ not json").unwrap();
         assert_eq!(Settings::read(&path), Settings::default());
         std::fs::write(&path, "{}").unwrap();
-        assert_eq!(Settings::read(&path).voice, "af_heart");
+        assert_eq!(Settings::read(&path), Settings::default());
+        std::fs::write(&path, r#"{"voice": "bf_emma"}"#).unwrap();
+        assert_eq!(Settings::read(&path).voice, "bf_emma", "a file from before there were speeds");
+        std::fs::write(&path, r#"{"voice": "bf_emma", "speed": 4}"#).unwrap();
+        let read = Settings::read(&path);
+        assert_eq!((read.voice.as_str(), read.speed), ("bf_emma", Speed::NORMAL));
     }
 }

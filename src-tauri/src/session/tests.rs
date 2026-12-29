@@ -1,6 +1,9 @@
 use super::*;
 use crate::contract::{EntryState, Progress};
 use crate::testing::{Folder, Stage, stage, stage_without_voices};
+use readaloud_core::loudness::{loudness, peak};
+use readaloud_core::speech::LOUDEST;
+use readaloud_core::wav::Sound;
 use readaloud_library::{Failure, FailureKind};
 
 const TEXT: &str = "The Notebook\n\nOne. Two. Three.";
@@ -220,6 +223,8 @@ fn removing_the_document_that_is_read_stops_it() {
     stage.session.open(id).unwrap();
     stage.session.play(None);
     stage.until_playing(0, 0);
+    // The speakers are given two at a time: no third is on its way when it is removed.
+    stage.wait("the sentence after it", |stage| stage.given() == 2);
 
     stage.session.remove(other).unwrap();
     assert!(matches!(stage.session.playback(), Playback::Playing(_)), "another one is not its business");
@@ -230,10 +235,9 @@ fn removing_the_document_that_is_read_stops_it() {
     assert!(stage.session.library().unwrap().entries.is_empty());
 
     // Nothing is left to play, and nothing that is left wants to be kept.
-    let given = stage.given();
     stage.session.play(None);
     std::thread::sleep(Duration::from_millis(100));
-    assert_eq!(stage.given(), given);
+    assert_eq!(stage.given(), 2);
     assert_eq!(stage.session.library().unwrap().problem, None);
     assert!(stage.session.open(id).is_err());
 }
@@ -318,4 +322,127 @@ fn a_text_can_be_opened_before_the_voices_are_there() {
     stage.session.play(None);
     stage.until("the failure", |event| matches!(event, Event::Playback(Playback::Failed { .. })));
     assert_eq!(progress(&stage, id), Progress::NotStarted);
+}
+
+#[test]
+fn a_new_speed_is_heard_from_this_sentence_on_and_kept_for_the_next_start() {
+    let folder = Folder::new("speed");
+    {
+        let stage = stage(&folder);
+        assert_eq!(stage.session.speed(), Speed::NORMAL);
+        let id = add_book(&stage, "Book", &["Abcd. Efgh."]);
+        stage.session.open(id).unwrap();
+        stage.session.play(None);
+        stage.until_playing(0, 0);
+        stage.session.set_speed(2.0).unwrap();
+        stage.until_playing(0, 0);
+        let Playback::Playing(spoken) = stage.session.playback() else { panic!("it plays") };
+        assert_eq!((spoken.position_ms, spoken.duration_ms, spoken.words[0].end_ms), (0, 2500, 2500));
+
+        assert!(stage.session.set_speed(2.5).is_err());
+        assert_eq!(stage.session.speed().factor(), 2.0);
+        // What is said about lengths stays at normal speed.
+        let document = stage.session.view(id, None).unwrap();
+        assert_eq!(document.sentences[0].estimated_ms, 5 * 57);
+    }
+    let stage = stage(&folder);
+    assert_eq!(stage.session.speed().factor(), 2.0);
+    let id = stage.session.library().unwrap().entries[0].id;
+    stage.session.open(id).unwrap();
+    stage.session.play(None);
+    stage.until_playing(0, 0);
+    let Playback::Playing(spoken) = stage.session.playback() else { panic!("it plays") };
+    assert_eq!(spoken.duration_ms, 2500);
+}
+
+/// Where the samples are in the sources.
+fn shipped(voice: &str) -> Sound {
+    let resources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
+    wav::read(&resources.join("samples").join(format!("{voice}.wav"))).unwrap()
+}
+
+#[test]
+fn every_voice_has_a_sample_of_about_four_seconds() {
+    for voice in kokoro::catalogue() {
+        let sound = shipped(&voice.id);
+        let seconds = sound.samples.len() as f64 / f64::from(sound.sample_rate);
+        assert!((3.0..=6.0).contains(&seconds), "{}: {seconds} s", voice.id);
+    }
+}
+
+#[test]
+fn the_samples_are_equally_loud_and_none_is_cut_off_at_full_scale() {
+    let loud: Vec<(String, f64)> = kokoro::catalogue()
+        .map(|voice| {
+            let sound = shipped(&voice.id);
+            assert!(peak(&sound.samples) <= LOUDEST + 0.0001, "{}", voice.id);
+            (voice.id, loudness(&sound.samples, sound.sample_rate).expect("it speaks"))
+        })
+        .collect();
+    let mean = loud.iter().map(|(_, loudness)| loudness).sum::<f64>() / loud.len() as f64;
+    // The gains were found on a page of prose, and one short line is not quite like it.
+    for (voice, loudness) in &loud {
+        assert!((loudness - mean).abs() < 2.0, "{voice} is at {loudness:.1}, and the mean {mean:.1}");
+    }
+}
+
+#[test]
+fn the_samples_are_in_the_installers_of_all_three_systems() {
+    // The Windows file's list takes the place of the other one: it must have them too.
+    for file in [include_str!("../../tauri.conf.json"), include_str!("../../tauri.windows.conf.json")] {
+        let resources =
+            serde_json::from_str::<serde_json::Value>(file).unwrap()["bundle"]["resources"].clone();
+        assert!(resources.to_string().contains(r#""resources/samples/*""#), "{resources}");
+    }
+}
+
+#[test]
+fn voices_can_be_chosen_and_their_samples_heard_before_they_are_downloaded() {
+    let folder = Folder::new("sample");
+    let stage = stage_without_voices(&folder);
+    assert!(matches!(stage.session.setup(), Setup::Needed { .. }));
+    let voices = stage.session.voices();
+    assert_eq!(voices.len(), 12);
+    stage.session.set_voice(&voices[1].id).unwrap();
+    assert_eq!(stage.session.voice(), voices[1].id);
+
+    let sample = |voice: &str| Event::Sample(Some(voice.to_string()));
+    stage.session.sample("bm_george").unwrap();
+    stage.until("George", |event| *event == sample("bm_george"));
+    stage.session.sample("af_nicole").unwrap();
+    let seen = stage.until("Nicole", |event| *event == sample("af_nicole"));
+    assert!(seen.contains(&Event::Sample(None)), "{seen:?}");
+    stage.forward(10_000);
+    stage.until("the end of it", |event| *event == Event::Sample(None));
+}
+
+#[test]
+fn a_sample_pauses_the_reading_and_play_stops_the_sample() {
+    let folder = Folder::new("sample-reading");
+    let stage = stage(&folder);
+    let id = stage.session.add_text(TEXT.to_string(), None).unwrap().id;
+    stage.session.open(id).unwrap();
+    stage.session.play(None);
+    stage.until_playing(0, 0);
+    stage.session.sample("af_heart").unwrap();
+    let seen = stage.until("the sample", |event| *event == Event::Sample(Some("af_heart".to_string())));
+    assert!(seen.iter().any(|event| matches!(event, Event::Playback(Playback::Paused(_)))), "{seen:?}");
+    stage.session.play(None);
+    let seen = stage.until_playing(0, 0);
+    assert!(seen.contains(&Event::Sample(None)), "{seen:?}");
+    stage.session.sample("af_heart").unwrap();
+    stage.session.stop_sample();
+    stage.until("it to stop", |event| *event == Event::Sample(None));
+    assert!(matches!(stage.session.playback(), Playback::Paused(_)));
+}
+
+#[test]
+fn a_voice_that_there_is_not_has_no_sample_and_cannot_be_chosen() {
+    let folder = Folder::new("sample-unknown");
+    let stage = stage(&folder);
+    for voice in ["", "zz_nobody", "../samples/af_heart"] {
+        assert!(stage.session.sample(voice).is_err(), "{voice}");
+        assert!(stage.session.set_voice(voice).is_err(), "{voice}");
+    }
+    assert_eq!(stage.session.voice(), "af_heart");
 }

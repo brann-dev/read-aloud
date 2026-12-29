@@ -1,4 +1,4 @@
-import type { Sentence, Word } from "./types";
+import type { Sentence, Speed, Word } from "./types";
 
 /** What the Rust side guesses with too. */
 const ESTIMATED_MS_PER_CHARACTER = 57;
@@ -31,17 +31,17 @@ export function titleOf(text: string): string {
 }
 
 /** Made-up times for the words of a sentence: a longer word takes longer, a comma is a breath. */
-export function sayWords(sentence: string): { words: Word[]; durationMs: number } {
+export function sayWords(sentence: string, speed: Speed = 1): { words: Word[]; durationMs: number } {
   const words: Word[] = [];
-  let now = 60;
+  let now = 60 / speed;
   for (const { segment, index, isWordLike } of wordBreaks.segment(sentence)) {
     if (isWordLike === true) {
       const startMs = now;
-      now += 90 + segment.length * 45;
+      now += (90 + segment.length * 45) / speed;
       words.push({ start: index, end: index + segment.length, startMs, endMs: now });
     } else if (/[,;:]/.test(segment)) {
-      now += 180;
+      now += 180 / speed;
     }
   }
-  return { words, durationMs: now + 320 };
+  return { words, durationMs: now + 320 / speed };
 }

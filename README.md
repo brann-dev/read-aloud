@@ -11,7 +11,7 @@ voices (99 MB) download on first start.
 | Milestone | |
 | --- | --- |
 | 1. Paste text, hear it, from installers built by CI | built; each installer is installed and tried by the Build workflow, and is in its run to download |
-| 2. Library, voice picker with samples, the whole first-run flow | the library is there behind the screens; the screens are not started |
+| 2. Library, voice picker with samples, the whole first-run flow | the library, the speed of reading, the voices' samples and their even loudness are there behind the screens; the screens are not started |
 | 3. EPUB and web articles | not started |
 | 4. Listening on a phone | not started |
 | 5. PDF and Word, auto-update, export | not started |
@@ -34,6 +34,7 @@ or newer. On Linux also what Tauri builds against (`webkit2gtk-4.1`, `libayatana
 | `npm run check` | Typecheck and tests of the screens. |
 | `read-aloud --check FILE` | The built app tries itself as a first run goes (its page comes up, it downloads its voices, it plays a sentence **aloud**), writes what it found to FILE and ends with 0 if all of it worked. The Build workflow does this with each installer it has just installed. |
 | `cargo test --workspace` | The Rust tests. They need neither the voices nor a sound device. |
+| `node scripts/make-samples.mjs` | Makes the voices' samples that come with the app again (`src-tauri/resources/samples`): after a change to how the engine speaks. Files only, nothing is played. |
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check`, `node scripts/check-licences.mjs` | What CI also runs. |
 
 The core without a window, `cargo run --release -p readaloud-cli --` and then:
@@ -41,7 +42,7 @@ The core without a window, `cargo run --release -p readaloud-cli --` and then:
 | | |
 | --- | --- |
 | `fetch` | Downloads the voices into `vendor/models`. |
-| `speak --out out.wav "Some text."` | Speaks to a WAV file and says how fast it was. `--voice ID`, `--words` for the time of every word, `--file` for a text file. |
+| `speak --out out.wav "Some text."` | Speaks to a WAV file and says how fast it was and how loud the voice is. `--voice ID`, `--speed N` (0.8, 1, 1.2, 1.5, 1.75 or 2), `--words` for the time of every word, `--file` for a text file. |
 | `play "Some text."` | Through the speakers, as the app does. |
 | `voices` | Lists them. |
 
@@ -60,6 +61,7 @@ wide as a window and as a phone, from a running `npm run dev` (its address in `A
 | `crates/player` | Playing: sound out, pause, jump, change of voice. |
 | `crates/library` | What was added to listen to, and the place in it, in one SQLite file. |
 | `crates/g2p-fallback` | Pronunciations for words no dictionary has: a small network in plain Rust. |
+| `crates/ingest` | Files and web pages into text to read: plain text, Markdown, EPUB, Word, PDF, web articles. Not used by the app yet. |
 | `crates/cli` | `readaloud`, the core and the player on the command line. |
 | `scripts/` | What a build fetches and checks; `bench/` for the engine comparison. |
 | `.github/workflows/` | `check.yml` on every push; `build.yml` builds the three installers when asked, or for a `v` tag. |

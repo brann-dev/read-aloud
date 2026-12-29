@@ -8,7 +8,8 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
 3. **Unknown words.** A word that is in no dictionary is guessed from its spelling, and a
    guess ends after 18 sounds, so a very long unknown word loses its end. Words with
    letters outside a to z (café, 東京) get no guess and are left out. Nobody has listened
-   to how good the guesses are.
+   to how good the guesses are. Two of the voices' own names, Nicole and Fenrir, are guessed
+   wrong; in their samples the right sounds are given by hand.
 5. **Graphics card or NPU.** Not used. Measure CoreML (Mac) and DirectML (Windows) against
    the processor before building it: correctness first, then speed.
 7. **Unsigned installers.** Windows shows "Windows protected your PC" and Smart App

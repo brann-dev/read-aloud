@@ -7,7 +7,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use readaloud_core::speech::{SpeechEngine, SpeechError, Utterance, Voice, WordTiming};
+use readaloud_core::speech::{SpeechEngine, SpeechError, Speed, Utterance, Voice, WordTiming};
 use readaloud_player::{Output, OutputError, Silent};
 
 use crate::contract::{Event, Place, Playback};
@@ -17,7 +17,7 @@ use crate::shelf::LibraryPlace;
 /// Only an app that is broken takes this long over anything.
 const PATIENCE: Duration = Duration::from_secs(20);
 
-/// "Speaks" a second for every letter.
+/// "Speaks" a second for every letter, at normal speed.
 #[derive(Default)]
 pub struct Fake {
     /// While this is true it is still thinking, and answers nobody.
@@ -42,9 +42,9 @@ impl SpeechEngine for Fake {
     fn voices(&self) -> &[Voice] {
         &[]
     }
-    fn speak(&self, text: &str, _voice: &str) -> Result<Utterance, SpeechError> {
+    fn speak(&self, text: &str, _voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
         drop(self.answered.wait_while(self.thinking.lock().unwrap(), |thinking| *thinking).unwrap());
-        let length = u32::try_from(text.len()).unwrap() * 1000;
+        let length = speed.shorten(u32::try_from(text.len()).unwrap() * 1000);
         Ok(Utterance {
             samples: vec![0.1; length as usize],
             sample_rate: 1000,
@@ -143,6 +143,7 @@ pub fn stage_without_voices(folder: &Folder) -> Stage {
     let places = Places {
         voices: folder.path().join("voices"),
         runtime: folder.path().join("no-runtime"),
+        samples: Path::new(env!("CARGO_MANIFEST_DIR")).join("resources").join("samples"),
         settings: folder.path().join("settings.json"),
         library: LibraryPlace::File(folder.library()),
     };

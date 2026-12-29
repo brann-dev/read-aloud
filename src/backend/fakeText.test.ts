@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import { sayWords, splitText, titleOf } from "./fakeText";
+import { SPEEDS } from "./types";
 
 test("blank lines make paragraphs, and white space inside a sentence is one space", () => {
   const text = "A title\n\nOne here.\nTwo here.\n\n\nThree.";
@@ -19,9 +20,10 @@ test("a long first line is cut at a word for the title", () => {
   expect(title).toMatch(/word…$/);
 });
 
-test("words point into the sentence, in the order they are said", () => {
+test.each(SPEEDS)("words point into the sentence, in the order they are said, at %s×", (speed) => {
   const sentence = "It did, of course.";
-  const { words, durationMs } = sayWords(sentence);
+  const { words, durationMs } = sayWords(sentence, speed);
+  expect(durationMs).toBeCloseTo(sayWords(sentence).durationMs / speed);
   expect(words.map(({ start, end }) => sentence.slice(start, end))).toEqual(["It", "did", "of", "course"]);
   let last = 0;
   for (const { startMs, endMs } of words) {
