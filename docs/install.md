@@ -29,8 +29,11 @@ Intel Macs are not supported.
 
 ## Linux
 
-- **Debian, Ubuntu, Mint:** `sudo apt install ./read-aloud_VERSION_amd64.deb`
-- **Anything else:** make the `.AppImage` executable (`chmod +x`) and run it.
+- **Debian, Ubuntu, Mint:** open the `.deb` with the software installer, or in a terminal
+  in the folder it was saved to: `sudo apt install ./Read*Aloud_*_amd64.deb`
+- **Anything else:** make the `.AppImage` executable (in the file's properties, or
+  `chmod +x`) and run it. It is three times the size of the package because it carries
+  its own copy of the web view.
 
 ## First start
 
