@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use readaloud_core::models::{self, Go};
 use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{Fallbacks, Kokoro, KokoroFiles};
-use readaloud_core::speech::{SpeechEngine, SpeechError};
+use readaloud_core::speech::{SpeechEngine, SpeechError, Speed};
 use readaloud_core::text;
 use readaloud_library::{Arrival, Chapter, Contents, DocumentId, Kind, LibraryError};
 use readaloud_player::{Output, OutputError, Player, Speakers, Status, TextId};
@@ -79,6 +79,7 @@ impl Session {
         let player = Player::start(speakers, settings.voice.clone(), move |text: TextId, status: &Status| {
             hearing.hear(text, status);
         });
+        player.set_speed(settings.speed);
 
         let assets = models::kokoro();
         let total_bytes = assets.iter().map(|asset| asset.bytes).sum();
@@ -202,14 +203,29 @@ impl Session {
         {
             return Err(Problem::other(SpeechError::UnknownVoice(id.to_string())));
         }
-        let saved = {
-            let mut settings = lock(&self.settings);
-            settings.voice = id.to_string();
-            settings.save(&self.places.settings)
-        };
+        let saved = self.change_settings(|settings| settings.voice = id.to_string());
         self.player.set_voice(id.to_string());
-        // The voice is in use either way; only the next start would forget it.
-        saved.map_err(Problem::other)
+        saved
+    }
+
+    pub fn speed(&self) -> Speed {
+        lock(&self.settings).speed
+    }
+
+    /// `factor` is one of [`Speed::ALL`]; another is refused.
+    pub fn set_speed(&self, factor: f64) -> Result<(), Problem> {
+        let speed = Speed::try_from(factor).map_err(Problem::other)?;
+        let saved = self.change_settings(|settings| settings.speed = speed);
+        self.player.set_speed(speed);
+        saved
+    }
+
+    /// The change is in use whether or not it could be saved: with an error, only the next
+    /// start will have forgotten it.
+    fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> Result<(), Problem> {
+        let mut settings = lock(&self.settings);
+        change(&mut settings);
+        settings.save(&self.places.settings).map_err(Problem::other)
     }
 
     pub fn library(&self) -> Result<Library, Problem> {

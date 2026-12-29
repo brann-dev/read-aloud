@@ -2,9 +2,9 @@
 //!
 //!     readaloud fetch                       download the voices
 //!     readaloud voices                      list them
-//!     readaloud speak [--voice ID] [--out FILE.wav] [--words] TEXT
+//!     readaloud speak [--voice ID] [--speed N] [--out FILE.wav] [--words] TEXT
 //!     readaloud speak [...] --file TEXT_FILE
-//!     readaloud play [--voice ID] (TEXT | --file TEXT_FILE)     through the speakers
+//!     readaloud play [--voice ID] [--speed N] (TEXT | --file TEXT_FILE)     through the speakers
 //!
 //! The voices are kept in `vendor/models` of this repository, or in the folder named by
 //! READALOUD_MODELS. ONNX Runtime is the library that `scripts/fetch-onnxruntime.mjs`
@@ -20,7 +20,7 @@ use std::time::Instant;
 use readaloud_core::models::{self, Go};
 use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{Fallbacks, Kokoro, KokoroFiles};
-use readaloud_core::speech::{SpeechEngine, Utterance};
+use readaloud_core::speech::{SpeechEngine, Speed, Utterance};
 use readaloud_core::text::Passage;
 use readaloud_player::{Line, Output, Player, Speakers, Status};
 
@@ -43,8 +43,8 @@ fn main() -> ExitCode {
 }
 
 const USAGE: &str = "usage: readaloud fetch | voices
-       readaloud speak [--voice ID] [--out FILE.wav] [--words] (TEXT | --file FILE)
-       readaloud play [--voice ID] (TEXT | --file FILE)";
+       readaloud speak [--voice ID] [--speed N] [--out FILE.wav] [--words] (TEXT | --file FILE)
+       readaloud play [--voice ID] [--speed N] (TEXT | --file FILE)";
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
@@ -107,6 +107,7 @@ fn voices() -> Result<(), String> {
 
 struct Options {
     voice: String,
+    speed: Speed,
     out: PathBuf,
     show_words: bool,
     passage: Passage,
@@ -114,6 +115,7 @@ struct Options {
 
 fn options(arguments: &[String]) -> Result<Options, String> {
     let mut voice = "af_heart".to_string();
+    let mut speed = Speed::NORMAL;
     let mut out = PathBuf::from("out.wav");
     let mut show_words = false;
     let mut text = None;
@@ -122,6 +124,11 @@ fn options(arguments: &[String]) -> Result<Options, String> {
         let mut value = |name: &str| rest.next().cloned().ok_or(format!("{name} needs a value"));
         match argument.as_str() {
             "--voice" => voice = value("--voice")?,
+            "--speed" => {
+                let given = value("--speed")?;
+                let factor: f64 = given.parse().map_err(|_| format!("--speed {given} is not a number"))?;
+                speed = Speed::try_from(factor).map_err(|error| error.to_string())?;
+            }
             "--out" => out = PathBuf::from(value("--out")?),
             "--words" => show_words = true,
             "--file" => {
@@ -138,12 +145,12 @@ fn options(arguments: &[String]) -> Result<Options, String> {
     if passage.is_empty() {
         return Err("there are no words in this to read".to_string());
     }
-    Ok(Options { voice, out, show_words, passage })
+    Ok(Options { voice, speed, out, show_words, passage })
 }
 
 /// Plays through the speakers, as the app does, and says which sentence is being heard.
 fn play(arguments: &[String]) -> Result<(), String> {
-    let Options { voice, passage, .. } = options(arguments)?;
+    let Options { voice, speed, passage, .. } = options(arguments)?;
     let engine = Arc::new(engine()?);
     let lines: Vec<Line> = (passage.sentences().iter())
         .map(|sentence| Line { text: passage.sentence_text(sentence).to_string(), pause_after_ms: 0 })
@@ -156,6 +163,7 @@ fn play(arguments: &[String]) -> Result<(), String> {
         let _ = tell.send(status.clone());
     });
     player.set_engine(engine);
+    player.set_speed(speed);
     player.load(lines, 0);
     player.play(None);
     let started = Instant::now();
@@ -176,7 +184,7 @@ fn play(arguments: &[String]) -> Result<(), String> {
 }
 
 fn speak(arguments: &[String]) -> Result<(), String> {
-    let Options { voice, out, show_words, passage } = options(arguments)?;
+    let Options { voice, speed, out, show_words, passage } = options(arguments)?;
 
     let started = Instant::now();
     let engine = engine()?;
@@ -188,7 +196,7 @@ fn speak(arguments: &[String]) -> Result<(), String> {
     for sentence in passage.sentences() {
         let words = passage.sentence_text(sentence);
         let started = Instant::now();
-        let utterance: Utterance = engine.speak(words, &voice).map_err(|error| error.to_string())?;
+        let utterance: Utterance = engine.speak(words, &voice, speed).map_err(|error| error.to_string())?;
         let took = started.elapsed().as_secs_f64();
         work += took;
         first.get_or_insert(took);

@@ -16,7 +16,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use readaloud_core::narrate::{Narration, Next};
-use readaloud_core::speech::{SpeechEngine, Utterance, WordTiming};
+use readaloud_core::speech::{SpeechEngine, Speed, Utterance, WordTiming};
 
 pub use output::{Output, OutputError, Silent};
 pub use speakers::Speakers;
@@ -40,7 +40,7 @@ const FAILURES_IN_A_ROW: usize = 3;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextId(u64);
 
-/// One sentence to say, and the silence to leave after it.
+/// One sentence to say, and the silence to leave after it at normal speed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     pub text: String,
@@ -91,6 +91,7 @@ enum Command {
     Engine(Arc<dyn SpeechEngine>),
     Load { text: TextId, lines: Vec<Line>, start: usize },
     Voice(String),
+    Speed(Speed),
     Play(Option<usize>),
     Pause,
     RestAfter(Duration),
@@ -144,6 +145,12 @@ impl Player {
         self.send(Command::Voice(voice));
     }
 
+    /// Normal until this is called. It takes effect as a new voice does: the sentence being
+    /// heard is spoken again.
+    pub fn set_speed(&self, speed: Speed) {
+        self.send(Command::Speed(speed));
+    }
+
     /// Plays from `sentence`, or carries on from where it was when none is given.
     pub fn play(&self, sentence: Option<usize>) {
         self.send(Command::Play(sentence));
@@ -191,6 +198,7 @@ struct Worker<O, L> {
     lines: Vec<Line>,
     texts: Arc<[String]>,
     voice: String,
+    speed: Speed,
 
     output: Option<Box<dyn Output>>,
     /// The sentences given to the output and not finished. The first is being heard.
@@ -224,6 +232,7 @@ where
             lines: Vec::new(),
             texts: Arc::from([]),
             voice,
+            speed: Speed::NORMAL,
             output: None,
             sounding: VecDeque::new(),
             narration: None,
@@ -273,10 +282,13 @@ where
             Command::Voice(voice) => {
                 if voice != self.voice {
                     self.voice = voice;
-                    self.forget_sounds();
-                    if matches!(self.status, Status::Paused(_)) {
-                        self.set(Status::Paused(self.nothing_heard_yet()));
-                    }
+                    self.speak_anew();
+                }
+            }
+            Command::Speed(speed) => {
+                if speed != self.speed {
+                    self.speed = speed;
+                    self.speak_anew();
                 }
             }
             Command::Play(Some(sentence)) => {
@@ -316,6 +328,15 @@ where
                 };
                 self.set(Status::Paused(paused));
             }
+        }
+    }
+
+    /// What was made ready is not what is wanted any more: from the sentence being heard on,
+    /// all of it is spoken again.
+    fn speak_anew(&mut self) {
+        self.forget_sounds();
+        if matches!(self.status, Status::Paused(_)) {
+            self.set(Status::Paused(self.nothing_heard_yet()));
         }
     }
 
@@ -378,6 +399,7 @@ where
                 self.texts.clone(),
                 first,
                 self.voice.clone(),
+                self.speed,
                 SENTENCES_AHEAD,
             ));
         }
@@ -437,7 +459,7 @@ where
     fn give(&mut self, sentence: usize, utterance: Utterance, pause_ms: u32) {
         let Some(output) = self.output.as_mut() else { return };
         let Utterance { mut samples, sample_rate, words, .. } = utterance;
-        let silence = u64::from(pause_ms) * u64::from(sample_rate) / 1000;
+        let silence = u64::from(self.speed.shorten(pause_ms)) * u64::from(sample_rate) / 1000;
         samples.resize(samples.len() + usize::try_from(silence).unwrap_or(0), 0.0);
         let duration_ms =
             u32::try_from(samples.len() as u64 * 1000 / u64::from(sample_rate.max(1))).unwrap_or(u32::MAX);

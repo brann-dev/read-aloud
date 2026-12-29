@@ -26,7 +26,8 @@ the phone.
    spelling (`g2p-fallback`). Every word keeps its place in the text and in the tokens.
 3. **Audio.** `speech::kokoro` runs Kokoro-82M through ONNX Runtime. The model returns the
    audio and how long each token lasts; `timing` turns that into the start and end of
-   every word. Silence at the ends is cut to a fixed length.
+   every word. Silence at the ends is cut to a fixed length. The speed of listening is an
+   input of the model: the voice speaks faster and keeps its pitch.
 4. **Ahead of the listener.** `core::narrate::Narration` speaks sentences on a thread of
    its own and stays three ahead. `player::Player` keeps the sentence being heard and the
    next one in the sound output, so they join without a gap, and reports which sentence

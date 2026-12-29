@@ -300,6 +300,7 @@ impl Playback {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use readaloud_core::speech::Speed;
     use readaloud_library::{Failure, Kind, Progress as Kept, State};
     use serde_json::json;
 
@@ -396,6 +397,13 @@ mod tests {
         assert_eq!(Problem::from(&silent).kind, ProblemKind::NoSpeakers);
         let newer = LibraryError::Newer { found: 9, known: 1 };
         assert_eq!(Problem::from(&newer).kind, ProblemKind::LibraryNewer);
+    }
+
+    #[test]
+    fn the_window_offers_the_speeds_there_are() {
+        let speeds: Vec<String> = Speed::ALL.iter().map(Speed::to_string).collect();
+        let offered = format!("SPEEDS = [{}]", speeds.join(", "));
+        assert!(include_str!("../../src/backend/types.ts").contains(&offered), "{offered}");
     }
 
     #[test]

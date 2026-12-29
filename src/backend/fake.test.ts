@@ -88,6 +88,20 @@ test("without speakers playing fails, at the sentence that was asked for", async
   });
 });
 
+test("a new speed says the sentence again, and in less time", async () => {
+  const { backend, playbacks } = backendOf("ready");
+  await openText(backend, "One long enough sentence to change the speed in.");
+  await backend.play();
+  await vi.advanceTimersByTimeAsync(1000);
+  const before = playbacks.at(-1);
+  await backend.setSpeed(2);
+  expect(playbacks.at(-1)).toMatchObject({ state: "preparing", sentence: 0 });
+  await vi.advanceTimersByTimeAsync(700);
+  const durationMs = before?.state === "playing" ? before.durationMs / 2 : 0;
+  expect(playbacks.at(-1)).toMatchObject({ state: "playing", positionMs: 0, durationMs });
+  expect(await backend.speed()).toBe(2);
+});
+
 test("reading goes on into the next chapter, and says so before it says a sentence of it", async () => {
   const { backend } = backendOf("library");
   const said: string[] = [];

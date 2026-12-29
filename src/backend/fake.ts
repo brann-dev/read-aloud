@@ -68,6 +68,8 @@ export function createFakeBackend(options: FakeOptions): Backend {
     voices: async () => (download.state().state === "ready" ? VOICES : []),
     voice: async () => player.voice(),
     setVoice: async (id) => player.setVoice(id),
+    speed: async () => player.speed(),
+    setSpeed: async (speed) => player.setSpeed(speed),
 
     library: async () => library.state(),
     onLibrary: library.onChange,

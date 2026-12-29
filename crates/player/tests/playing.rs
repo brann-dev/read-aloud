@@ -1,5 +1,5 @@
 //! The player, heard through an output that plays nothing, with an engine that "speaks" a
-//! second for every letter.
+//! second for every letter, at normal speed.
 //!
 //! Nothing here depends on how quick the computer is. A test that lets a text play to its
 //! end uses an output twenty times faster than speakers, and asks only for what must have
@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use readaloud_core::speech::{SpeechEngine, SpeechError, Utterance, Voice, WordTiming};
+use readaloud_core::speech::{SpeechEngine, SpeechError, Speed, Utterance, Voice, WordTiming};
 use readaloud_player::{Line, Output, OutputError, Player, Problem, Silent, Status, TextId};
 
 #[derive(Default)]
@@ -40,13 +40,13 @@ impl SpeechEngine for Fake {
     fn voices(&self) -> &[Voice] {
         &[]
     }
-    fn speak(&self, text: &str, voice: &str) -> Result<Utterance, SpeechError> {
+    fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
         self.asked.lock().unwrap().push((text.to_string(), voice.to_string()));
         drop(self.answered.wait_while(self.thinking.lock().unwrap(), |thinking| *thinking).unwrap());
         if text.starts_with("fail") {
             return Err(SpeechError::Model("it would not speak".to_string()));
         }
-        let length = u32::try_from(text.len()).unwrap() * 1000;
+        let length = speed.shorten(u32::try_from(text.len()).unwrap() * 1000);
         Ok(Utterance {
             samples: vec![0.1; length as usize],
             sample_rate: 1000,
@@ -239,6 +239,10 @@ impl Stage {
     }
 }
 
+fn speed(factor: f64) -> Speed {
+    Speed::try_from(factor).unwrap()
+}
+
 fn played(statuses: &[Status]) -> Vec<usize> {
     statuses
         .iter()
@@ -378,6 +382,67 @@ fn a_new_voice_says_the_sentence_being_heard_again() {
     let said = |text: &str, voice: &str| (text.to_string(), voice.to_string());
     assert!(asked.contains(&said("bb", "first")));
     assert_eq!(asked[asked.len() - 2..], [said("bb", "second"), said("cc", "second")]);
+}
+
+#[test]
+fn a_new_speed_says_the_sentence_being_heard_again() {
+    let stage = held_stage(&["aa", "bb", "cc"]);
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    stage.forward(2500);
+    stage.until_playing(1);
+    stage.wait_for_sounds(3);
+    stage.player.set_speed(speed(2.0));
+    let seen = stage.until_playing(1);
+    let Some(Status::Playing(spoken)) = seen.last() else { unreachable!() };
+    assert_eq!((spoken.position_ms, spoken.duration_ms), (0, 1000));
+    assert_eq!(spoken.words, [WordTiming { text: 0..2, start_ms: 0, end_ms: 1000 }]);
+    stage.wait_for_sounds(5);
+    stage.forward(1000);
+    let seen = stage.until_playing(2);
+    let Some(Status::Playing(spoken)) = seen.last() else { unreachable!() };
+    assert_eq!(spoken.duration_ms, 1000, "and what follows is at that speed too");
+}
+
+#[test]
+fn a_new_speed_while_it_is_paused_leaves_it_paused_at_that_sentence() {
+    let stage = held_stage(&["aa", "bb"]);
+    stage.player.play(Some(1));
+    stage.until_playing(1);
+    stage.forward(700);
+    assert_eq!(stage.pause().position_ms, 700);
+    stage.player.set_speed(speed(0.8));
+    let seen = stage.until("the pause to change", |status| matches!(status, Status::Paused(_)));
+    let Some(Status::Paused(paused)) = seen.last() else { unreachable!() };
+    assert_eq!((paused.sentence, paused.position_ms, paused.duration_ms), (1, 0, 0));
+    stage.player.play(None);
+    let seen = stage.until_playing(1);
+    let Some(Status::Playing(spoken)) = seen.last() else { unreachable!() };
+    assert_eq!(spoken.duration_ms, 2500);
+}
+
+#[test]
+fn the_speed_it_has_already_changes_nothing() {
+    let stage = held_stage(&["aa"]);
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.player.set_speed(Speed::NORMAL);
+    stage.forward(1500);
+    assert_eq!(stage.pause().position_ms, 1500);
+    assert_eq!(stage.asked().len(), 1);
+}
+
+#[test]
+fn the_silence_after_a_sentence_is_shorter_at_a_higher_speed() {
+    let stage = stage(&[]);
+    stage.player.set_speed(speed(2.0));
+    let mut current = stage.current.lock().unwrap();
+    *current = Some(stage.player.load(vec![Line { text: "ab".to_string(), pause_after_ms: 300 }], 0));
+    drop(current);
+    stage.player.play(None);
+    let seen = stage.until_playing(0);
+    let Some(Status::Playing(spoken)) = seen.last() else { unreachable!() };
+    assert_eq!((spoken.duration_ms, spoken.words[0].end_ms), (1150, 1000));
 }
 
 #[test]

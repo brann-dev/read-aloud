@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use crate::speech::{SpeechEngine, SpeechError, Utterance};
+use crate::speech::{SpeechEngine, SpeechError, Speed, Utterance};
 
 /// One sentence, spoken or failed. A failed sentence does not end the narration: the
 /// next one follows.
@@ -38,13 +38,14 @@ pub struct Narration {
 }
 
 impl Narration {
-    /// Starts speaking `sentences` from number `first`, in `voice`, keeping up to `ahead`
-    /// finished sentences waiting.
+    /// Starts speaking `sentences` from number `first`, in `voice` and at `speed`, keeping up
+    /// to `ahead` finished sentences waiting.
     pub fn start(
         engine: Arc<dyn SpeechEngine>,
         sentences: Arc<[String]>,
         first: usize,
         voice: String,
+        speed: Speed,
         ahead: usize,
     ) -> Self {
         let (sender, prepared) = sync_channel(ahead.max(1));
@@ -52,7 +53,10 @@ impl Narration {
         let stopped = stop.clone();
         let worker = std::thread::Builder::new()
             .name("narration".to_string())
-            .spawn(move || speak_all(engine.as_ref(), &sentences, first, &voice, &sender, &stopped))
+            .spawn(move || {
+                let speak = |text: &str| engine.speak(text, &voice, speed);
+                speak_all(speak, &sentences, first, &sender, &stopped);
+            })
             .ok();
         Self { prepared: Some(prepared), stop, worker }
     }
@@ -83,10 +87,9 @@ impl Drop for Narration {
 }
 
 fn speak_all(
-    engine: &dyn SpeechEngine,
+    speak: impl Fn(&str) -> Result<Utterance, SpeechError>,
     sentences: &[String],
     first: usize,
-    voice: &str,
     sender: &SyncSender<Prepared>,
     stop: &AtomicBool,
 ) {
@@ -94,7 +97,7 @@ fn speak_all(
         if stop.load(Ordering::SeqCst) {
             return;
         }
-        let result = engine.speak(text, voice);
+        let result = speak(text);
         if stop.load(Ordering::SeqCst) || sender.send(Prepared { sentence, result }).is_err() {
             return;
         }
@@ -123,7 +126,7 @@ mod tests {
         fn voices(&self) -> &[Voice] {
             &[]
         }
-        fn speak(&self, text: &str, voice: &str) -> Result<Utterance, SpeechError> {
+        fn speak(&self, text: &str, voice: &str, _speed: Speed) -> Result<Utterance, SpeechError> {
             self.spoken.fetch_add(1, Ordering::SeqCst);
             if text == "fail" {
                 return Err(SpeechError::UnknownVoice(voice.to_string()));
@@ -145,7 +148,8 @@ mod tests {
 
     #[test]
     fn sentences_come_in_order_and_then_it_is_finished() {
-        let narration = Narration::start(Arc::new(Fake::default()), texts(5), 0, "v".to_string(), 2);
+        let narration =
+            Narration::start(Arc::new(Fake::default()), texts(5), 0, "v".to_string(), Speed::NORMAL, 2);
         for expected in 0..5 {
             match narration.next(LONG) {
                 Next::Ready(prepared) => {
@@ -160,7 +164,8 @@ mod tests {
 
     #[test]
     fn it_can_start_in_the_middle() {
-        let narration = Narration::start(Arc::new(Fake::default()), texts(5), 3, "v".to_string(), 2);
+        let narration =
+            Narration::start(Arc::new(Fake::default()), texts(5), 3, "v".to_string(), Speed::NORMAL, 2);
         let Next::Ready(prepared) = narration.next(LONG) else { panic!("expected a sentence") };
         assert_eq!(prepared.sentence, 3);
     }
@@ -168,7 +173,7 @@ mod tests {
     #[test]
     fn it_waits_when_it_is_far_enough_ahead() {
         let engine = Arc::new(Fake::default());
-        let narration = Narration::start(engine.clone(), texts(50), 0, "v".to_string(), 3);
+        let narration = Narration::start(engine.clone(), texts(50), 0, "v".to_string(), Speed::NORMAL, 3);
         std::thread::sleep(Duration::from_millis(200));
         // Three wait in the queue and one more is spoken and held until there is room.
         assert_eq!(engine.spoken.load(Ordering::SeqCst), 4);
@@ -180,7 +185,8 @@ mod tests {
     #[test]
     fn a_sentence_that_fails_is_reported_and_the_next_one_follows() {
         let sentences: Arc<[String]> = ["one", "fail", "three"].map(String::from).into();
-        let narration = Narration::start(Arc::new(Fake::default()), sentences, 0, "v".to_string(), 2);
+        let narration =
+            Narration::start(Arc::new(Fake::default()), sentences, 0, "v".to_string(), Speed::NORMAL, 2);
         let results: Vec<bool> = (0..3)
             .map(|_| match narration.next(LONG) {
                 Next::Ready(prepared) => prepared.result.is_ok(),
@@ -193,7 +199,7 @@ mod tests {
     #[test]
     fn dropping_it_ends_the_work() {
         let engine = Arc::new(Fake::default());
-        let narration = Narration::start(engine.clone(), texts(1000), 0, "v".to_string(), 2);
+        let narration = Narration::start(engine.clone(), texts(1000), 0, "v".to_string(), Speed::NORMAL, 2);
         std::thread::sleep(Duration::from_millis(100));
         drop(narration);
         let spoken = engine.spoken.load(Ordering::SeqCst);
@@ -204,7 +210,8 @@ mod tests {
 
     #[test]
     fn nothing_to_say_is_finished_at_once() {
-        let narration = Narration::start(Arc::new(Fake::default()), Arc::from([]), 0, "v".to_string(), 2);
+        let narration =
+            Narration::start(Arc::new(Fake::default()), Arc::from([]), 0, "v".to_string(), Speed::NORMAL, 2);
         assert!(matches!(narration.next(LONG), Next::Finished));
     }
 }

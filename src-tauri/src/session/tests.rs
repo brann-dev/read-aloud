@@ -319,3 +319,34 @@ fn a_text_can_be_opened_before_the_voices_are_there() {
     stage.until("the failure", |event| matches!(event, Event::Playback(Playback::Failed { .. })));
     assert_eq!(progress(&stage, id), Progress::NotStarted);
 }
+
+#[test]
+fn a_new_speed_is_heard_from_this_sentence_on_and_kept_for_the_next_start() {
+    let folder = Folder::new("speed");
+    {
+        let stage = stage(&folder);
+        assert_eq!(stage.session.speed(), Speed::NORMAL);
+        let id = add_book(&stage, "Book", &["Abcd. Efgh."]);
+        stage.session.open(id).unwrap();
+        stage.session.play(None);
+        stage.until_playing(0, 0);
+        stage.session.set_speed(2.0).unwrap();
+        stage.until_playing(0, 0);
+        let Playback::Playing(spoken) = stage.session.playback() else { panic!("it plays") };
+        assert_eq!((spoken.position_ms, spoken.duration_ms, spoken.words[0].end_ms), (0, 2500, 2500));
+
+        assert!(stage.session.set_speed(2.5).is_err());
+        assert_eq!(stage.session.speed().factor(), 2.0);
+        // What is said about lengths stays at normal speed.
+        let document = stage.session.view(id, None).unwrap();
+        assert_eq!(document.sentences[0].estimated_ms, 5 * 57);
+    }
+    let stage = stage(&folder);
+    assert_eq!(stage.session.speed().factor(), 2.0);
+    let id = stage.session.library().unwrap().entries[0].id;
+    stage.session.open(id).unwrap();
+    stage.session.play(None);
+    stage.until_playing(0, 0);
+    let Playback::Playing(spoken) = stage.session.playback() else { panic!("it plays") };
+    assert_eq!(spoken.duration_ms, 2500);
+}

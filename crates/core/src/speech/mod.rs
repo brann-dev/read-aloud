@@ -4,12 +4,15 @@
 //! the one implementation so far ([`kokoro::Kokoro`]).
 
 pub mod kokoro;
+mod speed;
 
 use std::ops::Range;
 
 use serde::Serialize;
 
 use crate::runtime::RuntimeError;
+
+pub use speed::{NoSuchSpeed, Speed};
 
 /// A model that speaks.
 pub trait SpeechEngine: Send + Sync {
@@ -25,7 +28,11 @@ pub trait SpeechEngine: Send + Sync {
 
     /// Speaks one sentence. `voice` is a [`Voice::id`]. A text with nothing to say in it
     /// (only punctuation, say) gives an utterance with no samples, not an error.
-    fn speak(&self, text: &str, voice: &str) -> Result<Utterance, SpeechError>;
+    ///
+    /// At another speed than normal the voice speaks faster or slower and keeps its pitch,
+    /// and its silences are shorter or longer in the same measure. The words' times are those
+    /// of the audio that is returned.
+    fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError>;
 }
 
 /// A voice of a speech engine.

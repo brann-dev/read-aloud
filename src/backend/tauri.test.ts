@@ -17,6 +17,8 @@ test("every call is the command and the arguments of the contract", async () => 
   await backend.voices();
   await backend.voice();
   await backend.setVoice("af_heart");
+  await backend.speed();
+  await backend.setSpeed(1.5);
   await backend.library();
   await backend.addText("Hello.");
   await backend.addText("Hello.", "A title");
@@ -39,6 +41,8 @@ test("every call is the command and the arguments of the contract", async () => 
     ["voices", {}],
     ["voice", {}],
     ["set_voice", { id: "af_heart" }],
+    ["speed", {}],
+    ["set_speed", { speed: 1.5 }],
     ["library", {}],
     ["add_text", { text: "Hello." }],
     ["add_text", { text: "Hello.", title: "A title" }],

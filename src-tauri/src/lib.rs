@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use readaloud_core::runtime::OnnxRuntime;
+use readaloud_core::speech::Speed;
 use readaloud_library::DocumentId;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
@@ -53,6 +54,16 @@ fn voice(session: Held<'_>) -> String {
 #[tauri::command]
 fn set_voice(session: Held<'_>, id: String) -> Result<(), Problem> {
     session.set_voice(&id)
+}
+
+#[tauri::command]
+fn speed(session: Held<'_>) -> Speed {
+    session.speed()
+}
+
+#[tauri::command]
+fn set_speed(session: Held<'_>, speed: f64) -> Result<(), Problem> {
+    session.set_speed(speed)
 }
 
 // What reads or writes the library is `async`: on a thread of its own and not the window's,
@@ -183,6 +194,8 @@ pub fn run() -> Result<(), tauri::Error> {
             voices,
             voice,
             set_voice,
+            speed,
+            set_speed,
             library,
             add_text,
             add_story,

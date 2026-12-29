@@ -16,6 +16,10 @@ export type Voice = {
   speaker: "woman" | "man";
 };
 
+/** The speeds of reading, as many times faster than normal. */
+export const SPEEDS = [0.8, 1, 1.2, 1.5, 1.75, 2] as const;
+export type Speed = (typeof SPEEDS)[number];
+
 /** Something went wrong. The screens choose the words from `kind`; `detail` is for a report. */
 export type Problem = {
   kind:
@@ -89,7 +93,11 @@ export type Sentence = {
   text: string;
   /** Which paragraph of the chapter it is in, from 0. Sentences of one paragraph follow each other. */
   paragraph: number;
-  /** A guess at how long it takes to say at normal speed, until it has been spoken. */
+  /**
+   * A guess at how long it takes to say, until it has been spoken. This one and every other
+   * guess at a length (`estimatedMs`, `leftMs`) is at normal speed, whatever the speed is:
+   * the screens divide by the speed to show a time.
+   */
   estimatedMs: number;
 };
 
@@ -133,7 +141,10 @@ export type Word = {
   endMs: number;
 };
 
-/** A sentence that has audio: which one, how far into it, and its words. */
+/**
+ * A sentence that has audio: which one, how far into it, and its words. These times are
+ * measured in that audio, at the speed it is spoken with: nothing is to be divided.
+ */
 export type Spoken = Place & {
   /** How far into the sentence the voice was when this was sent. */
   positionMs: number;
@@ -165,6 +176,9 @@ export interface Backend {
   voice(): Promise<string>;
   /** Takes effect from the sentence being spoken: it is spoken again in the new voice. */
   setVoice(id: string): Promise<void>;
+  speed(): Promise<Speed>;
+  /** Takes effect as a new voice does, and is kept for the next start. */
+  setSpeed(speed: Speed): Promise<void>;
 
   library(): Promise<Library>;
   /**
@@ -222,6 +236,8 @@ export interface Backend {
  * | voices      | `voices`      |                                        |
  * | voice       | `voice`       |                                        |
  * | setVoice    | `set_voice`   | `{ id }`                               |
+ * | speed       | `speed`       |                                        |
+ * | setSpeed    | `set_speed`   | `{ speed }`                            |
  * | library     | `library`     |                                        |
  * | addText     | `add_text`    | `{ text }` or `{ text, title }`        |
  * | addStory    | `add_story`   |                                        |

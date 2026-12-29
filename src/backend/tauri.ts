@@ -10,6 +10,7 @@ import type {
   Playback,
   Reading,
   Setup,
+  Speed,
   Unsubscribe,
   Voice,
 } from "./types";
@@ -50,6 +51,8 @@ export function createTauriBackend(): Backend {
     voices: () => invoke<Voice[]>("voices"),
     voice: () => invoke<string>("voice"),
     setVoice: (id) => invoke<void>("set_voice", { id }),
+    speed: () => invoke<Speed>("speed"),
+    setSpeed: (speed) => invoke<void>("set_speed", { speed }),
 
     library: () => current<Library>("library"),
     onLibrary: (listener) => subscribe<Library>(TAURI_EVENTS.library, listener),

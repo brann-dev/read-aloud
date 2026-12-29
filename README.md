@@ -11,7 +11,7 @@ voices (99 MB) download on first start.
 | Milestone | |
 | --- | --- |
 | 1. Paste text, hear it, from installers built by CI | built; each installer is installed and tried by the Build workflow, and is in its run to download |
-| 2. Library, voice picker with samples, the whole first-run flow | the library is there behind the screens; the screens are not started |
+| 2. Library, voice picker with samples, the whole first-run flow | the library and the speed of reading are there behind the screens; the screens are not started |
 | 3. EPUB and web articles | not started |
 | 4. Listening on a phone | not started |
 | 5. PDF and Word, auto-update, export | not started |
@@ -41,7 +41,7 @@ The core without a window, `cargo run --release -p readaloud-cli --` and then:
 | | |
 | --- | --- |
 | `fetch` | Downloads the voices into `vendor/models`. |
-| `speak --out out.wav "Some text."` | Speaks to a WAV file and says how fast it was. `--voice ID`, `--words` for the time of every word, `--file` for a text file. |
+| `speak --out out.wav "Some text."` | Speaks to a WAV file and says how fast it was. `--voice ID`, `--speed N` (0.8, 1, 1.2, 1.5, 1.75 or 2), `--words` for the time of every word, `--file` for a text file. |
 | `play "Some text."` | Through the speakers, as the app does. |
 | `voices` | Lists them. |
 

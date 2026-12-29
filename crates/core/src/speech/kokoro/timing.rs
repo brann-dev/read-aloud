@@ -1,8 +1,8 @@
 //! From the model's durations to the time of every word.
 //!
-//! Kokoro predicts, for every sound it is given, how many frames that sound lasts. The
-//! audio it returns is those frames in order, so the place of a sound in the audio is its
-//! share of the frames before it.
+//! Kokoro predicts, for every sound it is given, how long that sound lasts. It divides that
+//! by the speed, and rounds it to whole frames ([`frames`]). The audio it returns is those
+//! frames in order, so the place of a sound in the audio is its share of the frames before it.
 //!
 //! A sound is heard a little before its frames begin. Kokoro's own code takes three
 //! frames (75 ms) off the silence at the start for that, and so does this: without it
@@ -16,9 +16,18 @@ use crate::speech::samples_to_ms;
 /// allows.
 const EARLY_FRAMES: f32 = 3.0;
 
+/// How many frames of the audio a sound gets, from the duration the model returns for it.
+///
+/// The model returns the duration as it was before it rounded it itself, to the nearest even
+/// number for a half and never to less than one. The audio is made of the rounded ones: going
+/// by the others puts words up to 60 ms elsewhere at normal speed, and up to 0.2 s at others.
+pub(crate) fn frames(duration: f32) -> f32 {
+    duration.round_ties_even().max(1.0)
+}
+
 /// The start and end of each span, in milliseconds from the start of the audio.
 ///
-/// `durations` has one entry for every token the model was given, the padding token at
+/// `durations`, in frames, has one entry for every token the model was given, the padding token at
 /// each end included; `spans` are ranges of tokens counted without that padding. A span
 /// that reaches past the durations gets the end of the audio.
 pub(crate) fn word_times(
@@ -57,6 +66,28 @@ mod tests {
         let durations = [0.0, 1.0, 1.0, 1.0, 3.0, 1.0, 1.0, 2.0];
         let times = word_times(&durations, 24_000, 24_000, &[0..2, 3..6]);
         assert_eq!(times, [(0, 200), (300, 800)]);
+    }
+
+    #[test]
+    fn a_sound_gets_whole_frames_and_at_least_one_as_the_model_does_it() {
+        let rounded: Vec<f32> = [0.2, 0.5, 1.5, 2.4, 2.5, 3.5, 7.0].into_iter().map(frames).collect();
+        assert_eq!(rounded, [1.0, 1.0, 2.0, 2.0, 2.0, 4.0, 7.0]);
+    }
+
+    #[test]
+    fn words_are_where_the_audio_has_them_at_every_speed() {
+        // As the model gives them: a silence, a word of five sounds, a space, a word of three.
+        let normal = [11.6_f32, 2.4, 0.9, 3.2, 1.4, 2.7, 1.8, 2.2, 3.6, 4.4, 17.9];
+        for speed in crate::speech::Speed::ALL {
+            let frames: Vec<f32> =
+                normal.iter().map(|duration| frames(duration / speed.factor() as f32)).collect();
+            let samples = 600 * frames.iter().sum::<f32>() as usize;
+            let times = word_times(&frames, samples, 24_000, &[0..5, 6..9]);
+            // A frame is 25 ms, and a word is heard three frames early.
+            let before = |sounds: usize| (frames[..sounds].iter().sum::<f32>() as u32 - 3) * 25;
+            assert_eq!(times, [(before(1), before(6)), (before(7), before(10))], "at {speed}");
+            assert!(times[1].1 <= samples_to_ms(samples, 24_000), "at {speed}");
+        }
     }
 
     #[test]

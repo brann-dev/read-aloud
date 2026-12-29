@@ -21,10 +21,10 @@ use ort::value::Tensor;
 use self::phonemes::{Phonemized, Phonemizer};
 use self::voices::{STYLE_WIDTH, VoicePack};
 use crate::runtime::OnnxRuntime;
-use crate::speech::{Accent, Speaker, SpeechEngine, SpeechError, Utterance, Voice, WordTiming};
+use crate::speech::{Accent, Speaker, SpeechEngine, SpeechError, Speed, Utterance, Voice, WordTiming};
 
 /// The silence kept around a sentence, and where a long sentence was spoken in two parts.
-/// Two sentences in a row are then 0.4 s apart.
+/// Two sentences in a row are then 0.4 s apart. These are at normal speed.
 const SILENCE_BEFORE_MS: u32 = 100;
 const SILENCE_AFTER_MS: u32 = 300;
 const SILENCE_INSIDE_MS: u32 = 200;
@@ -129,7 +129,9 @@ impl Kokoro {
         std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 4)
     }
 
-    fn run(&self, tokens: &[i64], style: &[f32]) -> Result<(Vec<f32>, Vec<f32>), SpeechError> {
+    /// The audio, and how many frames of it each token has, the padding token at each end
+    /// included.
+    fn run(&self, tokens: &[i64], style: &[f32], speed: Speed) -> Result<(Vec<f32>, Vec<f32>), SpeechError> {
         let failed = |error: ort::Error| SpeechError::Model(error.to_string());
         let mut padded = Vec::with_capacity(tokens.len() + 2);
         padded.push(0);
@@ -137,21 +139,15 @@ impl Kokoro {
         padded.push(0);
         let input_ids = Tensor::from_array(([1, padded.len()], padded)).map_err(failed)?;
         let style = Tensor::from_array(([1, STYLE_WIDTH], style.to_vec())).map_err(failed)?;
-        let speed = Tensor::from_array(([1], vec![1.0_f32])).map_err(failed)?;
+        let speed = Tensor::from_array(([1], vec![speed.factor() as f32])).map_err(failed)?;
 
         let mut session = self.session.lock().map_err(|_| poisoned())?;
         let outputs = session
             .run(ort::inputs!["input_ids" => input_ids, "style" => style, "speed" => speed])
             .map_err(failed)?;
         let (_, waveform) = outputs["waveform"].try_extract_tensor::<f32>().map_err(failed)?;
-        let durations = match outputs["durations"].try_extract_tensor::<f32>() {
-            Ok((_, durations)) => durations.to_vec(),
-            Err(_) => {
-                let (_, durations) = outputs["durations"].try_extract_tensor::<i64>().map_err(failed)?;
-                durations.iter().map(|&frames| frames as f32).collect()
-            }
-        };
-        Ok((waveform.to_vec(), durations))
+        let (_, durations) = outputs["durations"].try_extract_tensor::<f32>().map_err(failed)?;
+        Ok((waveform.to_vec(), durations.iter().copied().map(timing::frames).collect()))
     }
 }
 
@@ -168,7 +164,7 @@ impl SpeechEngine for Kokoro {
         &self.voices
     }
 
-    fn speak(&self, text: &str, voice: &str) -> Result<Utterance, SpeechError> {
+    fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
         let unknown = || SpeechError::UnknownVoice(voice.to_string());
         let pack = self.packs.get(voice).ok_or_else(unknown)?;
         let accent = self.voices.iter().find(|known| known.id == voice).ok_or_else(unknown)?.accent;
@@ -186,7 +182,7 @@ impl SpeechEngine for Kokoro {
         let pieces = phonemes::pieces(&spoken);
         for (number, piece) in pieces.iter().enumerate() {
             let tokens = &spoken.tokens[piece.clone()];
-            let (samples, durations) = self.run(tokens, pack.style(tokens.len()))?;
+            let (samples, durations) = self.run(tokens, pack.style(tokens.len()), speed)?;
             let words: Vec<_> = spoken.words.iter().filter(|word| inside(&word.tokens, piece)).collect();
             let spans: Vec<Range<usize>> = words
                 .iter()
@@ -209,7 +205,7 @@ impl SpeechEngine for Kokoro {
             // Where a long sentence was cut in two, that would be a pause nobody wrote.
             let before = if number == 0 { SILENCE_BEFORE_MS } else { SILENCE_INSIDE_MS / 2 };
             let after = if number + 1 == pieces.len() { SILENCE_AFTER_MS } else { SILENCE_INSIDE_MS / 2 };
-            part.trim_silence(before, after);
+            part.trim_silence(speed.shorten(before), speed.shorten(after));
 
             let offset_ms = utterance.duration_ms();
             utterance.words.extend(part.words.into_iter().map(|word| WordTiming {

@@ -2,7 +2,7 @@
 import type { createLibrary } from "./fakeLibrary";
 import { observable } from "./fakeState";
 import { sayWords } from "./fakeText";
-import type { Document, Place, Playback, Reading, Sentence, Spoken } from "./types";
+import type { Document, Place, Playback, Reading, Sentence, Speed, Spoken } from "./types";
 
 export type PlayerOptions = { slow: boolean; noSpeakers: boolean };
 
@@ -19,6 +19,7 @@ export function createPlayer({ slow, noSpeakers }: PlayerOptions, library: Shelf
   const playback = observable<Playback>({ state: "idle", ...START });
   let chapters: readonly { sentences: readonly Sentence[] }[] = [];
   let voice = "af_heart";
+  let speed: Speed = 1;
   /** The one thing that happens next: a sentence is ready, or it has been said. */
   let next: ReturnType<typeof setTimeout> | undefined;
   /** When the sentence being said started, as if it had never been paused. */
@@ -46,7 +47,7 @@ export function createPlayer({ slow, noSpeakers }: PlayerOptions, library: Shelf
   }
 
   function ready(place: Place): Spoken {
-    return { ...only(place), positionMs: 0, ...sayWords(sentenceAt(place)?.text ?? "") };
+    return { ...only(place), positionMs: 0, ...sayWords(sentenceAt(place)?.text ?? "", speed) };
   }
 
   function speak(spoken: Spoken): void {
@@ -95,9 +96,8 @@ export function createPlayer({ slow, noSpeakers }: PlayerOptions, library: Shelf
     }
   }
 
-  function setVoice(id: string): void {
-    if (id === voice) return;
-    voice = id;
+  /** With another voice or at another speed, the sentence is said again. */
+  function speakAnew(): void {
     const now = playback.get();
     if (now.state === "playing" || now.state === "preparing") prepare(now);
     else if (now.state === "paused") say({ state: "paused", ...notReady(now) });
@@ -112,7 +112,17 @@ export function createPlayer({ slow, noSpeakers }: PlayerOptions, library: Shelf
     reading: reading.get,
     onReading: reading.onChange,
     voice: () => voice,
-    setVoice,
+    setVoice: (id: string): void => {
+      if (id === voice) return;
+      voice = id;
+      speakAnew();
+    },
+    speed: () => speed,
+    setSpeed: (chosen: Speed): void => {
+      if (chosen === speed) return;
+      speed = chosen;
+      speakAnew();
+    },
     open: (id: number): Document => {
       const document = library.document(id);
       clearTimeout(next);
