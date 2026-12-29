@@ -1,0 +1,127 @@
+# User flows
+
+Three flows are designed here: first run, adding something to listen to, and the player.
+The wireframes in [wireframes/](wireframes/) draw each of them in three directions.
+
+## Rules every screen follows
+
+- **Words.** The app never says "model", "inference", "GPU", "synthesis", "cache" or shows a
+  stack trace. It says "voice", "getting ready", "this computer". An error says what happened
+  and what to do next, and offers the next step as a button.
+- **Nothing blocks on a download.** The voice samples in the voice picker are recordings
+  shipped inside the installer, so they play at once. The voice download (99 MB) runs
+  behind the first-run screens.
+- **Honest progress.** Wherever something takes time the screen says how far it is, in the
+  unit a person cares about ("2 minutes of 14 ready", not a percentage of an unknown).
+- **Keyboard first.** Every action has a key and a visible focus ring; the tab order follows
+  the reading order. Space plays and pauses everywhere except inside a text field.
+- **Screen readers.** Every control has a name and a state. The app does not announce the
+  text it is speaking (the narration and the screen reader would talk over each other); it
+  announces state changes: "Playing", "Paused", "Ready to play", "Added: TITLE".
+- **Text size and contrast.** Text size has four steps, set in the player and remembered.
+  Light and dark follow the system, with a high-contrast variant of each.
+
+## 1. First run
+
+Goal: from opening the app to hearing audio in under two minutes, with no decision that
+needs knowledge.
+
+| Step | The person sees | The person does | Behind the screen |
+| --- | --- | --- | --- |
+| 1. Welcome | The name, one line ("Listen to anything you'd rather not read."), one reassurance ("Everything stays on this computer.") and one button, **Get started**. Under it, small: "Sets up the voices first: 99 MB, about a minute." | Presses **Get started** | The voice download starts. It resumes by itself after an interruption. |
+| 2. Pick a voice | Six voices as large rows or cards: a name, four words on how it sounds ("Warm, unhurried, American"), and a play button. One is preselected. A quiet line at the foot: "Getting the voices ready: 38 of 99 MB". | Plays samples, picks one, presses **Use this voice** | Samples are shipped recordings. The choice is saved; it can be changed in the player at any time. |
+| 3. Add the first thing | "What would you like to hear?" A drop area ("Drop a file here"), **Choose a file**, **Paste text**, **Paste a link**, and a way out for the curious: **Try a short story** (a sample that ships with the app). | Drops a file, or picks one of the four | The document is read in. If the voices are still downloading, this goes on meanwhile. |
+| 4. Player | The document's text with **Play** in focus. If the voices are not there yet: "Almost ready: 80 of 99 MB", and Play enables itself. | Presses Play (or Space) | The first sentence is spoken within a few seconds; the rest is prepared ahead of the listener. |
+
+What can go wrong, and what the screen says:
+
+| Situation | Message | Button |
+| --- | --- | --- |
+| No internet at step 1 or 2 | "The voices couldn't be downloaded. Check that this computer is online." | **Try again** |
+| The download stops half way | Nothing. It carries on by itself; after three failed tries the message above appears. | |
+| Not enough disk space | "There isn't enough free space for the voices (99 MB needed)." | **Try again** |
+| The file is damaged after download | Nothing: it is fetched again once. Then: "The voices arrived damaged twice. Try again later." | **Try again** |
+
+The first run happens once. After it the app opens on the library, or on the document that
+was open last.
+
+## 2. Add
+
+Goal: any of the ways a person might think of works, and the thing is in the library the
+moment they let go.
+
+Ways in, all leading to the same result:
+
+- **Drop** one or more files anywhere on the window. The whole window shows "Drop to add".
+- **Add** in the library opens a small sheet with three choices: **Choose a file**,
+  **Paste text**, **Paste a link**.
+- **Paste** (Ctrl+V or Cmd+V) in the library, with text or a link on the clipboard, opens
+  that sheet with the text or link already in it. Nothing is added without a press of **Add**.
+- Opening a file with the app from the file manager.
+
+| Step | The person sees | Behind the screen |
+| --- | --- | --- |
+| 1. Choose | The sheet. For pasted text: a large text field, and a title field filled in from the first line. For a link: one field, and **Add**. | |
+| 2. Added | The sheet closes. The new item is at the top of the library with its title and "Reading it in…". One item opens in the player by itself; several stay in the library. | The text is taken out of the file or page, cleaned and split into chapters and sentences. |
+| 3. Ready | The item shows its length ("14 min") and where it came from ("PDF", "nytimes.com"). | The first minutes are prepared, so Play starts at once. |
+
+What can go wrong:
+
+| Situation | Message on the item | Button |
+| --- | --- | --- |
+| A file type the app cannot read | "This kind of file can't be opened here. PDF, EPUB, Word, Markdown and text files can." | **Remove** |
+| A copy-protected e-book | "This book is copy-protected by the shop it came from, so it can't be opened here." | **Remove** |
+| A PDF that is pictures of pages | "This PDF is made of pictures of pages. Reading those isn't possible yet." | **Remove** |
+| A link with no article on it (a login page, a paywall, a video) | "No article was found on that page. You can copy the text there and paste it instead." | **Paste text**, **Remove** |
+| The page could not be reached | "That page couldn't be reached. Check the link and that this computer is online." | **Try again**, **Remove** |
+| An empty file or empty paste | "There are no words in this to read." | **Remove** |
+
+A failed item stays in the library with its message until it is removed: nothing disappears
+without the person's doing.
+
+## 3. Player
+
+Goal: a person presses Play and listens, for an hour, without touching anything; and when
+they do want to move, the text is the map.
+
+**What is on the screen**
+
+- **The text**, in a readable column. The sentence being spoken is marked, and inside it the
+  word being spoken. The view follows the voice; scrolling by hand stops the following, and
+  a **Back to where it's reading** button brings it back.
+- **Pressing any sentence** starts reading from there.
+- **Transport:** back one sentence, play or pause, forward one sentence.
+- **Progress:** a bar for the whole document with chapter marks, time gone and time left
+  ("12:40 · 31 min left"). A lighter fill shows how far ahead the audio is ready.
+- **Speed:** 0.8×, 1×, 1.2×, 1.5×, 1.75×, 2×.
+- **Voice:** the current voice's name; pressing it opens the voice picker of the first run.
+  A change applies from the next sentence.
+- **Sleep timer:** off, 15, 30, 45, 60 minutes, or "end of chapter". The last minute fades.
+- **Text size** (four steps) and, for a document with chapters, **Chapters**.
+- **Back to the library.** The place is remembered for every document.
+
+**Keys**
+
+| Key | Does |
+| --- | --- |
+| Space | Play or pause |
+| Left, Right | Back or forward one sentence |
+| Shift+Left, Shift+Right | Back or forward one paragraph |
+| Up, Down | Faster, slower |
+| Ctrl/Cmd +, − | Larger or smaller text |
+| Escape | Back to the library |
+
+**States**
+
+| State | What the person sees |
+| --- | --- |
+| Ready | Play in focus, the first sentence marked. |
+| Playing | The mark moves with the voice. Pause in place of Play. |
+| Catching up | On a slow computer or at 2× the voice can run out of prepared audio. The play button shows a quiet progress ring and "Catching up…", then carries on by itself. Nothing needs pressing. |
+| Preparing a long document | The lighter fill on the bar grows. Jumping far ahead of it shows "Catching up…" for a few seconds. |
+| Finished | "The end." with **Listen again** and **Back to the library**; the next item in the library is offered if there is one. |
+| Voices not downloaded yet (first run only) | "Almost ready: 80 of 99 MB" in place of Play. |
+
+**On a phone** (the same screens, served to the phone's browser, milestone 4) the player is
+one column: the text, and the transport in reach of a thumb at the foot. The phone's lock
+screen shows the title with play, pause and skip.

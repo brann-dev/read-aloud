@@ -1,0 +1,2130 @@
+[
+ {
+  "word": "Smith",
+  "phonemes": "smˈɪθ"
+ },
+ {
+  "word": "Johnson",
+  "phonemes": "ʤˈɒnsᵊn"
+ },
+ {
+  "word": "Nguyen",
+  "phonemes": "əŋɡˈɛn"
+ },
+ {
+  "word": "Patel",
+  "phonemes": "pˈatᵊl"
+ },
+ {
+  "word": "Kowalski",
+  "phonemes": "kˌWəlskˈiː"
+ },
+ {
+  "word": "Wojciechowski",
+  "phonemes": "wˌQʤɪʧˈWski"
+ },
+ {
+  "word": "Szymanski",
+  "phonemes": "sɪmˈanski"
+ },
+ {
+  "word": "Brzezinski",
+  "phonemes": "bɹtsɪzˈiːnski"
+ },
+ {
+  "word": "Krzyzewski",
+  "phonemes": "kɹˈɪzswɪski"
+ },
+ {
+  "word": "Garcia",
+  "phonemes": "ɡˈɑːsɪə"
+ },
+ {
+  "word": "Rodriguez",
+  "phonemes": "ɹˈQdɹɪɡz"
+ },
+ {
+  "word": "Hernandez",
+  "phonemes": "hˈɜːnəndɛz"
+ },
+ {
+  "word": "Gutierrez",
+  "phonemes": "ɡˈuːtɪɹɛz"
+ },
+ {
+  "word": "Villanueva",
+  "phonemes": "vˌɪlənjˈuːvə"
+ },
+ {
+  "word": "Echeverria",
+  "phonemes": "ˌɛkɪvəɹˈɪə"
+ },
+ {
+  "word": "Ferreira",
+  "phonemes": "fɛɹˈɛːɹə"
+ },
+ {
+  "word": "Goncalves",
+  "phonemes": "ɡˈɒŋkᵊlvz"
+ },
+ {
+  "word": "Oliveira",
+  "phonemes": "ˌɒlɪvˈɛːɹə"
+ },
+ {
+  "word": "Magalhaes",
+  "phonemes": "mˌaɡəlhˈiːz"
+ },
+ {
+  "word": "Rossi",
+  "phonemes": "ɹˈɒsi"
+ },
+ {
+  "word": "Giordano",
+  "phonemes": "ʤˌɔːdənˈɑːnQ"
+ },
+ {
+  "word": "Castiglione",
+  "phonemes": "kˌastɪɡlˈIQn"
+ },
+ {
+  "word": "Mastroianni",
+  "phonemes": "mˌastɹQˈiːəni"
+ },
+ {
+  "word": "Schwarzenegger",
+  "phonemes": "ʃvˈɑːtsˌɛŋə"
+ },
+ {
+  "word": "Schroeder",
+  "phonemes": "ʃɹˈuːdə"
+ },
+ {
+  "word": "Schumacher",
+  "phonemes": "ʃuːmˈaʧə"
+ },
+ {
+  "word": "Nietzsche",
+  "phonemes": "nˈiːʧə"
+ },
+ {
+  "word": "Kirchner",
+  "phonemes": "kˈɜːʧnə"
+ },
+ {
+  "word": "Vandenberg",
+  "phonemes": "vˈandənbəːɡ"
+ },
+ {
+  "word": "Vanderbilt",
+  "phonemes": "vˈandəbˌɪlt"
+ },
+ {
+  "word": "Hoogendijk",
+  "phonemes": "hˈuːʤəndIk"
+ },
+ {
+  "word": "Dijkstra",
+  "phonemes": "dɪʤkstɹˈɑː"
+ },
+ {
+  "word": "Huygens",
+  "phonemes": "hˈIɡᵊnz"
+ },
+ {
+  "word": "Bjornsson",
+  "phonemes": "bˈɑːnsɒn"
+ },
+ {
+  "word": "Gudmundsdottir",
+  "phonemes": "ɡˈʌdmˌʌndɒtə"
+ },
+ {
+  "word": "Sorensen",
+  "phonemes": "sˈɔːnzᵊn"
+ },
+ {
+  "word": "Lindqvist",
+  "phonemes": "lˈɪndkwɪst"
+ },
+ {
+  "word": "Kierkegaard",
+  "phonemes": "kˈɪəkɛɡɑːd"
+ },
+ {
+  "word": "Ibrahimovic",
+  "phonemes": "ˌɪbɹəhɪmˈuːvɪk"
+ },
+ {
+  "word": "Djokovic",
+  "phonemes": "ʤɒkˈɒvɪk"
+ },
+ {
+  "word": "Milosevic",
+  "phonemes": "mˌɪləsˈiːvɪk"
+ },
+ {
+  "word": "Tchaikovsky",
+  "phonemes": "tʧˈIkQfski"
+ },
+ {
+  "word": "Rachmaninoff",
+  "phonemes": "ɹˈakmənˌɪnQf"
+ },
+ {
+  "word": "Dostoevsky",
+  "phonemes": "dˌɒstQˈɛvski"
+ },
+ {
+  "word": "Solzhenitsyn",
+  "phonemes": "sɒlʤˈɛnɪtsiːn"
+ },
+ {
+  "word": "Khrushchev",
+  "phonemes": "kɹˈʊʃʧAv"
+ },
+ {
+  "word": "Yevtushenko",
+  "phonemes": "jɛvtˈʊʃᵊnkQ"
+ },
+ {
+  "word": "Papadopoulos",
+  "phonemes": "pˌapədˈɒpəlɒs"
+ },
+ {
+  "word": "Giannopoulou",
+  "phonemes": "ɡˌIənˈɒpəluː"
+ },
+ {
+  "word": "Antetokounmpo",
+  "phonemes": "ˌantɪtQkˈɒnmpQ"
+ },
+ {
+  "word": "Yildirim",
+  "phonemes": "jˈɪldɪɹɪm"
+ },
+ {
+  "word": "Erdogan",
+  "phonemes": "ˈɜːdQɡᵊn"
+ },
+ {
+  "word": "Ozturk",
+  "phonemes": "ˈɒztəːk"
+ },
+ {
+  "word": "Khalidi",
+  "phonemes": "kˈɑːlɪdi"
+ },
+ {
+  "word": "Abdulrahman",
+  "phonemes": "ˌabdjʊlɹˈɑːmən"
+ },
+ {
+  "word": "Mohammed",
+  "phonemes": "mQhˈamd"
+ },
+ {
+  "word": "Hussein",
+  "phonemes": "hˈʌsiːn"
+ },
+ {
+  "word": "Farouk",
+  "phonemes": "fˈaɹək"
+ },
+ {
+  "word": "Ahmadinejad",
+  "phonemes": "ˌɑːmədɪnˈɛʤəd"
+ },
+ {
+  "word": "Rahimi",
+  "phonemes": "ɹˈɑːhɪmi"
+ },
+ {
+  "word": "Netanyahu",
+  "phonemes": "nˌɛtənjˈɑːhuː"
+ },
+ {
+  "word": "Rabinowitz",
+  "phonemes": "ɹˈabɪnQɪts"
+ },
+ {
+  "word": "Goldschmidt",
+  "phonemes": "ɡˈQldʃmˌɪdt"
+ },
+ {
+  "word": "Chatterjee",
+  "phonemes": "ʧˈatəʤˌiː"
+ },
+ {
+  "word": "Mukherjee",
+  "phonemes": "mˌʊkəʤˈiː"
+ },
+ {
+  "word": "Subramanian",
+  "phonemes": "sˌʌbɹəmˈAnɪən"
+ },
+ {
+  "word": "Venkataraman",
+  "phonemes": "vɛŋkətˈaɹəmən"
+ },
+ {
+  "word": "Krishnamurthy",
+  "phonemes": "kɹˈɪʃnəməːθi"
+ },
+ {
+  "word": "Ramachandran",
+  "phonemes": "ɹˌɑːməkˈandɹᵊn"
+ },
+ {
+  "word": "Bhattacharya",
+  "phonemes": "bˌatəʧˈaɹɪə"
+ },
+ {
+  "word": "Jayawardene",
+  "phonemes": "ʤˌɑːəwˈɔːdᵊn"
+ },
+ {
+  "word": "Wickremesinghe",
+  "phonemes": "wˈɪkɹɪmˌɛsɪŋh"
+ },
+ {
+  "word": "Takahashi",
+  "phonemes": "tˌakəhˈaʃi"
+ },
+ {
+  "word": "Yamamoto",
+  "phonemes": "jˌaməmˈQtQ"
+ },
+ {
+  "word": "Matsushita",
+  "phonemes": "mˌatsʊʃˈiːtə"
+ },
+ {
+  "word": "Fujiwara",
+  "phonemes": "fˌuːʤɪwˈɑːɹə"
+ },
+ {
+  "word": "Kurosawa",
+  "phonemes": "kˌʊəɹəsˈɑːwə"
+ },
+ {
+  "word": "Zhang",
+  "phonemes": "ʤˈaŋ"
+ },
+ {
+  "word": "Zhou",
+  "phonemes": "ʤˈQ"
+ },
+ {
+  "word": "Xiaoping",
+  "phonemes": "ʃɪˈWpɪŋ"
+ },
+ {
+  "word": "Qiang",
+  "phonemes": "ʧjˈaŋ"
+ },
+ {
+  "word": "Hsieh",
+  "phonemes": "hˈiːʃ"
+ },
+ {
+  "word": "Tsai",
+  "phonemes": "tsˈI"
+ },
+ {
+  "word": "Cheung",
+  "phonemes": "ʧˈʌŋ"
+ },
+ {
+  "word": "Kwang",
+  "phonemes": "kwˈaŋ"
+ },
+ {
+  "word": "Hyun",
+  "phonemes": "hjˈuːn"
+ },
+ {
+  "word": "Seung",
+  "phonemes": "sˈuːŋ"
+ },
+ {
+  "word": "Phuong",
+  "phonemes": "fˈʌŋ"
+ },
+ {
+  "word": "Thanh",
+  "phonemes": "θˈɑːn"
+ },
+ {
+  "word": "Suharto",
+  "phonemes": "sʊhˈɑːtQ"
+ },
+ {
+  "word": "Widodo",
+  "phonemes": "wɪdˈQdQ"
+ },
+ {
+  "word": "Adeyemi",
+  "phonemes": "ˈadAəmi"
+ },
+ {
+  "word": "Okonkwo",
+  "phonemes": "ˌQkˈɒŋkwQ"
+ },
+ {
+  "word": "Nwosu",
+  "phonemes": "nwˈɒsuː"
+ },
+ {
+  "word": "Chukwuemeka",
+  "phonemes": "ʧˈʊkwɪmˌɛkə"
+ },
+ {
+  "word": "Mbappe",
+  "phonemes": "əmbˈiːb"
+ },
+ {
+  "word": "Mandela",
+  "phonemes": "mandˈɛlə"
+ },
+ {
+  "word": "Ndlovu",
+  "phonemes": "əndlˈʌvjuː"
+ },
+ {
+  "word": "Tshabalala",
+  "phonemes": "tʃˈabələlə"
+ },
+ {
+  "word": "Kipchoge",
+  "phonemes": "kɪpʧˈQʤ"
+ },
+ {
+  "word": "Gebrselassie",
+  "phonemes": "ʤˈɛbsɪləsi"
+ },
+ {
+  "word": "Kapaakea",
+  "phonemes": "kˌapɑːkˈiːə"
+ },
+ {
+  "word": "Tuilagi",
+  "phonemes": "twˌiːjˈɑːɡi"
+ },
+ {
+  "word": "O'Brien",
+  "phonemes": "ˈQbɹɪɛn"
+ },
+ {
+  "word": "O'Shaughnessy",
+  "phonemes": "ˌɒʃˈɔːnəsi"
+ },
+ {
+  "word": "MacGillivray",
+  "phonemes": "mˌaɡɪlˈɪvɹA"
+ },
+ {
+  "word": "McConaughey",
+  "phonemes": "məkˈɔːnəhi"
+ },
+ {
+  "word": "Featherstonehaugh",
+  "phonemes": "fˈɛðəstˌQnhˈɔː"
+ },
+ {
+  "word": "Cholmondeley",
+  "phonemes": "kˈQlməndɪli"
+ },
+ {
+  "word": "Beauchamp",
+  "phonemes": "bˈQʃɑːmp"
+ },
+ {
+  "word": "Siobhan",
+  "phonemes": "sˈIəbhan"
+ },
+ {
+  "word": "Niamh",
+  "phonemes": "njˈɑːmh"
+ },
+ {
+  "word": "Saoirse",
+  "phonemes": "sˈWɪəs"
+ },
+ {
+  "word": "Caoimhe",
+  "phonemes": "kAˈYmh"
+ },
+ {
+  "word": "Aoife",
+  "phonemes": "ˈWf"
+ },
+ {
+  "word": "Eoghan",
+  "phonemes": "ˈiːɡhan"
+ },
+ {
+  "word": "Padraig",
+  "phonemes": "pˈadɹAɡ"
+ },
+ {
+  "word": "Llewellyn",
+  "phonemes": "lˈuːəlɪn"
+ },
+ {
+  "word": "Myfanwy",
+  "phonemes": "mˈIfənwi"
+ },
+ {
+  "word": "Angharad",
+  "phonemes": "ˈaŋɡəɹad"
+ },
+ {
+  "word": "Gwendolyn",
+  "phonemes": "ɡwˈɛndəlɪn"
+ },
+ {
+  "word": "Jacqueline",
+  "phonemes": "ʤˈaklIn"
+ },
+ {
+  "word": "Guillaume",
+  "phonemes": "ɡɪlˈWm"
+ },
+ {
+  "word": "Francoise",
+  "phonemes": "fɹˈaŋkQIz"
+ },
+ {
+  "word": "Thibault",
+  "phonemes": "θˈɪbɔːlt"
+ },
+ {
+  "word": "Benoit",
+  "phonemes": "bɪnˈYt"
+ },
+ {
+  "word": "Genevieve",
+  "phonemes": "ʤˈɛnɪviːv"
+ },
+ {
+  "word": "Anneliese",
+  "phonemes": "ənˈiːliz"
+ },
+ {
+  "word": "Friedrich",
+  "phonemes": "fɹˈiːdɹɪʧ"
+ },
+ {
+  "word": "Wolfgang",
+  "phonemes": "wˈʊlfɡaŋ"
+ },
+ {
+  "word": "Ingeborg",
+  "phonemes": "ˈɪnʤbɔːɡ"
+ },
+ {
+  "word": "Sigurd",
+  "phonemes": "sɪɡˈɜːd"
+ },
+ {
+  "word": "Astrid",
+  "phonemes": "ˈastɹɪd"
+ },
+ {
+  "word": "Joaquin",
+  "phonemes": "ʤQˈakwɪn"
+ },
+ {
+  "word": "Guadalupe",
+  "phonemes": "ɡwˌɑːdəlˈuːp"
+ },
+ {
+  "word": "Xiomara",
+  "phonemes": "ʃɪəmˈɑːɹə"
+ },
+ {
+  "word": "Joao",
+  "phonemes": "ʤˈuːQ"
+ },
+ {
+  "word": "Thiago",
+  "phonemes": "θɪˈɑːɡQ"
+ },
+ {
+  "word": "Giuseppe",
+  "phonemes": "ɡˈIəsp"
+ },
+ {
+  "word": "Alessandra",
+  "phonemes": "ˌalɪsˈandɹə"
+ },
+ {
+  "word": "Vyacheslav",
+  "phonemes": "vjˌɑːʧˈɛslav"
+ },
+ {
+  "word": "Svetlana",
+  "phonemes": "svɛtlˈɑːnə"
+ },
+ {
+  "word": "Anastasiya",
+  "phonemes": "ˌanəstˈAzɪə"
+ },
+ {
+  "word": "Zbigniew",
+  "phonemes": "zbˈɪɡnijuː"
+ },
+ {
+  "word": "Agnieszka",
+  "phonemes": "aɡnjˈɛskə"
+ },
+ {
+  "word": "Katarzyna",
+  "phonemes": "kˌatɑːzˈiːnə"
+ },
+ {
+  "word": "Ladislav",
+  "phonemes": "lˈadɪslɑːv"
+ },
+ {
+  "word": "Zsofia",
+  "phonemes": "zˈQfɪə"
+ },
+ {
+  "word": "Istvan",
+  "phonemes": "ˈɪstvᵊn"
+ },
+ {
+  "word": "Dimitrios",
+  "phonemes": "dˌɪmɪtɹɪˈQz"
+ },
+ {
+  "word": "Eleftheria",
+  "phonemes": "ˌɛlɪfθˈɪəɹɪə"
+ },
+ {
+  "word": "Mehmet",
+  "phonemes": "mˈiːθɛt"
+ },
+ {
+  "word": "Aysegul",
+  "phonemes": "ˈIsɡlʌl"
+ },
+ {
+  "word": "Fatimah",
+  "phonemes": "fˈatɪmə"
+ },
+ {
+  "word": "Yusuf",
+  "phonemes": "jˈuːsʌf"
+ },
+ {
+  "word": "Zainab",
+  "phonemes": "zInˈɑːb"
+ },
+ {
+  "word": "Parisa",
+  "phonemes": "pəɹˈiːsə"
+ },
+ {
+  "word": "Shlomo",
+  "phonemes": "ʃlˈQmQ"
+ },
+ {
+  "word": "Avigail",
+  "phonemes": "ˌavɪɡˈAl"
+ },
+ {
+  "word": "Priyanka",
+  "phonemes": "pɹɪjˈaŋkə"
+ },
+ {
+  "word": "Aishwarya",
+  "phonemes": "ˌIʃwəɹˈIə"
+ },
+ {
+  "word": "Harpreet",
+  "phonemes": "hɑːpɹˈiːt"
+ },
+ {
+  "word": "Lakshmi",
+  "phonemes": "lˈakʃmi"
+ },
+ {
+  "word": "Haruki",
+  "phonemes": "həɹˈuːki"
+ },
+ {
+  "word": "Sakura",
+  "phonemes": "səkˈuːɹə"
+ },
+ {
+  "word": "Keiko",
+  "phonemes": "kˈAkQ"
+ },
+ {
+  "word": "Xiulan",
+  "phonemes": "ʃɪˈuːlən"
+ },
+ {
+  "word": "Jihoon",
+  "phonemes": "ʤɪhˈuːn"
+ },
+ {
+  "word": "Minseo",
+  "phonemes": "mˈɪnsɪQ"
+ },
+ {
+  "word": "Linh",
+  "phonemes": "lˈɪnh"
+ },
+ {
+  "word": "Oluwaseun",
+  "phonemes": "ˌɒlʊwˈAzᵊn"
+ },
+ {
+  "word": "Chiamaka",
+  "phonemes": "kˌIəmˈɑːkə"
+ },
+ {
+  "word": "Thandiwe",
+  "phonemes": "θˈandɪwA"
+ },
+ {
+  "word": "Kwame",
+  "phonemes": "kwˈAm"
+ },
+ {
+  "word": "Kealoha",
+  "phonemes": "kˈiːlQhə"
+ },
+ {
+  "word": "Tane",
+  "phonemes": "tˈAn"
+ },
+ {
+  "word": "Zaphod",
+  "phonemes": "zˈafəd"
+ },
+ {
+  "word": "Daenerys",
+  "phonemes": "dˈiːnəɹiz"
+ },
+ {
+  "word": "Hermione",
+  "phonemes": "hˈɜːmɪˌQn"
+ },
+ {
+  "word": "Kubernetes",
+  "phonemes": "kˌuːbənˈiːts"
+ },
+ {
+  "word": "Nginx",
+  "phonemes": "əŋksˈɛks"
+ },
+ {
+  "word": "PostgreSQL",
+  "phonemes": "pˈQstɡɹɛp"
+ },
+ {
+  "word": "Grafana",
+  "phonemes": "ɡɹəfˈɑːnə"
+ },
+ {
+  "word": "Ansible",
+  "phonemes": "ˈansɪbᵊl"
+ },
+ {
+  "word": "Hadoop",
+  "phonemes": "hədˈuːp"
+ },
+ {
+  "word": "Kafka",
+  "phonemes": "kˈafkə"
+ },
+ {
+  "word": "Vercel",
+  "phonemes": "vˈɜːsᵊl"
+ },
+ {
+  "word": "Zillow",
+  "phonemes": "zˈɪlQ"
+ },
+ {
+  "word": "Etsy",
+  "phonemes": "ˈɛtsi"
+ },
+ {
+  "word": "Spotify",
+  "phonemes": "spˈɒtɪfI"
+ },
+ {
+  "word": "Shopify",
+  "phonemes": "ʃˈɒpɪfI"
+ },
+ {
+  "word": "Ubisoft",
+  "phonemes": "jˈuːbɪsɒft"
+ },
+ {
+  "word": "Nvidia",
+  "phonemes": "nvˈɪdɪə"
+ },
+ {
+  "word": "Xiaomi",
+  "phonemes": "ʃɪˈWmi"
+ },
+ {
+  "word": "Huawei",
+  "phonemes": "hwˈɑːwA"
+ },
+ {
+  "word": "Hyundai",
+  "phonemes": "hˌIʌndˈI"
+ },
+ {
+  "word": "Porsche",
+  "phonemes": "pˈɔːʃ"
+ },
+ {
+  "word": "Volkswagen",
+  "phonemes": "vˈɒlkswɪʤᵊn"
+ },
+ {
+  "word": "Lamborghini",
+  "phonemes": "lˌambəɡˈiːni"
+ },
+ {
+  "word": "Givenchy",
+  "phonemes": "ɡˈɪvnʧi"
+ },
+ {
+  "word": "Hermes",
+  "phonemes": "hˈɜːmz"
+ },
+ {
+  "word": "Versace",
+  "phonemes": "vˈɜːsɪs"
+ },
+ {
+  "word": "Balenciaga",
+  "phonemes": "bˌalɪnʧˈɑːɡə"
+ },
+ {
+  "word": "Haagen",
+  "phonemes": "hˈɑːɡᵊn"
+ },
+ {
+  "word": "Zyntrix",
+  "phonemes": "zˈɪntɹɪks"
+ },
+ {
+  "word": "Quorvia",
+  "phonemes": "kwˈɔːvɪə"
+ },
+ {
+  "word": "Blipzo",
+  "phonemes": "blˈɪpsQ"
+ },
+ {
+  "word": "Fluxora",
+  "phonemes": "flˈʌksəɹə"
+ },
+ {
+  "word": "Novaquil",
+  "phonemes": "nˈQvəkwɪl"
+ },
+ {
+  "word": "Trendlio",
+  "phonemes": "tɹˈɛndlɪQ"
+ },
+ {
+  "word": "Snorbax",
+  "phonemes": "snˈɔːbaks"
+ },
+ {
+  "word": "Vexiloom",
+  "phonemes": "vɛksˈɪluːm"
+ },
+ {
+  "word": "Zapparoo",
+  "phonemes": "zˌapəɹˈuː"
+ },
+ {
+  "word": "Glimmerfy",
+  "phonemes": "ɡlˈɪməfI"
+ },
+ {
+  "word": "Kryptonix",
+  "phonemes": "kɹˈɪptənˌɪks"
+ },
+ {
+  "word": "Plumbatron",
+  "phonemes": "plˈʌmbətɹɒn"
+ },
+ {
+  "word": "Wuzzle",
+  "phonemes": "wˈʌzᵊl"
+ },
+ {
+  "word": "Xylophia",
+  "phonemes": "zIlˈQfɪə"
+ },
+ {
+  "word": "Yondermax",
+  "phonemes": "jˈɒndəmaks"
+ },
+ {
+  "word": "Druvenport",
+  "phonemes": "dɹʊvˈɛnpɔːt"
+ },
+ {
+  "word": "Mirthwick",
+  "phonemes": "mˈɜːθwɪk"
+ },
+ {
+  "word": "Skedaddly",
+  "phonemes": "skˈɛdadli"
+ },
+ {
+  "word": "Threnodia",
+  "phonemes": "θɹɛnˈQdɪə"
+ },
+ {
+  "word": "Cravulon",
+  "phonemes": "kɹˈavjʊlɒn"
+ },
+ {
+  "word": "Reykjavik",
+  "phonemes": "ɹˈAkjəvɪk"
+ },
+ {
+  "word": "Eyjafjallajokull",
+  "phonemes": "ˌIʤəfʤˌaləʤˈQkʌl"
+ },
+ {
+  "word": "Llanfairpwllgwyngyll",
+  "phonemes": "lˌanfˈɛːplɡwəlʤˈɪŋ"
+ },
+ {
+  "word": "Aberystwyth",
+  "phonemes": "ˌabəɹˈɪsθ"
+ },
+ {
+  "word": "Edinburgh",
+  "phonemes": "ˈiːdɪnbə"
+ },
+ {
+  "word": "Worcestershire",
+  "phonemes": "wˈʊstəʃɪə"
+ },
+ {
+  "word": "Leicester",
+  "phonemes": "lˈɛstə"
+ },
+ {
+  "word": "Gloucester",
+  "phonemes": "ɡlˈɒstə"
+ },
+ {
+  "word": "Loughborough",
+  "phonemes": "lˈʌfbəɹə"
+ },
+ {
+  "word": "Milngavie",
+  "phonemes": "mˈɪlnɡAvi"
+ },
+ {
+  "word": "Schenectady",
+  "phonemes": "ʃˈɛnɪktədi"
+ },
+ {
+  "word": "Poughkeepsie",
+  "phonemes": "pˈɒfkiːpsi"
+ },
+ {
+  "word": "Albuquerque",
+  "phonemes": "albəkˈɜːk"
+ },
+ {
+  "word": "Tucson",
+  "phonemes": "tˈʌksᵊn"
+ },
+ {
+  "word": "Kissimmee",
+  "phonemes": "kˈɪsɪmˌiː"
+ },
+ {
+  "word": "Oconomowoc",
+  "phonemes": "ˌɒkənˈɒməwɒk"
+ },
+ {
+  "word": "Punxsutawney",
+  "phonemes": "pˈʌŋksˌɔːni"
+ },
+ {
+  "word": "Massachusetts",
+  "phonemes": "mˌasəʧˈuːsɪts"
+ },
+ {
+  "word": "Saskatchewan",
+  "phonemes": "sˌaskəʧˈuːən"
+ },
+ {
+  "word": "Iqaluit",
+  "phonemes": "ɪkˈaljuːt"
+ },
+ {
+  "word": "Nunavut",
+  "phonemes": "nˈʊnəvuːt"
+ },
+ {
+  "word": "Ouagadougou",
+  "phonemes": "wˌɑːɡədˈuːɡuː"
+ },
+ {
+  "word": "Antananarivo",
+  "phonemes": "ˌantənˌanəɹˈiːvQ"
+ },
+ {
+  "word": "Dar-es-Salaam",
+  "phonemes": "dˌɑːɹAzˈɑːləm"
+ },
+ {
+  "word": "Addis",
+  "phonemes": "ˈadiz"
+ },
+ {
+  "word": "Johannesburg",
+  "phonemes": "ʤQhˈanɪsbəːɡ"
+ },
+ {
+  "word": "Marrakesh",
+  "phonemes": "mˈaɹəkɛʃ"
+ },
+ {
+  "word": "Kyrgyzstan",
+  "phonemes": "kˌɜːʤɪstˈɑːn"
+ },
+ {
+  "word": "Azerbaijan",
+  "phonemes": "ˌazəbˈIʤᵊn"
+ },
+ {
+  "word": "Tbilisi",
+  "phonemes": "təbˈɪli"
+ },
+ {
+  "word": "Yerevan",
+  "phonemes": "jˈɛɹɪvan"
+ },
+ {
+  "word": "Thessaloniki",
+  "phonemes": "θˌɛsəlˈɒnɪki"
+ },
+ {
+  "word": "Dubrovnik",
+  "phonemes": "dʊbɹˈɒvnɪk"
+ },
+ {
+  "word": "Ljubljana",
+  "phonemes": "ljuːbljˈɑːnə"
+ },
+ {
+  "word": "Szczecin",
+  "phonemes": "ʃʧˈɛʧɪn"
+ },
+ {
+  "word": "Wroclaw",
+  "phonemes": "ɹˈQklɔː"
+ },
+ {
+  "word": "Bydgoszcz",
+  "phonemes": "bˈɪdɡɒʃʧ"
+ },
+ {
+  "word": "Gdansk",
+  "phonemes": "ʤˈansk"
+ },
+ {
+  "word": "Vilnius",
+  "phonemes": "vˈɪlnɪəs"
+ },
+ {
+  "word": "Kaliningrad",
+  "phonemes": "kˌalɪnˈɪŋɡɹad"
+ },
+ {
+  "word": "Vladivostok",
+  "phonemes": "vlˌadɪvˈɒstQk"
+ },
+ {
+  "word": "Ulaanbaatar",
+  "phonemes": "ˌuːlɑːnbˈɑːtə"
+ },
+ {
+  "word": "Guangzhou",
+  "phonemes": "ɡwaŋʤˈQ"
+ },
+ {
+  "word": "Chongqing",
+  "phonemes": "ʧʊŋʧˈɪŋ"
+ },
+ {
+  "word": "Shenzhen",
+  "phonemes": "ʃɛnʤˈɛn"
+ },
+ {
+  "word": "Hokkaido",
+  "phonemes": "hˌɒkəjˈAdQ"
+ },
+ {
+  "word": "Kyoto",
+  "phonemes": "kɪˈQtQ"
+ },
+ {
+  "word": "Phnom",
+  "phonemes": "fnˈQm"
+ },
+ {
+  "word": "Ayutthaya",
+  "phonemes": "ˌIjʊthˈIə"
+ },
+ {
+  "word": "Yogyakarta",
+  "phonemes": "jˌɒɡjəkˈɑːtə"
+ },
+ {
+  "word": "Thiruvananthapuram",
+  "phonemes": "tɪɹˌuːvənanθˈapəɹə"
+ },
+ {
+  "word": "Visakhapatnam",
+  "phonemes": "vˌɪsəkˈɑːpətnˌam"
+ },
+ {
+  "word": "Kathmandu",
+  "phonemes": "kˈaθmənduː"
+ },
+ {
+  "word": "Rawalpindi",
+  "phonemes": "ɹˌɔːlpɪndˈiː"
+ },
+ {
+  "word": "Quetzaltenango",
+  "phonemes": "kwˌɛtsɒltˈɛnənəɡQ"
+ },
+ {
+  "word": "Tegucigalpa",
+  "phonemes": "tˌɛɡʊsɪɡˈalpə"
+ },
+ {
+  "word": "Popocatepetl",
+  "phonemes": "pˌɒpəkətˈɛpɪtᵊl"
+ },
+ {
+  "word": "Cochabamba",
+  "phonemes": "kˌɒʧəbˈambə"
+ },
+ {
+  "word": "Montevideo",
+  "phonemes": "mˌɒntɪvɪdˈAQ"
+ },
+ {
+  "word": "Wollongong",
+  "phonemes": "wˈʊlɒŋɡˌɒŋ"
+ },
+ {
+  "word": "Woolloomooloo",
+  "phonemes": "wˈʊluːmuːluː"
+ },
+ {
+  "word": "Whakatane",
+  "phonemes": "wˈakətAn"
+ },
+ {
+  "word": "Rotorua",
+  "phonemes": "ɹQtˈɔːjʊə"
+ },
+ {
+  "word": "Honolulu",
+  "phonemes": "hˌɒnəlˈuːluː"
+ },
+ {
+  "word": "sesquipedalian",
+  "phonemes": "sˌɛskwɪpˈiːdᵊlɪən"
+ },
+ {
+  "word": "borborygmus",
+  "phonemes": "bˌɔːbəɹˈɪɡməs"
+ },
+ {
+  "word": "defenestration",
+  "phonemes": "dˌiːfɛnɪstɹˈAʃᵊn"
+ },
+ {
+  "word": "floccinaucinihilipilification",
+  "phonemes": "flˌɒksɪnɔːsɪnɪhɪlɪ"
+ },
+ {
+  "word": "antidisestablishmentarianism",
+  "phonemes": "ˌantɪdˌɪsɪstˌablɪʃ"
+ },
+ {
+  "word": "pneumonoultramicroscopicsilicovolcanoconiosis",
+  "phonemes": "njˌuːmənQˌʌltɹəmˌI"
+ },
+ {
+  "word": "supercalifragilisticexpialidocious",
+  "phonemes": "sˌuːpəkalɪfɹˌaʤɪlɪ"
+ },
+ {
+  "word": "honorificabilitudinitatibus",
+  "phonemes": "hˌɒnQɹɪfɪkəbˈɪlɪtj"
+ },
+ {
+  "word": "otorhinolaryngologist",
+  "phonemes": "ˌQtQɹˌInQlˌaɹɪŋɡˈɒ"
+ },
+ {
+  "word": "electroencephalographically",
+  "phonemes": "lˌɛktɹQɪnsˌɛfəlˈɒɡ"
+ },
+ {
+  "word": "psychoneuroendocrinological",
+  "phonemes": "sˌIkQnjˌʊəɹQˌɛndQk"
+ },
+ {
+  "word": "tintinnabulation",
+  "phonemes": "tˌɪntɪnˌabjʊlˈAʃᵊn"
+ },
+ {
+  "word": "callipygian",
+  "phonemes": "kˌalɪpˈɪʤɪən"
+ },
+ {
+  "word": "perspicacious",
+  "phonemes": "pˌɜːspɪkˈAʃəs"
+ },
+ {
+  "word": "pulchritudinous",
+  "phonemes": "pˌʌlkɹɪtjˈuːdɪnəs"
+ },
+ {
+  "word": "obstreperous",
+  "phonemes": "əbstɹˈɛpəɹəs"
+ },
+ {
+  "word": "lugubrious",
+  "phonemes": "lʊɡjˈuːbɹɪəs"
+ },
+ {
+  "word": "mellifluous",
+  "phonemes": "mɪlˈɪflʊəs"
+ },
+ {
+  "word": "susurrus",
+  "phonemes": "sjuːsəɹˈʌs"
+ },
+ {
+  "word": "syzygy",
+  "phonemes": "sˈɪzɪʤi"
+ },
+ {
+  "word": "zephyr",
+  "phonemes": "zˈɛfə"
+ },
+ {
+  "word": "quixotic",
+  "phonemes": "kwɪksˈɒtɪk"
+ },
+ {
+  "word": "phthisis",
+  "phonemes": "fθˈIsɪs"
+ },
+ {
+  "word": "ptarmigan",
+  "phonemes": "tˈɑːmɪɡᵊn"
+ },
+ {
+  "word": "pterodactyl",
+  "phonemes": "tˌɛɹədˈaktɪl"
+ },
+ {
+  "word": "mnemonic",
+  "phonemes": "nɪmˈɒnɪk"
+ },
+ {
+  "word": "gnomon",
+  "phonemes": "nˈQmən"
+ },
+ {
+  "word": "knapweed",
+  "phonemes": "nˈapwiːd"
+ },
+ {
+  "word": "psithurism",
+  "phonemes": "sˈɪθjʊɹɪzəm"
+ },
+ {
+  "word": "rhododendron",
+  "phonemes": "ɹˌQdQdˈɛndɹᵊn"
+ },
+ {
+  "word": "chrysanthemum",
+  "phonemes": "kɹˌɪsanθˈiːməm"
+ },
+ {
+  "word": "eschscholzia",
+  "phonemes": "ˌɛʃʃzˈQlzɪə"
+ },
+ {
+  "word": "bougainvillea",
+  "phonemes": "bˌuːɡᵊnvˈɪlɪə"
+ },
+ {
+  "word": "ylang",
+  "phonemes": "jˈɔːlaŋ"
+ },
+ {
+  "word": "yttrium",
+  "phonemes": "ˈɪtɹɪəm"
+ },
+ {
+  "word": "ytterbium",
+  "phonemes": "ɪtˈɜːbɪəm"
+ },
+ {
+  "word": "praseodymium",
+  "phonemes": "pɹˌAzɪQdˈɪmɪəm"
+ },
+ {
+  "word": "xenolith",
+  "phonemes": "zˈɛnəlɪθ"
+ },
+ {
+  "word": "axolotl",
+  "phonemes": "ˈaksəlɒtᵊl"
+ },
+ {
+  "word": "quokka",
+  "phonemes": "kwˈɒkə"
+ },
+ {
+  "word": "wombat",
+  "phonemes": "wˈɒmbat"
+ },
+ {
+  "word": "zugzwang",
+  "phonemes": "zʊɡzwˈaŋ"
+ },
+ {
+  "word": "schadenfreude",
+  "phonemes": "ʃˈadᵊnfɹˌYd"
+ },
+ {
+  "word": "weltanschauung",
+  "phonemes": "wˈɛltanʃˌWʊŋ"
+ },
+ {
+  "word": "gemutlichkeit",
+  "phonemes": "ʤˌiːmjʊkˈiːʃɪt"
+ },
+ {
+  "word": "crwth",
+  "phonemes": "kɹˈuːθ"
+ },
+ {
+  "word": "cwm",
+  "phonemes": "kˈʊm"
+ },
+ {
+  "word": "tsk",
+  "phonemes": "tˈiːsk"
+ },
+ {
+  "word": "hmm",
+  "phonemes": "hmm"
+ },
+ {
+  "word": "brr",
+  "phonemes": "bɹˈɜː"
+ },
+ {
+  "word": "pfft",
+  "phonemes": "pft"
+ },
+ {
+  "word": "kombucha",
+  "phonemes": "kɒmbˈuːʧə"
+ },
+ {
+  "word": "gochujang",
+  "phonemes": "ɡˈɒʧuːʤaŋ"
+ },
+ {
+  "word": "sriracha",
+  "phonemes": "sɹˈIɹəkə"
+ },
+ {
+  "word": "tzatziki",
+  "phonemes": "tsatsˈiːki"
+ },
+ {
+  "word": "bouillabaisse",
+  "phonemes": "bˈuːɪləbˌAz"
+ },
+ {
+  "word": "croquembouche",
+  "phonemes": "kɹˌɒkmbˈuːʃ"
+ },
+ {
+  "word": "gnocchi",
+  "phonemes": "nˈɒki"
+ },
+ {
+  "word": "bruschetta",
+  "phonemes": "bɹˈʊʃɛtə"
+ },
+ {
+  "word": "guanciale",
+  "phonemes": "ɡwˈɑːnsɪəl"
+ },
+ {
+  "word": "za'atar",
+  "phonemes": "zətˈɑːtɑː"
+ },
+ {
+  "word": "baba",
+  "phonemes": "bˈɑːbə"
+ },
+ {
+  "word": "flibbertigibbet",
+  "phonemes": "flˈɪbətɪʤˌɪbɪt"
+ },
+ {
+  "word": "gobbledygook",
+  "phonemes": "ɡˈɒbᵊldɪɡuːk"
+ },
+ {
+  "word": "skullduggery",
+  "phonemes": "skˈʌldʌɡəɹi"
+ },
+ {
+  "word": "whippersnapper",
+  "phonemes": "wˈɪpəsnˌapə"
+ },
+ {
+  "word": "gubernatorial",
+  "phonemes": "ɡjˌuːbənətˈɔːɹɪəl"
+ },
+ {
+  "word": "isthmus",
+  "phonemes": "ˈɪsθməs"
+ },
+ {
+  "word": "colonel",
+  "phonemes": "kˈɒlənɛl"
+ },
+ {
+  "word": "quay",
+  "phonemes": "kˈiː"
+ },
+ {
+  "word": "yacht",
+  "phonemes": "jˈɒt"
+ },
+ {
+  "word": "hiccough",
+  "phonemes": "hˈɪkʌp"
+ },
+ {
+  "word": "trough",
+  "phonemes": "tɹˈɒf"
+ },
+ {
+  "word": "though",
+  "phonemes": "θˈW"
+ },
+ {
+  "word": "thorough",
+  "phonemes": "θˈʌɹə"
+ },
+ {
+  "word": "boatswain",
+  "phonemes": "bˈQtswAn"
+ },
+ {
+  "word": "forecastle",
+  "phonemes": "fˈɔːkɑːsᵊl"
+ },
+ {
+  "word": "viscount",
+  "phonemes": "vˈIkWnt"
+ },
+ {
+  "word": "victuals",
+  "phonemes": "vˈɪkʧʊəlz"
+ },
+ {
+  "word": "o'clock",
+  "phonemes": "ɒklˈɒk"
+ },
+ {
+  "word": "ma'am",
+  "phonemes": "mˈɑːm"
+ },
+ {
+  "word": "rock'n'roll",
+  "phonemes": "ɹˈɒkᵊnɹQl"
+ },
+ {
+  "word": "y'all",
+  "phonemes": "jˈal"
+ },
+ {
+  "word": "fo'c'sle",
+  "phonemes": "fˈQksᵊl"
+ },
+ {
+  "word": "ne'er-do-well",
+  "phonemes": "nˌɛːdəwˈɛl"
+ },
+ {
+  "word": "Smith's",
+  "phonemes": "smˈɪθs"
+ },
+ {
+  "word": "Nguyen's",
+  "phonemes": "əŋɡˈɛnz"
+ },
+ {
+  "word": "Szymanski's",
+  "phonemes": "sˈImənskɪs"
+ },
+ {
+  "word": "dogs'",
+  "phonemes": "dˈɒɡz"
+ },
+ {
+  "word": "'tis",
+  "phonemes": "tˈIz"
+ },
+ {
+  "word": "'twas",
+  "phonemes": "twˈaz"
+ },
+ {
+  "word": "qu'est",
+  "phonemes": "kwiːˈɛst"
+ },
+ {
+  "word": "l'Hopital",
+  "phonemes": "lˈQfɪtᵊl"
+ },
+ {
+  "word": "d'Artagnan",
+  "phonemes": "dˈɑːtəɡnən"
+ },
+ {
+  "word": "Ta-Nehisi",
+  "phonemes": "tˌɑːnəhˈiːsi"
+ },
+ {
+  "word": "Jean-Luc",
+  "phonemes": "ʤˈiːnlʌk"
+ },
+ {
+  "word": "Mary-Kate",
+  "phonemes": "mˌaɹɪkˈAt"
+ },
+ {
+  "word": "Rolls-Royce",
+  "phonemes": "ɹˌQlzɹˈYs"
+ },
+ {
+  "word": "Coca-Cola",
+  "phonemes": "kˌQkəkˈQlə"
+ },
+ {
+  "word": "Hewlett-Packard",
+  "phonemes": "hˈuːltˌakakəd"
+ },
+ {
+  "word": "Stratford-upon-Avon",
+  "phonemes": "stɹˌatfədˈʌpən"
+ },
+ {
+  "word": "mother-in-law",
+  "phonemes": "mˈʌðəɹɪnlɔː"
+ },
+ {
+  "word": "jack-o'-lantern",
+  "phonemes": "ʤˌakəlˈantən"
+ },
+ {
+  "word": "will-o'-the-wisp",
+  "phonemes": "wˌɪləðəwˈɪsp"
+ },
+ {
+  "word": "post-structuralist",
+  "phonemes": "pˌQststɹˈʌkʧəɹəlɪs"
+ },
+ {
+  "word": "anti-hero",
+  "phonemes": "ˌantɪhˈɪəɹQ"
+ },
+ {
+  "word": "re-elect",
+  "phonemes": "ɹˌiːɪlˈɛkt"
+ },
+ {
+  "word": "co-op",
+  "phonemes": "kˈQɒp"
+ },
+ {
+  "word": "X-ray",
+  "phonemes": "ˈɛksɹA"
+ },
+ {
+  "word": "T-shirt",
+  "phonemes": "tˈiːʃəːt"
+ },
+ {
+  "word": "e-book",
+  "phonemes": "ˈiːbʊk"
+ },
+ {
+  "word": "-ish",
+  "phonemes": "ˈɪʃ"
+ },
+ {
+  "word": "pre-",
+  "phonemes": "pɹˈiː"
+ },
+ {
+  "word": "--",
+  "phonemes": "ˈiː"
+ },
+ {
+  "word": "-",
+  "phonemes": "ˈiː"
+ },
+ {
+  "word": "'",
+  "phonemes": ""
+ },
+ {
+  "word": "''",
+  "phonemes": ""
+ },
+ {
+  "word": "a",
+  "phonemes": "ˈɑː"
+ },
+ {
+  "word": "b",
+  "phonemes": "bˈiː"
+ },
+ {
+  "word": "I",
+  "phonemes": "ˈI"
+ },
+ {
+  "word": "O",
+  "phonemes": "ˈQ"
+ },
+ {
+  "word": "Q",
+  "phonemes": "kjˈuː"
+ },
+ {
+  "word": "X",
+  "phonemes": "ˈɛks"
+ },
+ {
+  "word": "z",
+  "phonemes": "zˈiː"
+ },
+ {
+  "word": "ab",
+  "phonemes": "ˈab"
+ },
+ {
+  "word": "Mc",
+  "phonemes": "mˈiːk"
+ },
+ {
+  "word": "Ng",
+  "phonemes": "əŋ"
+ },
+ {
+  "word": "Xu",
+  "phonemes": "ʃˈuː"
+ },
+ {
+  "word": "Yu",
+  "phonemes": "jˈuː"
+ },
+ {
+  "word": "Oz",
+  "phonemes": "ˈɒz"
+ },
+ {
+  "word": "qi",
+  "phonemes": "kˈiː"
+ },
+ {
+  "word": "Zz",
+  "phonemes": "zˈiːz"
+ },
+ {
+  "word": "NATO",
+  "phonemes": "nˈAtQ"
+ },
+ {
+  "word": "UNESCO",
+  "phonemes": "jˈuːnɛskQ"
+ },
+ {
+  "word": "NASA",
+  "phonemes": "nˈasə"
+ },
+ {
+  "word": "SCUBA",
+  "phonemes": "skjˈuːbə"
+ },
+ {
+  "word": "FAQ",
+  "phonemes": "fˈak"
+ },
+ {
+  "word": "SQL",
+  "phonemes": "sˈiːkwᵊl"
+ },
+ {
+  "word": "JPEG",
+  "phonemes": "ʤˈApɛɡ"
+ },
+ {
+  "word": "GIF",
+  "phonemes": "ɡˈɪf"
+ },
+ {
+  "word": "XML",
+  "phonemes": "ˈɛksᵊl"
+ },
+ {
+  "word": "HTTPS",
+  "phonemes": "ˈAʧtps"
+ },
+ {
+  "word": "IKEA",
+  "phonemes": "ˈiːkə"
+ },
+ {
+  "word": "LEGO",
+  "phonemes": "lˈiːɡQ"
+ },
+ {
+  "word": "NVIDIA",
+  "phonemes": "ənvˈɪdɪə"
+ },
+ {
+  "word": "KUBERNETES",
+  "phonemes": "kjˌuːbənˈɛtA"
+ },
+ {
+  "word": "SCHWARZENEGGER",
+  "phonemes": "ʃvˈɑːksɪdˌɛɡə"
+ },
+ {
+  "word": "SZCZECIN",
+  "phonemes": "ʃʧˌɛʧˈɛn"
+ },
+ {
+  "word": "SMITH",
+  "phonemes": "smˈɪt"
+ },
+ {
+  "word": "O'BRIEN",
+  "phonemes": "ˈQbɹIən"
+ },
+ {
+  "word": "JEAN-LUC",
+  "phonemes": "ʤˈiːpᵊlˌuːk"
+ },
+ {
+  "word": "iPhone",
+  "phonemes": "ɪfˈQn"
+ },
+ {
+  "word": "iPadOS",
+  "phonemes": "ˈɪpədɒs"
+ },
+ {
+  "word": "eBay",
+  "phonemes": "ˈiːbA"
+ },
+ {
+  "word": "macOS",
+  "phonemes": "mˈakəs"
+ },
+ {
+  "word": "McDonald",
+  "phonemes": "məkdˈɒnᵊld"
+ },
+ {
+  "word": "MacBook",
+  "phonemes": "məkˈuːk"
+ },
+ {
+  "word": "DeepMind",
+  "phonemes": "dˈiːpmɪnd"
+ },
+ {
+  "word": "OpenAI",
+  "phonemes": "QpˈiːnI"
+ },
+ {
+  "word": "YouTube",
+  "phonemes": "jˈuːtjuːb"
+ },
+ {
+  "word": "GitHub",
+  "phonemes": "ɡˈɪʧʌb"
+ },
+ {
+  "word": "LaTeX",
+  "phonemes": "lˈatɛk"
+ },
+ {
+  "word": "WiFi",
+  "phonemes": "wˈiːfi"
+ },
+ {
+  "word": "PhD",
+  "phonemes": "fˌiːˌAʧd"
+ },
+ {
+  "word": "kubernetes",
+  "phonemes": "kjˈuːbənˌɛts"
+ },
+ {
+  "word": "schwarzenegger",
+  "phonemes": "ʃvˈɑːtsˌɛŋə"
+ },
+ {
+  "word": "nguyen",
+  "phonemes": "njˈuːɪn"
+ },
+ {
+  "word": "siobhan",
+  "phonemes": "sˈIəbhan"
+ },
+ {
+  "word": "reykjavik",
+  "phonemes": "ɹˈAkʤəvɪk"
+ },
+ {
+  "word": "szczecin",
+  "phonemes": "skʃˈɛsɪn"
+ },
+ {
+  "word": "smith",
+  "phonemes": "smˈɪθ"
+ },
+ {
+  "word": "kOwAlSkI",
+  "phonemes": "kˌWəlskˈiː"
+ },
+ {
+  "word": "nGuYeN",
+  "phonemes": "njˈuːʤɪn"
+ },
+ {
+  "word": "blorptastic",
+  "phonemes": "blɔːptˈastɪk"
+ },
+ {
+  "word": "frumious",
+  "phonemes": "fɹˈuːmɪəs"
+ },
+ {
+  "word": "vorpal",
+  "phonemes": "vˈɔːpᵊl"
+ },
+ {
+  "word": "slithy",
+  "phonemes": "slˈɪθi"
+ },
+ {
+  "word": "borogoves",
+  "phonemes": "bˈʌɹəɡˌʌvz"
+ },
+ {
+  "word": "mimsy",
+  "phonemes": "mˈɪmzi"
+ },
+ {
+  "word": "tulgey",
+  "phonemes": "tˈʌlʤi"
+ },
+ {
+  "word": "snicker-snack",
+  "phonemes": "snˈɪkəsnˌak"
+ },
+ {
+  "word": "glorptang",
+  "phonemes": "ɡlˈɔːptaŋ"
+ },
+ {
+  "word": "wumbological",
+  "phonemes": "wˌʌmbəlˈɒʤɪkᵊl"
+ },
+ {
+  "word": "crundlewort",
+  "phonemes": "kɹˈʌndᵊlwˌɔːt"
+ },
+ {
+  "word": "spliffendorf",
+  "phonemes": "splˈɪfəndˌɔːf"
+ },
+ {
+  "word": "thwackamole",
+  "phonemes": "θwˈakəmˌQl"
+ },
+ {
+  "word": "zibbidy",
+  "phonemes": "zˈɪbɪdi"
+ },
+ {
+  "word": "quandlewick",
+  "phonemes": "kwˈɒndᵊlwˌɪk"
+ },
+ {
+  "word": "phlargh",
+  "phonemes": "flˈɑː"
+ },
+ {
+  "word": "strengthsworth",
+  "phonemes": "stɹˈɛŋθswəːθ"
+ },
+ {
+  "word": "bcdfghjk",
+  "phonemes": "bˌiːʃʧɹˈɛk"
+ },
+ {
+  "word": "aeiouaeiou",
+  "phonemes": "IQˈuːəjQ"
+ },
+ {
+  "word": "xzqjkvw",
+  "phonemes": "ɛkskvˈʊ"
+ },
+ {
+  "word": "mmmmmmmm",
+  "phonemes": "mmmmmmmm"
+ },
+ {
+  "word": "aaaaaaaaaaaaaaaaaaaaaaaa",
+  "phonemes": "ɑːɑː"
+ },
+ {
+  "word": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+  "phonemes": "ɪʤʤmmʃʃʃʃʃʃʃʃʃʃʃʃʃ"
+ },
+ {
+  "word": "hahahahahahahahahahahahaha",
+  "phonemes": "hˌɑːhəhɑːhɑːhˈɑːhɑ"
+ },
+ {
+  "word": "Donaudampfschifffahrtsgesellschaft",
+  "phonemes": "dˈɒnədIfskfᵊlfə"
+ },
+ {
+  "word": "Rindfleischetikettierungsgesetz",
+  "phonemes": "ɹˈɪŋθɪskˌɛtɪkˌɛtɪk"
+ },
+ {
+  "word": "Taumatawhakatangihangakoauauotamateapokaiwhenuakitanatahu",
+  "phonemes": "tˌWməkəwˈɑːkəθˌɑːŋ"
+ },
+ {
+  "word": "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch",
+  "phonemes": "lˈɒnflʤɪklʤlˌuːjəɡ"
+ },
+ {
+  "word": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij",
+  "phonemes": "ʤˌiːbʤvɛksfklˈɒskw"
+ },
+ {
+  "word": "Mr.",
+  "phonemes": "mˈɪstə"
+ },
+ {
+  "word": "U.S.A.",
+  "phonemes": "juːsˈQə"
+ },
+ {
+  "word": "Ph.D.",
+  "phonemes": "fˈAdlə"
+ },
+ {
+  "word": "e.g.",
+  "phonemes": "ˈɛɡə"
+ },
+ {
+  "word": "node.js",
+  "phonemes": "nQdˈAʤɪz"
+ },
+ {
+  "word": "Yahoo!",
+  "phonemes": "jˈɑːhuːʤuː"
+ },
+ {
+  "word": "...",
+  "phonemes": "ˈIz"
+ },
+ {
+  "word": "Beyoncé",
+  "phonemes": "bAjˈɒŋk"
+ },
+ {
+  "word": "Søren",
+  "phonemes": "sɹˈiːn"
+ },
+ {
+  "word": "Łukasz",
+  "phonemes": "ˌʊkəz"
+ },
+ {
+  "word": "Müller",
+  "phonemes": "mˈʌlə"
+ },
+ {
+  "word": "François",
+  "phonemes": "fɹaŋɡwˈɑː"
+ },
+ {
+  "word": "Dvořák",
+  "phonemes": "dvˈɒk"
+ },
+ {
+  "word": "Şahin",
+  "phonemes": "jˈɑːhɪn"
+ },
+ {
+  "word": "Nguyễn",
+  "phonemes": "əŋɡˈiːn"
+ },
+ {
+  "word": "Zoë",
+  "phonemes": "zˈQQ"
+ },
+ {
+  "word": "naïve",
+  "phonemes": "nˈAv"
+ },
+ {
+  "word": "smörgåsbord",
+  "phonemes": "smɹˈɔːɡsbɔːd"
+ },
+ {
+  "word": "São",
+  "phonemes": "sˈQ"
+ },
+ {
+  "word": "O’Brien",
+  "phonemes": "ˈɒbɹɪɛn"
+ },
+ {
+  "word": "rock’n’roll",
+  "phonemes": "ɹˈɒkQnkɹˌQl"
+ },
+ {
+  "word": "“quoted”",
+  "phonemes": "skwˈQtɪd"
+ },
+ {
+  "word": "C++",
+  "phonemes": "kˈQ"
+ },
+ {
+  "word": "C#",
+  "phonemes": "sˈiː"
+ },
+ {
+  "word": "AT&T",
+  "phonemes": "ˈAtli"
+ },
+ {
+  "word": "R2D2",
+  "phonemes": "ɹˈʌdɡ"
+ },
+ {
+  "word": "3M",
+  "phonemes": "ˈɪm"
+ },
+ {
+  "word": "B2B",
+  "phonemes": "bˈʌb"
+ },
+ {
+  "word": "2026",
+  "phonemes": "ˈQkQ"
+ },
+ {
+  "word": "co_op",
+  "phonemes": "kˈuːʧˈɒp"
+ },
+ {
+  "word": "foo_bar",
+  "phonemes": "fˈuːbɑː"
+ },
+ {
+  "word": "user@host",
+  "phonemes": "jˈuːzəhQst"
+ },
+ {
+  "word": "and/or",
+  "phonemes": "ˈandə"
+ },
+ {
+  "word": "two words",
+  "phonemes": "tˈuːɡwəːdz"
+ },
+ {
+  "word": "New York",
+  "phonemes": "njˈuːɡɔːk"
+ },
+ {
+  "word": "東京",
+  "phonemes": "ˈuː"
+ },
+ {
+  "word": "Москва",
+  "phonemes": "əkˌAtətˈuː"
+ },
+ {
+  "word": "Ελλάδα",
+  "phonemes": "əkˌAtətˈuː"
+ },
+ {
+  "word": "🙂",
+  "phonemes": "wˈiː"
+ },
+ {
+  "word": "hello🙂",
+  "phonemes": "hˈɛlQ"
+ },
+ {
+  "word": "ﬁancé",
+  "phonemes": "jˈaŋk"
+ },
+ {
+  "word": "Ångström",
+  "phonemes": "nɡˈɪstɹuːm"
+ }
+]

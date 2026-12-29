@@ -1,0 +1,18 @@
+[package]
+name = "readaloud-g2p-fallback"
+description = "Pronunciations for English words no dictionary has, from a small neural network that runs in plain Rust."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+# The `safetensors` crate is not used: through hashbrown it brings in foldhash, which is
+# under the Zlib licence. src/weights.rs reads the format, a JSON header and raw numbers.
+[dependencies]
+serde.workspace = true      # MIT OR Apache-2.0
+serde_json.workspace = true # MIT OR Apache-2.0
+thiserror.workspace = true  # MIT OR Apache-2.0
+
+[lints]
+workspace = true

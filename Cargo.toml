@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/cli", "crates/g2p-fallback"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/brann-dev/read-aloud"
+rust-version = "1.101"
+
+[workspace.dependencies]
+readaloud-core = { path = "crates/core" }
+readaloud-g2p-fallback = { path = "crates/g2p-fallback" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+# A list of one span of tokens is a list of spans here, not a mistyped `vec![0; n]`.
+single_range_in_vec_init = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+
+# The pronunciation network is plain arithmetic: unoptimised, its tests take most of a minute.
+[profile.dev.package.readaloud-g2p-fallback]
+opt-level = 3

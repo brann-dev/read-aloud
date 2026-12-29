@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en" data-state="welcome">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Read Aloud</title>
+<link rel="stylesheet" href="style.css">
+<script src="state.js"></script>
+</head>
+<body>
+<svg hidden>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><path d="M6.5 6.5h11v11h-11z"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M14.5 5 4 12l10.5 7" fill="none"/></symbol>
+</svg>
+
+<!-- 1. Welcome, and the same page when the download fails -->
+<main class="quiet titlepage" data-when="welcome no-internet">
+  <h1>Read Aloud</h1>
+  <p class="line" data-when="welcome"><span class="spoken">Listen</span> to anything you’d rather not read.</p>
+  <p class="promise" data-when="welcome">Everything stays on this computer.</p>
+  <button class="press" type="button" data-go="voices" data-when="welcome">Get started</button>
+  <p class="small" data-when="welcome">Sets up the voices first: 92 MB, about a minute.</p>
+
+  <p class="line" role="alert" data-when="no-internet">The voices couldn’t be downloaded. Check that this computer is online.</p>
+  <button class="press" type="button" data-go="voices" data-when="no-internet">Try again</button>
+</main>
+
+<!-- 2. Pick a voice -->
+<main class="quiet" data-when="voices">
+  <h1 id="pick">Pick a voice</h1>
+  <ul class="voices" role="radiogroup" aria-labelledby="pick">
+    <li class="voice">
+      <label><input type="radio" name="voice" checked><span class="name"><span>Heart</span></span><span class="how">Warm, unhurried, American</span></label>
+      <button class="hear" type="button" aria-label="Hear Heart" aria-pressed="false"><svg class="i"><use href="#play"/></svg></button>
+    </li>
+    <li class="voice">
+      <label><input type="radio" name="voice"><span class="name"><span class="spoken">Emma</span></span><span class="how">Calm, clear, British</span></label>
+      <span class="state" aria-hidden="true">Playing</span>
+      <button class="hear" type="button" aria-label="Hear Emma" aria-pressed="true"><svg class="i"><use href="#stop"/></svg></button>
+    </li>
+    <li class="voice">
+      <label><input type="radio" name="voice"><span class="name"><span>Michael</span></span><span class="how">Steady, low, American</span></label>
+      <button class="hear" type="button" aria-label="Hear Michael" aria-pressed="false"><svg class="i"><use href="#play"/></svg></button>
+    </li>
+    <li class="voice">
+      <label><input type="radio" name="voice"><span class="name"><span>Bella</span></span><span class="how">Bright, lively, American</span></label>
+      <button class="hear" type="button" aria-label="Hear Bella" aria-pressed="false"><svg class="i"><use href="#play"/></svg></button>
+    </li>
+    <li class="voice">
+      <label><input type="radio" name="voice"><span class="name"><span>George</span></span><span class="how">Measured, a storyteller, British</span></label>
+      <button class="hear" type="button" aria-label="Hear George" aria-pressed="false"><svg class="i"><use href="#play"/></svg></button>
+    </li>
+    <li class="voice">
+      <label><input type="radio" name="voice"><span class="name"><span>Nicole</span></span><span class="how">Soft, close, quiet</span></label>
+      <button class="hear" type="button" aria-label="Hear Nicole" aria-pressed="false"><svg class="i"><use href="#play"/></svg></button>
+    </li>
+  </ul>
+  <button class="press" type="button" data-go="add">Use this voice</button>
+</main>
+
+<!-- 3. Add the first thing -->
+<main class="quiet" data-when="add">
+  <h1>What would you like to hear?</h1>
+  <div class="dropbox">
+    <p>Drop a file here</p>
+    <button class="press" type="button" data-go="almost-ready">Choose a file</button>
+  </div>
+  <div class="otherways">
+    <button class="word" type="button" data-go="almost-ready">Paste text</button>
+    <button class="word" type="button" data-go="almost-ready">Paste a link</button>
+    <button class="word last" type="button" data-go="almost-ready">Try a short story</button>
+  </div>
+</main>
+
+<!-- The download, at the foot of steps 2 and 3 -->
+<p class="download" data-when="voices" style="--done: 41.3%"><i></i>Getting the voices ready: 38 of 92 MB</p>
+<p class="download" data-when="add" style="--done: 69.6%"><i></i>Getting the voices ready: 64 of 92 MB</p>
+
+<!-- 4. The player, a few seconds before it can speak -->
+<div data-when="almost-ready">
+  <header class="top">
+    <a href="add.html" data-go="add.html?state=library"><svg class="i"><use href="#back"/></svg>Library</a>
+    <p class="running" aria-hidden="true">The Lighthouse Keeper’s Notebook</p>
+  </header>
+  <div class="reader">
+<main class="page">
+    <h1>The Lighthouse Keeper’s Notebook</h1>
+    <p class="from">Pasted text · 6 min</p>
+    <div class="text">
+      <i class="margin-rule"></i>
+      <p><span class="s" data-now="almost-ready">The lighthouse at the end of the bay had not been lit for forty years, but the town still set its clocks by it.</span> <span class="s">Every evening at six, somebody would look up at the dark lantern room and say that it was nearly time for supper.</span> <span class="s">Nobody remembered who had started the habit.</span></p>
+      <p><span class="s">When the harbour board finally voted to sell the tower, in the spring of 1987, the price they asked was 12,500 pounds, which was more than most people in the town earned in a year and less than the roof alone would cost to mend.</span> <span class="s">A retired schoolteacher bought it.</span> <span class="s">She had never been inside, and she told the newspaper that she did not intend to live there.</span> <span class="s">What she wanted, she said, was to climb the stairs once a week and see whether the sea looked any different from the top.</span></p>
+      <p><span class="s">It did, of course.</span> <span class="s">From the gallery you could see the weather coming an hour before it arrived, and the fishing boats looked like something a child had left on a blue carpet.</span> <span class="s">She began to keep a notebook: the colour of the water, the direction of the wind, the number of gulls on the rail.</span> <span class="s">After three years she had filled nineteen of them, and the town, which had laughed at first, had started to ask her whether it would rain on Saturday.</span> <span class="s">She was right more often than the radio.</span></p>
+    </div>
+  </main>
+</div>
+  <footer class="foot" aria-label="Player">
+    <div class="track" role="slider" tabindex="0" aria-label="Place in the text" aria-valuemin="0" aria-valuemax="360" aria-valuenow="0" aria-valuetext="At the start, 6 minutes left" style="--gone-to: 0%; --ready-to: 0%"><i class="ready"></i></div>
+    <p class="times"><span>0:00</span><span class="sep"> · </span><span class="left">6 min left</span></p>
+    <button class="almost" type="button" disabled>
+      <svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="bed" cx="18" cy="18" r="15"/><circle class="arc" cx="18" cy="18" r="15" pathLength="92" stroke-dasharray="80 92"/></svg>
+      <span role="status">Almost ready: 80 of 92 MB</span>
+    </button>
+    <div class="settings">
+      <button class="set" type="button" aria-haspopup="dialog"><span class="k">Speed</span> <span class="v">1×</span></button>
+      <button class="set" type="button" aria-haspopup="dialog"><span class="k">Voice</span> <span class="v">Heart</span></button>
+      <button class="set" type="button" aria-haspopup="dialog"><span class="k">Sleep</span> <span class="v">Off</span></button>
+      <button class="set" type="button" aria-haspopup="dialog"><span class="k">Text size</span> <span class="v">Medium</span></button>
+    </div>
+  </footer>
+</div>
+</body>
+</html>

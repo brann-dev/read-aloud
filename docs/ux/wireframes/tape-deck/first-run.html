@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en" data-states="welcome voices add almost-ready no-internet">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Read Aloud</title>
+<link rel="stylesheet" href="style.css">
+<script src="state.js"></script>
+</head>
+<body>
+
+<svg hidden>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M5 2.5v19l16-9.5z"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M3 4h4v16H3zM21 4v16L8 12z"/></symbol>
+  <symbol id="forward" viewBox="0 0 24 24"><path d="M17 4h4v16h-4zM3 4v16l13-8z"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="M15.5 3.5 18 6l-6 6 6 6-2.5 2.5L7 12z"/></symbol>
+  <symbol id="tick" viewBox="0 0 24 24"><path d="m9.5 19.5-7-7L5 10l4.5 4.5L19 5l2.500 2.500z"/></symbol>
+  <!-- a plug, pulled out -->
+  <symbol id="unplugged" viewBox="0 0 560 72"><path d="M-400 31H196V20q0-12 12-12h34v11h30v10h-30v14h30v10h-30v11h-34q-12 0-12-12V41H-400zM318 8h34q12 0 12 12v11h596v10H364v11q0 12-12 12h-34z"/></symbol>
+  <!-- a page going into the machine -->
+  <symbol id="insert" viewBox="0 0 168 104"><path fill="light-dark(#fbfcf8, #4a4f47)" d="M46 0h58l18 18v74H46z"/><path d="M104 0v18h18z" opacity=".35"/><path d="M58 26h40v5H58zM58 40h52v5H58zM58 54h52v5H58zM58 68h30v5H58z" opacity=".55"/><path d="M6 86h156a6 6 0 0 1 6 6v6a6 6 0 0 1-6 6H6a6 6 0 0 1-6-6v-6a6 6 0 0 1 6-6z"/></symbol>
+</svg>
+
+<div class="set">
+
+  <!-- 1. Welcome -->
+  <main class="paper welcome" data-show="welcome">
+    <h1 class="name">Read Aloud</h1>
+    <p class="promise"><span class="word">Listen</span> to anything you’d rather not read.</p>
+    <p class="assure">Everything stays on this computer.</p>
+  </main>
+  <footer class="deck" data-show="welcome">
+    <a class="key go big" role="button" href="?state=voices">Get started</a>
+    <p class="foot">Sets up the voices first: 92 MB, about a minute.</p>
+  </footer>
+
+  <!-- 1b. No internet -->
+  <main class="paper trouble" data-show="no-internet">
+    <svg viewBox="0 0 560 72" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#unplugged"/></svg>
+    <div role="alert">
+      <h1>The voices couldn’t be downloaded.</h1>
+      <p>Check that this computer is online.</p>
+    </div>
+  </main>
+  <footer class="deck" data-show="no-internet">
+    <a class="key go big" role="button" href="?state=voices">Try again</a>
+  </footer>
+
+  <!-- 2. Pick a voice -->
+  <main class="paper" data-show="voices">
+    <h1 id="voice-title">Pick a voice</h1>
+    <div class="voices" role="radiogroup" aria-labelledby="voice-title">
+      <div class="voice"><button class="try" aria-label="Play a sample of Heart"><svg aria-hidden="true"><use href="#play"/></svg></button><label><input type="radio" name="voice" checked><span class="who">Heart</span><span class="how">Warm, unhurried, American</span></label><span class="tick" aria-hidden="true"><svg><use href="#tick"/></svg></span></div>
+      <div class="voice"><button class="try on" aria-label="Stop the sample of Emma"><svg aria-hidden="true"><use href="#stop"/></svg></button><label><input type="radio" name="voice"><span class="who">Emma<span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span><span class="how">Calm, clear, British</span></label><span class="tick" aria-hidden="true"><svg><use href="#tick"/></svg></span></div>
+      <div class="voice"><button class="try" aria-label="Play a sample of Michael"><svg aria-hidden="true"><use href="#play"/></svg></button><label><input type="radio" name="voice"><span class="who">Michael</span><span class="how">Steady, low, American</span></label><span class="tick" aria-hidden="true"><svg><use href="#tick"/></svg></span></div>
+      <div class="voice"><button class="try" aria-label="Play a sample of Bella"><svg aria-hidden="true"><use href="#play"/></svg></button><label><input type="radio" name="voice"><span class="who">Bella</span><span class="how">Bright, lively, American</span></label><span class="tick" aria-hidden="true"><svg><use href="#tick"/></svg></span></div>
+      <div class="voice"><button class="try" aria-label="Play a sample of George"><svg aria-hidden="true"><use href="#play"/></svg></button><label><input type="radio" name="voice"><span class="who">George</span><span class="how">Measured, a storyteller, British</span></label><span class="tick" aria-hidden="true"><svg><use href="#tick"/></svg></span></div>
+      <div class="voice"><button class="try" aria-label="Play a sample of Nicole"><svg aria-hidden="true"><use href="#play"/></svg></button><label><input type="radio" name="voice"><span class="who">Nicole</span><span class="how">Soft, close, quiet</span></label><span class="tick" aria-hidden="true"><svg><use href="#tick"/></svg></span></div>
+    </div>
+  </main>
+  <footer class="deck" data-show="voices">
+    <div class="getting"><p>Getting the voices ready: 38 of 92 MB</p><div class="strip" style="--at:41.3%"><i class="gone"></i></div></div>
+    <a class="key go big" role="button" href="?state=add">Use this voice</a>
+  </footer>
+
+  <!-- 3. The first thing to hear -->
+  <main class="paper" data-show="add">
+    <h1>What would you like to hear?</h1>
+    <div class="slot"><svg viewBox="0 0 168 104" aria-hidden="true"><use href="#insert"/></svg>Drop a file here</div>
+    <div class="pair">
+      <a class="key soft" role="button" href="add.html?state=sheet">Paste text</a>
+      <a class="key soft" role="button" href="add.html?state=link">Paste a link</a>
+    </div>
+    <a class="plain story" role="button" href="?state=almost-ready">Try a short story</a>
+  </main>
+  <footer class="deck" data-show="add">
+    <div class="getting"><p>Getting the voices ready: 61 of 92 MB</p><div class="strip" style="--at:66.3%"><i class="gone"></i></div></div>
+    <button class="key go big">Choose a file</button>
+  </footer>
+
+  <!-- 4. The player, the voices nearly there -->
+  <header class="band sea" data-show="almost-ready">
+    <nav aria-label="Document">
+      <a class="plain" href="add.html?state=library" aria-label="Back to the library"><svg aria-hidden="true"><use href="#left"/></svg>Library</a>
+      <a class="plain" href="player.html?state=whole-text">Show the whole text</a>
+    </nav>
+    <h1>The Lighthouse Keeper’s Notebook</h1>
+  </header>
+  <main class="now opening" data-show="almost-ready" aria-label="Now reading">
+    <p class="current long" aria-current="true">The lighthouse at the end of the bay had not been lit for forty years, but the town still set its clocks by it.</p>
+    <a class="after" href="player.html?state=playing">Every evening at six, somebody would look up at the dark lantern room and say that it was nearly time for supper.</a>
+    <a class="after" href="player.html?state=playing">Nobody remembered who had started the habit.</a>
+  </main>
+  <section class="deck" data-show="almost-ready" aria-label="Player">
+    <div class="time"><b>0:00</b><span>6 min left</span></div>
+    <div class="seek" role="slider" tabindex="0" aria-label="Place in the text" aria-valuemin="0" aria-valuemax="360" aria-valuenow="0" aria-valuetext="At the start of 6 minutes">
+      <div class="strip" style="--at:0%"><i class="cut" style="--cut:19.500%"></i><i class="cut" style="--cut:56%"></i><i class="head"></i></div>
+    </div>
+    <div class="transport">
+      <button class="key" aria-disabled="true"><svg aria-hidden="true"><use href="#back"/></svg><span>Back a<br>sentence</span></button>
+      <button class="key waiting" aria-disabled="true"><span>Almost ready:<br>80 of 92 MB</span><span class="strip" style="--at:87%" aria-hidden="true"><i class="gone"></i></span></button>
+      <button class="key" aria-disabled="true"><svg aria-hidden="true"><use href="#forward"/></svg><span>Forward a<br>sentence</span></button>
+    </div>
+    <div class="knobs">
+      <button class="knob"><small>Speed</small>1×</button>
+      <a class="knob" role="button" href="player.html?state=voice" aria-expanded="false"><small>Voice</small>Heart</a>
+      <a class="knob" role="button" href="player.html?state=sleep" aria-expanded="false"><small>Sleep</small>Off</a>
+      <button class="knob"><small>Text size</small>Medium</button>
+    </div>
+  </section>
+</div>
+</body>
+</html>

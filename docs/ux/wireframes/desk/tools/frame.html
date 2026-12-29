@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Frame for the screenshots</title>
+<style>body { margin: 0; } iframe { display: block; border: 0; }</style>
+<iframe title="The page at its exact size"></iframe>
+<script>
+  // frame.html#390x844,player.html?state=playing shows that page at exactly 390 by 844.
+  // Chromium's headless window is never narrower than 500 px, and its height is not the
+  // page's height, so shots.sh photographs this frame and cuts the page out.
+  const [, w, h, page] = decodeURIComponent(location.hash).match(/^#(\d+)x(\d+),(.+)$/);
+  const frame = document.querySelector("iframe");
+  frame.style.width = w + "px";
+  frame.style.height = h + "px";
+  frame.src = "../" + page;
+</script>
+</html>

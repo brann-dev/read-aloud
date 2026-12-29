@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en" data-state="playing">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Lighthouse Keeper’s Notebook · Read Aloud</title>
+<link rel="stylesheet" href="style.css">
+<script src="state.js"></script>
+</head>
+<body>
+<svg hidden>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M6.75 5h3v14h-3zM14.25 5h3v14h-3z"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="M19 5.5v13L8.5 12zM5 5.5v13"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M5 5.5v13L15.5 12zM19 5.5v13"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M14.5 5 4 12l10.5 7" fill="none"/></symbol>
+</svg>
+
+<header class="top">
+  <a href="add.html" data-go="add.html?state=library"><svg class="i"><use href="#back"/></svg>Library</a>
+  <p class="running" aria-hidden="true">The Lighthouse Keeper’s Notebook</p>
+</header>
+
+<div class="reader">
+<main class="page">
+  <h1>The Lighthouse Keeper’s Notebook</h1>
+  <p class="from">Pasted text · 6 min</p>
+  <div class="text">
+    <i class="margin-rule" data-when="playing catching-up voice sleep"></i>
+    <p><span class="s">The lighthouse at the end of the bay had not been lit for forty years, but the town still set its clocks by it.</span> <span class="s">Every evening at six, somebody would look up at the dark lantern room and say that it was nearly time for supper.</span> <span class="s">Nobody remembered who had started the habit.</span></p>
+    <p><span class="s">When the harbour board finally voted to sell the tower, in the spring of 1987, the price they asked was 12,500 pounds, which was more than most people in the town earned in a year and less than the roof alone would cost to mend.</span> <span class="s" data-now="playing voice sleep">A retired <span class="w">schoolteacher</span> bought it.</span> <span class="s">She had never been inside, and she told the newspaper that she did not intend to live there.</span> <span class="s">What she wanted, she said, was to climb the stairs once a week and see whether the sea looked any different from the top.</span></p>
+    <p><span class="s" data-now="catching-up">It did, of course.</span> <span class="s">From the gallery you could see the weather coming an hour before it arrived, and the fishing boats looked like something a child had left on a blue carpet.</span> <span class="s">She began to keep a notebook: the colour of the water, the direction of the wind, the number of gulls on the rail.</span> <span class="s">After three years she had filled nineteen of them, and the town, which had laughed at first, had started to ask her whether it would rain on Saturday.</span> <span class="s">She was right more often than the radio.</span></p>
+  </div>
+
+  <section class="end-matter" data-when="finished" aria-label="Finished">
+    <p class="fin">The end.</p>
+    <div class="do">
+      <button class="word" type="button" data-go="playing">Listen again</button>
+      <button class="press" type="button" data-go="add.html?state=library">Back to the library</button>
+    </div>
+    <div class="next">
+      <h2>Next in the library</h2>
+      <div class="entry">
+        <a href="#">
+          <span class="first"><span class="title">How to Sharpen a Chef’s Knife</span><i></i><span class="length">11 min</span></span>
+          <span class="second"><span>seriouseats.com</span><span class="place">not started</span></span>
+        </a>
+      </div>
+    </div>
+  </section>
+</main>
+</div>
+
+<!-- The voice picker of the first run, as a slip in the margin -->
+<section class="slip" role="dialog" aria-labelledby="voice-title" data-when="voice">
+  <div class="head">
+    <h2 id="voice-title">Voice</h2>
+    <button class="word" type="button" data-go="playing">Close</button>
+  </div>
+  <ul class="voices" role="radiogroup" aria-labelledby="voice-title">
+    <li class="voice">
+      <label><input type="radio" name="voice" checked><span class="name"><span>Heart</span></span><span class="how">Warm, unhurried, American</span></label>
+      <button class="hear" type="button" aria-label="Hear Heart" aria-pressed="false"><svg class="i"><use href="#play"/></svg></button>
+    </li>
+    <li class="voice">
+      <label><input type="radio" name="voice"><span class="name"><span>Emma</span></span><span class="how">Calm, clear, British</span></label>
+      <button class="hear" type="button" aria-label="Hear Emma" aria-pressed="false"><svg class="i"><use href="#play"/></svg></button>
+    </li>
+    <li class="voice">
+      <label><input type="radio" name="voice"><span class="name"><span>Michael</span></span><span class="how">Steady, low, American</span></label>
+      <button class="hear" type="button" aria-label="Hear Michael" aria-pressed="false"><svg class="i"><use href="#play"/></svg></button>
+    </li>
+    <li class="voice">
+      <label><input type="radio" name="voice"><span class="name"><span>Bella</span></span><span class="how">Bright, lively, American</span></label>
+      <button class="hear" type="button" aria-label="Hear Bella" aria-pressed="false"><svg class="i"><use href="#play"/></svg></button>
+    </li>
+    <li class="voice">
+      <label><input type="radio" name="voice"><span class="name"><span>George</span></span><span class="how">Measured, a storyteller, British</span></label>
+      <button class="hear" type="button" aria-label="Hear George" aria-pressed="false"><svg class="i"><use href="#play"/></svg></button>
+    </li>
+    <li class="voice">
+      <label><input type="radio" name="voice"><span class="name"><span>Nicole</span></span><span class="how">Soft, close, quiet</span></label>
+      <button class="hear" type="button" aria-label="Hear Nicole" aria-pressed="false"><svg class="i"><use href="#play"/></svg></button>
+    </li>
+  </ul>
+  <button class="press" type="button" data-go="playing">Use this voice</button>
+</section>
+
+<!-- The sleep timer -->
+<section class="slip" role="dialog" aria-labelledby="sleep-title" data-when="sleep">
+  <div class="head">
+    <h2 id="sleep-title">Sleep timer</h2>
+    <button class="word" type="button" data-go="playing">Close</button>
+  </div>
+  <ul class="voices short" role="radiogroup" aria-labelledby="sleep-title">
+    <li class="voice"><label><input type="radio" name="sleep" checked><span>Off</span></label></li>
+    <li class="voice"><label><input type="radio" name="sleep"><span>15 minutes</span></label></li>
+    <li class="voice"><label><input type="radio" name="sleep"><span>30 minutes</span></label></li>
+    <li class="voice"><label><input type="radio" name="sleep"><span>45 minutes</span></label></li>
+    <li class="voice"><label><input type="radio" name="sleep"><span>60 minutes</span></label></li>
+    <li class="voice"><label><input type="radio" name="sleep"><span>End of chapter</span></label></li>
+  </ul>
+  <p class="note">The last minute fades.</p>
+</section>
+
+<footer class="foot" aria-label="Player">
+  <div class="track" data-when="playing voice sleep" role="slider" tabindex="0" aria-label="Place in the text" aria-valuemin="0" aria-valuemax="360" aria-valuenow="130" aria-valuetext="2 minutes 10 gone, 3 minutes 50 left" style="--gone-to: 36.1%; --ready-to: 58.3%"><i class="ready"></i><i class="gone"></i></div>
+  <div class="track" data-when="catching-up" role="slider" tabindex="0" aria-label="Place in the text" aria-valuemin="0" aria-valuemax="360" aria-valuenow="210" aria-valuetext="3 minutes 30 gone, 2 minutes 30 left" style="--gone-to: 58.3%; --ready-to: 58.3%"><i class="ready"></i><i class="gone"></i></div>
+  <div class="track full" data-when="finished" role="slider" tabindex="0" aria-label="Place in the text" aria-valuemin="0" aria-valuemax="360" aria-valuenow="360" aria-valuetext="At the end" style="--gone-to: 100%; --ready-to: 100%"><i class="ready"></i><i class="gone"></i></div>
+
+  <p class="times" data-when="playing voice sleep"><span>2:10</span><span class="sep"> · </span><span class="left">3 min 50 left</span></p>
+  <p class="times" data-when="catching-up"><span>3:30</span><span class="sep"> · </span><span class="left">2 min 30 left</span><span class="wait" role="status">Catching up…</span></p>
+
+  <div class="transport" data-when="playing voice sleep catching-up">
+    <button class="step" type="button" aria-label="Back one sentence"><svg class="i"><use href="#prev"/></svg></button>
+    <button class="play" type="button" aria-label="Pause" data-when="playing voice sleep"><svg class="i"><use href="#pause"/></svg></button>
+    <button class="play waiting" type="button" aria-label="Pause" data-when="catching-up">
+      <svg class="ring" viewBox="0 0 56 56" aria-hidden="true"><circle class="bed" cx="28" cy="28" r="26"/><circle class="arc" cx="28" cy="28" r="26" pathLength="100" stroke-dasharray="28 100"/></svg>
+      <svg class="i"><use href="#pause"/></svg>
+    </button>
+    <button class="step" type="button" aria-label="Forward one sentence"><svg class="i"><use href="#next"/></svg></button>
+  </div>
+
+  <div class="settings" data-when="playing voice sleep catching-up">
+    <button class="set" type="button" aria-haspopup="dialog" aria-expanded="false"><span class="k">Speed</span> <span class="v">1×</span></button>
+    <button class="set" type="button" aria-haspopup="dialog" data-open-when="voice" data-go="voice"><span class="k">Voice</span> <span class="v">Heart</span></button>
+    <button class="set" type="button" aria-haspopup="dialog" data-open-when="sleep" data-go="sleep"><span class="k">Sleep</span> <span class="v">Off</span></button>
+    <button class="set" type="button" aria-haspopup="dialog" aria-expanded="false"><span class="k">Text size</span> <span class="v">Medium</span></button>
+  </div>
+</footer>
+</body>
+</html>

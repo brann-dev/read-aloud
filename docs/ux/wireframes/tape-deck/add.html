@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en" data-states="library sheet link reading-in drop errors">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library - Read Aloud</title>
+<link rel="stylesheet" href="style.css">
+<script src="state.js"></script>
+</head>
+<body>
+
+<svg hidden>
+  <symbol id="cross" viewBox="0 0 24 24"><path d="M5.500 3 12 9.500 18.500 3 21 5.500 14.500 12l6.500 6.500-2.500 2.500-6.500-6.500L5.500 21 3 18.500 9.500 12 3 5.500z"/></symbol>
+  <symbol id="alert" viewBox="0 0 40 40"><path d="M20 1a19 19 0 1 0 0 38 19 19 0 0 0 0-38zm-3 8h6l-1 14h-4zm3 17a3.200 3.200 0 1 1 0 6.400 3.200 3.200 0 0 1 0-6.400z" fill-rule="evenodd"/></symbol>
+</svg>
+
+<div class="set">
+  <main class="paper">
+    <h1>Library</h1>
+    <ul class="shelf">
+
+      <li class="failed" data-show="errors">
+        <svg aria-hidden="true"><use href="#alert"/></svg>
+        <h2>Scan0003 <small>PDF</small></h2>
+        <p>This PDF is made of pictures of pages. Reading those isn’t possible yet.</p>
+        <div><button class="key soft small">Remove</button></div>
+      </li>
+      <li class="failed" data-show="errors">
+        <svg aria-hidden="true"><use href="#alert"/></svg>
+        <h2>https://<wbr>example.com/<wbr>account/<wbr>login</h2>
+        <p>No article was found on that page. You can copy the text there and paste it instead.</p>
+        <div><a class="key dark small" role="button" href="?state=sheet">Paste text</a><button class="key soft small">Remove</button></div>
+      </li>
+
+      <li data-show="reading-in">
+        <div class="item" aria-busy="true">
+          <span class="cover blank"><strong>Three Men in a Boat</strong><small>EPUB, Jerome K. Jerome</small></span>
+          <span class="strip busy"></span>
+          <span class="about"><b role="status">Reading it in…</b></span>
+        </div>
+      </li>
+
+      <!-- In "sheet" and "link" the thing being added is not on the shelf yet. -->
+      <li data-show="library link reading-in drop errors">
+        <a class="item" href="player.html?state=playing">
+          <span class="cover sea"><strong>The Lighthouse Keeper’s Notebook</strong><small>Pasted text</small></span>
+          <span class="strip" style="--at:67%"><i class="gone"></i></span>
+          <span class="about"><b>2 min left</b>6 min</span>
+        </a>
+      </li>
+      <li data-show="library sheet reading-in drop errors">
+        <a class="item" href="player.html?state=playing">
+          <span class="cover rust"><strong>How to Sharpen a Chef’s Knife</strong><small>seriouseats.com</small></span>
+          <span class="strip"></span>
+          <span class="about"><b>Not started</b>11 min</span>
+        </a>
+      </li>
+      <li>
+        <a class="item" href="player.html?state=playing">
+          <span class="cover wine"><strong>Middlemarch</strong><small>EPUB, George Eliot</small></span>
+          <span class="strip" style="--at:4.500%"><i class="gone"></i></span>
+          <span class="about"><b>Chapter 4 of 86</b>31 h 20 min</span>
+        </a>
+      </li>
+      <li>
+        <a class="item" href="player.html?state=finished">
+          <span class="cover stone"><strong>Tenancy agreement 2026</strong><small>PDF</small></span>
+          <span class="strip" style="--at:100%"><i class="gone"></i></span>
+          <span class="about"><b>Finished</b>24 min</span>
+        </a>
+      </li>
+      <li>
+        <a class="item" href="player.html?state=playing">
+          <span class="cover short leaf"><strong>Notes for Saturday</strong><small>Word</small></span>
+          <span class="strip"></span>
+          <span class="about"><b>Not started</b>3 min</span>
+        </a>
+      </li>
+    </ul>
+  </main>
+
+  <footer class="deck">
+    <a class="key go big" role="button" href="?state=sheet">Add</a>
+    <p class="foot drop-hint">Or drop a file anywhere on this window</p>
+  </footer>
+
+  <div class="scrim" data-show="sheet link"></div>
+
+  <section class="sheet" data-show="sheet link" role="dialog" aria-modal="true" aria-labelledby="add-title">
+    <div class="paper">
+      <header>
+        <h2 id="add-title" style="font-size:34px">Add</h2>
+        <a class="close" href="?state=library" aria-label="Close"><svg aria-hidden="true"><use href="#cross"/></svg></a>
+      </header>
+      <div class="ways" role="group" aria-label="How to add">
+        <button aria-pressed="false">Choose a file</button>
+        <a role="button" href="?state=sheet" aria-pressed="true" data-show="sheet">Paste text</a>
+        <a role="button" href="?state=sheet" aria-pressed="false" data-show="link">Paste text</a>
+        <a role="button" href="?state=link" aria-pressed="false" data-show="sheet">Paste a link</a>
+        <a role="button" href="?state=link" aria-pressed="true" data-show="link">Paste a link</a>
+      </div>
+
+      <label class="field" data-show="sheet">Text
+        <textarea>The Lighthouse Keeper’s Notebook
+
+The lighthouse at the end of the bay had not been lit for forty years, but the town still set its clocks by it. Every evening at six, somebody would look up at the dark lantern room and say that it was nearly time for supper. Nobody remembered who had started the habit.
+
+When the harbour board finally voted to sell the tower, in the spring of 1987, the price they asked was 12,500 pounds, which was more than most people in the town earned in a year and less than the roof alone would cost to mend.</textarea>
+      </label>
+      <label class="field" data-show="sheet">Title
+        <input type="text" value="The Lighthouse Keeper’s Notebook">
+      </label>
+
+      <label class="field" data-show="link">Link
+        <input type="url" value="https://www.seriouseats.com/how-to-sharpen-a-chefs-knife">
+      </label>
+    </div>
+    <footer class="deck">
+      <a class="key go big" role="button" href="player.html?state=playing" data-show="sheet">Add</a>
+      <a class="key go big" role="button" href="?state=library" data-show="link">Add</a>
+    </footer>
+  </section>
+</div>
+
+<div class="drop" data-show="drop" role="status">
+  <svg viewBox="0 -24 440 324" aria-hidden="true">
+    <g transform="rotate(-5 220 130)">
+      <path d="M126 0h146l44 44v210H126z" fill="light-dark(#fbfcf8,#1a1c1a)" stroke="light-dark(#121412,#ffc400)" stroke-width="4"/>
+      <path d="M272 0v44h44z"/>
+      <text x="148" y="92" font-family="Avenir Next Condensed, Bahnschrift, Arial Narrow, Nimbus Sans Narrow, sans-serif" font-weight="700" font-size="34"><tspan x="148">Three Men</tspan><tspan x="148" dy="38">in a Boat</tspan></text>
+      <path d="M148 158h146v7H148zM148 178h146v7H148zM148 198h146v7H148z" opacity=".35"/>
+    </g>
+    <path d="M12 228h416a12 12 0 0 1 12 12v48a12 12 0 0 1-12 12H12a12 12 0 0 1-12-12v-48a12 12 0 0 1 12-12z" fill="light-dark(#121412,#ffc400)"/>
+  </svg>
+  <p>Drop to add</p>
+</div>
+</body>
+</html>

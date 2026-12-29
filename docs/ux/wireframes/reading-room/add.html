@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en" data-state="library">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library · Read Aloud</title>
+<link rel="stylesheet" href="style.css">
+<script src="state.js"></script>
+</head>
+<body>
+<main class="contents" data-still-when="sheet link drop">
+  <header>
+    <h1>Library</h1>
+    <button class="press" type="button" data-go="sheet">Add</button>
+  </header>
+
+  <ol aria-label="Your library, newest first">
+    <li class="entry reading" data-when="reading-in">
+      <a href="#" aria-disabled="true">
+        <span class="first"><span class="title">Three Men in a Boat</span><i></i><span class="length" role="status">Reading it in…</span></span>
+        <span class="second"><span>EPUB, Jerome K. Jerome</span></span>
+      </a>
+    </li>
+
+    <li class="entry failed" data-when="errors">
+      <p class="title">Scan0003</p>
+      <p class="from">PDF</p>
+      <p class="why">This PDF is made of pictures of pages. Reading those isn’t possible yet.</p>
+      <div class="do"><button class="word" type="button" aria-label="Remove Scan0003">Remove</button></div>
+    </li>
+    <li class="entry failed" data-when="errors">
+      <p class="title">https://example.com/<wbr>account/<wbr>login</p>
+      <p class="from">Link</p>
+      <p class="why">No article was found on that page. You can copy the text there and paste it instead.</p>
+      <div class="do">
+        <button class="word" type="button" data-go="sheet">Paste text</button>
+        <button class="word" type="button" aria-label="Remove the link">Remove</button>
+      </div>
+    </li>
+
+    <!-- Behind the open sheet, what is being added is not in the library yet. -->
+    <li class="entry" data-when="library reading-in errors drop">
+      <a href="player.html" data-go="player.html?state=playing">
+        <span class="first"><span class="title">The Lighthouse Keeper’s Notebook</span><i></i><span class="length">6 min</span></span>
+        <span class="second"><span>Pasted text</span><span class="place begun">2 min left</span></span>
+      </a>
+    </li>
+    <li class="entry" data-when="library sheet reading-in errors drop">
+      <a href="#">
+        <span class="first"><span class="title">How to Sharpen a Chef’s Knife</span><i></i><span class="length">11 min</span></span>
+        <span class="second"><span>seriouseats.com</span><span class="place">not started</span></span>
+      </a>
+    </li>
+    <li class="entry">
+      <a href="#">
+        <span class="first"><span class="title">Middlemarch</span><i></i><span class="length">31 h 20 min</span></span>
+        <span class="second"><span>EPUB, George Eliot</span><span class="place begun">Chapter 4 of 86</span></span>
+      </a>
+    </li>
+    <li class="entry">
+      <a href="#">
+        <span class="first"><span class="title">Tenancy agreement 2026</span><i></i><span class="length">24 min</span></span>
+        <span class="second"><span>PDF</span><span class="place">finished</span></span>
+      </a>
+    </li>
+    <li class="entry">
+      <a href="#">
+        <span class="first"><span class="title">Notes for Saturday</span><i></i><span class="length">3 min</span></span>
+        <span class="second"><span>Word</span><span class="place">not started</span></span>
+      </a>
+    </li>
+  </ol>
+</main>
+
+<div class="veil" data-when="sheet link"></div>
+<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="add-title" data-when="sheet link">
+  <h2 id="add-title">What would you like to hear?</h2>
+  <div class="ways" role="tablist" aria-labelledby="add-title">
+    <button type="button" role="tab" aria-selected="false">Choose a file</button>
+    <button type="button" role="tab" aria-selected="true" data-when="sheet">Paste text</button>
+    <button type="button" role="tab" aria-selected="false" data-when="link" data-go="sheet">Paste text</button>
+    <button type="button" role="tab" aria-selected="false" data-when="sheet" data-go="link">Paste a link</button>
+    <button type="button" role="tab" aria-selected="true" data-when="link">Paste a link</button>
+  </div>
+
+  <div data-when="sheet">
+    <label class="field"><span>Text</span>
+      <textarea data-focus spellcheck="false">The Lighthouse Keeper’s Notebook
+
+The lighthouse at the end of the bay had not been lit for forty years, but the town still set its clocks by it. Every evening at six, somebody would look up at the dark lantern room and say that it was nearly time for supper. Nobody remembered who had started the habit.
+
+When the harbour board finally voted to sell the tower, in the spring of 1987, the price they asked was 12,500 pounds, which was more than most people in the town earned in a year and less than the roof alone would cost to mend.</textarea></label>
+    <label class="field"><span>Title</span>
+      <input type="text" value="The Lighthouse Keeper’s Notebook"></label>
+  </div>
+
+  <div data-when="link">
+    <label class="field"><span>Link</span>
+      <input type="url" data-focus value="https://www.seriouseats.com/how-to-sharpen-a-chefs-knife"></label>
+  </div>
+
+  <div class="end">
+    <button class="press" type="button" data-go="reading-in">Add</button>
+    <button class="word" type="button" data-go="library">Cancel</button>
+  </div>
+</section>
+
+<div class="drop" role="status" data-when="drop">
+  <p>Drop to add</p>
+  <div class="held" aria-hidden="true">
+    <svg viewBox="0 0 24 24"><path d="M4 2l14 11.5-7 .8 4 7-2.8 1.5-3.9-7L4 20z" stroke-width="1.5"/></svg>
+    <span>Three Men in a Boat.epub</span>
+  </div>
+</div>
+</body>
+</html>

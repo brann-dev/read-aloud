@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en" data-states="playing catching-up voice sleep finished whole-text">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Lighthouse Keeper’s Notebook - Read Aloud</title>
+<link rel="stylesheet" href="style.css">
+<script src="state.js"></script>
+</head>
+<body>
+
+<svg hidden>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M5 2.5v19l16-9.5z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M4 3h6v18H4zM14 3h6v18h-6z"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M3 4h4v16H3zM21 4v16L8 12z"/></symbol>
+  <symbol id="forward" viewBox="0 0 24 24"><path d="M17 4h4v16h-4zM3 4v16l13-8z"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="M15.5 3.5 18 6l-6 6 6 6-2.5 2.5L7 12z"/></symbol>
+  <symbol id="tick" viewBox="0 0 24 24"><path d="m9.5 19.5-7-7L5 10l4.5 4.5L19 5l2.500 2.500z"/></symbol>
+  <symbol id="cross" viewBox="0 0 24 24"><path d="M5.500 3 12 9.500 18.500 3 21 5.500 14.500 12l6.500 6.500-2.500 2.500-6.500-6.500L5.500 21 3 18.500 9.500 12 3 5.500z"/></symbol>
+  <symbol id="arc" viewBox="0 0 54 54"><path d="M27 3.500A23.500 23.500 0 0 1 50.500 27"/><circle cx="27" cy="27" r="23.500" opacity=".22"/></symbol>
+</svg>
+
+<div class="set">
+
+  <header class="band sea" data-show="playing catching-up sleep finished whole-text">
+    <nav aria-label="Document">
+      <a class="plain" href="add.html?state=library" aria-label="Back to the library"><svg aria-hidden="true"><use href="#left"/></svg>Library</a>
+      <a class="plain" href="?state=whole-text" data-show="playing catching-up sleep finished">Show the whole text</a>
+      <a class="plain" href="?state=playing" data-show="whole-text">Show one sentence</a>
+    </nav>
+    <h1>The Lighthouse Keeper’s Notebook</h1>
+  </header>
+
+  <!-- Now reading: the sentence before, the spoken one, the two after. Pressing one starts there. -->
+  <main class="now" data-show="playing sleep" aria-label="Now reading">
+    <a class="before" href="?state=playing" data-show="playing"><span>When the harbour board finally voted to sell the tower, in the spring of 1987, the price they asked was 12,500 pounds, which was more than most people in the town earned in a year and less than the roof alone would cost to mend.</span></a>
+    <p class="current" aria-current="true">A retired <span class="word">schoolteacher</span> bought it.</p>
+    <a class="after" href="?state=playing" data-show="playing">She had never been inside, and she told the newspaper that she did not intend to live there.</a>
+    <a class="after" href="?state=playing" data-show="playing">What she wanted, she said, was to climb the stairs once a week and see whether the sea looked any different from the top.</a>
+  </main>
+
+  <main class="now" data-show="catching-up" aria-label="Now reading">
+    <a class="before" href="?state=playing"><span>A retired schoolteacher bought it.</span></a>
+    <p class="current long" aria-current="true">She had never been inside, and she told the newspaper that she did not intend to live there.</p>
+    <a class="after" href="?state=playing">What she wanted, she said, was to climb the stairs once a week and see whether the sea looked any different from the top.</a>
+    <a class="after" href="?state=playing">It did, of course.</a>
+  </main>
+
+  <main class="paper" data-show="finished">
+    <div class="now" style="padding:0">
+      <a class="after" style="margin:0" href="?state=playing">She was right more often than the radio.</a>
+      <p class="the-end">The end.</p>
+    </div>
+    <a class="next" href="?state=playing">
+      <span class="cover rust" aria-hidden="true"><strong>How to Sharpen a Chef’s Knife</strong></span>
+      <span><span>Next in the library</span><b>How to Sharpen a Chef’s Knife</b><span>11 min</span></span>
+      <span class="round"><svg aria-hidden="true"><use href="#play"/></svg></span>
+    </a>
+  </main>
+
+  <main class="paper whole" data-show="whole-text" aria-label="The whole text">
+    <p><a href="?state=playing">The lighthouse at the end of the bay had not been lit for forty years, but the town still set its clocks by it.</a> <a href="?state=playing">Every evening at six, somebody would look up at the dark lantern room and say that it was nearly time for supper.</a> <a href="?state=playing">Nobody remembered who had started the habit.</a></p>
+    <p><a href="?state=playing">When the harbour board finally voted to sell the tower, in the spring of 1987, the price they asked was 12,500 pounds, which was more than most people in the town earned in a year and less than the roof alone would cost to mend.</a> <a class="s" href="?state=playing" aria-current="true">A retired <span class="word">schoolteacher</span> bought it.</a> <a href="?state=playing">She had never been inside, and she told the newspaper that she did not intend to live there.</a> <a href="?state=playing">What she wanted, she said, was to climb the stairs once a week and see whether the sea looked any different from the top.</a></p>
+    <p><a href="?state=playing">It did, of course.</a> <a href="?state=playing">From the gallery you could see the weather coming an hour before it arrived, and the fishing boats looked like something a child had left on a blue carpet.</a> <a href="?state=playing">She began to keep a notebook: the colour of the water, the direction of the wind, the number of gulls on the rail.</a> <a href="?state=playing">After three years she had filled nineteen of them, and the town, which had laughed at first, had started to ask her whether it would rain on Saturday.</a> <a href="?state=playing">She was right more often than the radio.</a></p>
+  </main>
+
+  <!-- The voice picker takes the paper’s place; the deck stays, so the reading can be paused from here. -->
+  <main class="tray tall" data-show="voice" aria-labelledby="voice-title">
+    <header>
+      <h1 id="voice-title" style="font-size:28px">Pick a voice</h1>
+      <a class="close" href="?state=playing" aria-label="Close"><svg aria-hidden="true"><use href="#cross"/></svg></a>
+    </header>
+    <p>A change applies from the next sentence.</p>
+    <div class="voices" role="radiogroup" aria-labelledby="voice-title">
+      <div class="voice"><button class="try" aria-label="Play a sample of Heart"><svg aria-hidden="true"><use href="#play"/></svg></button><label><input type="radio" name="voice" checked><span class="who">Heart</span><span class="how">Warm, unhurried, American</span></label><span class="tick" aria-hidden="true"><svg><use href="#tick"/></svg></span></div>
+      <div class="voice"><button class="try" aria-label="Play a sample of Emma"><svg aria-hidden="true"><use href="#play"/></svg></button><label><input type="radio" name="voice"><span class="who">Emma</span><span class="how">Calm, clear, British</span></label><span class="tick" aria-hidden="true"><svg><use href="#tick"/></svg></span></div>
+      <div class="voice"><button class="try" aria-label="Play a sample of Michael"><svg aria-hidden="true"><use href="#play"/></svg></button><label><input type="radio" name="voice"><span class="who">Michael</span><span class="how">Steady, low, American</span></label><span class="tick" aria-hidden="true"><svg><use href="#tick"/></svg></span></div>
+      <div class="voice"><button class="try" aria-label="Play a sample of Bella"><svg aria-hidden="true"><use href="#play"/></svg></button><label><input type="radio" name="voice"><span class="who">Bella</span><span class="how">Bright, lively, American</span></label><span class="tick" aria-hidden="true"><svg><use href="#tick"/></svg></span></div>
+      <div class="voice"><button class="try" aria-label="Play a sample of George"><svg aria-hidden="true"><use href="#play"/></svg></button><label><input type="radio" name="voice"><span class="who">George</span><span class="how">Measured, a storyteller, British</span></label><span class="tick" aria-hidden="true"><svg><use href="#tick"/></svg></span></div>
+      <div class="voice"><button class="try" aria-label="Play a sample of Nicole"><svg aria-hidden="true"><use href="#play"/></svg></button><label><input type="radio" name="voice"><span class="who">Nicole</span><span class="how">Soft, close, quiet</span></label><span class="tick" aria-hidden="true"><svg><use href="#tick"/></svg></span></div>
+    </div>
+  </main>
+
+  <section class="tray" data-show="sleep" aria-labelledby="sleep-title">
+    <header>
+      <div><h2 id="sleep-title">Sleep timer</h2><p>The last minute fades out.</p></div>
+      <a class="close" href="?state=playing" aria-label="Close"><svg aria-hidden="true"><use href="#cross"/></svg></a>
+    </header>
+    <div class="times" role="radiogroup" aria-labelledby="sleep-title">
+      <label><input type="radio" name="sleep">Off</label>
+      <label><input type="radio" name="sleep">15 min</label>
+      <label><input type="radio" name="sleep" checked>30 min</label>
+      <label><input type="radio" name="sleep">45 min</label>
+      <label><input type="radio" name="sleep">60 min</label>
+      <label><input type="radio" name="sleep" disabled><span>End of chapter<small>No chapters here</small></span></label>
+    </div>
+  </section>
+
+  <section class="deck" aria-label="Player">
+    <p class="hidden" role="status"><span data-show="playing voice sleep whole-text">Playing</span><span data-show="catching-up">Catching up</span><span data-show="finished">The end</span></p>
+
+    <div class="time" data-show="playing voice sleep whole-text"><b>2:10</b><span>3 min 50 left</span></div>
+    <div class="time" data-show="catching-up"><b>2:14</b><span>3 min 46 left</span></div>
+    <div class="time" data-show="finished"><b>6:00</b><span>Finished</span></div>
+
+    <!-- No chapters in this one, so the marks are its paragraphs. -->
+    <div class="seek" data-show="playing voice sleep whole-text" role="slider" tabindex="0" aria-label="Place in the text" aria-valuemin="0" aria-valuemax="360" aria-valuenow="130" aria-valuetext="2 minutes 10 of 6 minutes">
+      <div class="strip" style="--at:36.1%;--ready-to:56%"><i class="ready"></i><i class="gone"></i><i class="cut" style="--cut:19.500%"></i><i class="cut" style="--cut:56%"></i><i class="head"></i></div>
+    </div>
+    <div class="seek" data-show="catching-up" role="slider" tabindex="0" aria-label="Place in the text" aria-valuemin="0" aria-valuemax="360" aria-valuenow="134" aria-valuetext="2 minutes 14 of 6 minutes">
+      <div class="strip" style="--at:37.2%;--ready-to:37.2%"><i class="gone"></i><i class="cut" style="--cut:19.500%"></i><i class="cut" style="--cut:56%"></i><i class="head"></i></div>
+    </div>
+    <div class="seek" data-show="finished" role="slider" tabindex="0" aria-label="Place in the text" aria-valuemin="0" aria-valuemax="360" aria-valuenow="360" aria-valuetext="6 minutes of 6 minutes">
+      <div class="strip full" style="--at:100%"><i class="gone"></i><i class="cut" style="--cut:19.500%"></i><i class="cut" style="--cut:56%"></i></div>
+    </div>
+
+    <div class="transport" data-show="playing voice sleep whole-text catching-up">
+      <button class="key"><svg aria-hidden="true"><use href="#back"/></svg><span>Back a<br>sentence</span></button>
+      <button class="key go down" data-show="playing voice sleep whole-text"><svg aria-hidden="true"><use href="#pause"/></svg>Pause</button>
+      <button class="key go" data-show="catching-up" aria-label="Catching up… Pause"><span class="ring" aria-hidden="true"><svg><use href="#arc"/></svg><svg><use href="#pause"/></svg></span>Catching up…</button>
+      <button class="key"><svg aria-hidden="true"><use href="#forward"/></svg><span>Forward a<br>sentence</span></button>
+    </div>
+    <div class="transport end" data-show="finished">
+      <a class="key" role="button" href="add.html?state=library">Back to the library</a>
+      <a class="key go" role="button" href="?state=playing">Listen again</a>
+    </div>
+
+    <!-- While a voice is being picked, its key takes the place of the row the picker was opened from. -->
+    <a class="key pale" role="button" href="?state=playing" data-show="voice">Use this voice</a>
+    <div class="knobs" data-show="playing catching-up sleep finished whole-text">
+      <button class="knob"><small>Speed</small>1×</button>
+      <a class="knob" role="button" href="?state=voice" aria-expanded="false"><small>Voice</small>Heart</a>
+      <a class="knob" role="button" href="?state=sleep" data-show="playing catching-up finished whole-text" aria-expanded="false"><small>Sleep</small>Off</a>
+      <a class="knob" role="button" href="?state=playing" data-show="sleep" aria-expanded="true"><small>Sleep</small>30 min</a>
+      <button class="knob"><small>Text size</small>Medium</button>
+    </div>
+  </section>
+</div>
+</body>
+</html>

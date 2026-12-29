@@ -1,0 +1,17 @@
+//! The part of Read Aloud that has no window: text in, narrated audio out.
+//!
+//! - [`text`] splits a text into paragraphs and sentences, keeping where each came from.
+//! - [`speech`] turns a sentence into audio with the time of every word. The model sits
+//!   behind [`speech::SpeechEngine`], so another one can take its place.
+//! - [`models`] fetches the files a voice needs: resumable, checked against a SHA-256.
+//! - [`runtime`] loads ONNX Runtime from the library file shipped with the app.
+//! - [`narrate`] prepares sentences ahead of the listener.
+//!
+//! Nothing here knows about Tauri, a window or a sound card, so all of it runs in tests
+//! and from the command line (`crates/cli`).
+
+pub mod models;
+pub mod narrate;
+pub mod runtime;
+pub mod speech;
+pub mod text;

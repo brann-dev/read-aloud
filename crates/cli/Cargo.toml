@@ -1,0 +1,16 @@
+[package]
+name = "readaloud-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "readaloud"
+path = "src/main.rs"
+
+[dependencies]
+readaloud-core.workspace = true
+
+[lints]
+workspace = true

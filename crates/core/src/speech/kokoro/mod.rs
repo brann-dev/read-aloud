@@ -1,0 +1,216 @@
+//! Kokoro-82M, run through ONNX Runtime.
+//!
+//! The model file is the export that also returns how long each sound lasts
+//! (`onnx-community/Kokoro-82M-v1.0-ONNX-timestamped`), which is what the word timings
+//! are made from.
+
+mod fallback;
+mod phonemes;
+mod timing;
+mod voices;
+
+use std::collections::HashMap;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use misaki_rs::Fallback;
+use ort::session::Session;
+use ort::value::Tensor;
+
+use self::phonemes::{Phonemized, Phonemizer};
+use self::voices::{STYLE_WIDTH, VoicePack};
+use crate::runtime::OnnxRuntime;
+use crate::speech::{Accent, Speaker, SpeechEngine, SpeechError, Utterance, Voice, WordTiming};
+
+const SAMPLE_RATE: u32 = 24_000;
+
+/// The English voices of Kokoro v1.0 that the app offers, best first by their maker's own
+/// grades. A voice is offered when its file is in the voices folder.
+const CATALOGUE: &[(&str, &str, Accent, Speaker)] = &[
+    ("af_heart", "Heart", Accent::American, Speaker::Woman),
+    ("bf_emma", "Emma", Accent::British, Speaker::Woman),
+    ("am_michael", "Michael", Accent::American, Speaker::Man),
+    ("af_bella", "Bella", Accent::American, Speaker::Woman),
+    ("bm_george", "George", Accent::British, Speaker::Man),
+    ("af_nicole", "Nicole", Accent::American, Speaker::Woman),
+    ("am_fenrir", "Fenrir", Accent::American, Speaker::Man),
+    ("bf_isabella", "Isabella", Accent::British, Speaker::Woman),
+    ("am_puck", "Puck", Accent::American, Speaker::Man),
+    ("bm_fable", "Fable", Accent::British, Speaker::Man),
+    ("af_sarah", "Sarah", Accent::American, Speaker::Woman),
+    ("bm_lewis", "Lewis", Accent::British, Speaker::Man),
+];
+
+/// The ids of the voices in the catalogue, in the order they are offered.
+pub fn catalogue_ids() -> impl Iterator<Item = &'static str> {
+    CATALOGUE.iter().map(|(id, ..)| *id)
+}
+
+/// Where Kokoro's files are.
+#[derive(Debug, Clone)]
+pub struct KokoroFiles {
+    /// The model: an ONNX file with the outputs `waveform` and `durations`.
+    pub model: PathBuf,
+    /// A folder of voice files named `ID.bin`.
+    pub voices: PathBuf,
+}
+
+/// Pronunciations for the words the dictionaries lack, one maker per accent.
+#[derive(Default)]
+pub struct Fallbacks {
+    pub american: Option<Box<dyn Fallback>>,
+    pub british: Option<Box<dyn Fallback>>,
+}
+
+pub struct Kokoro {
+    id: String,
+    session: Mutex<Session>,
+    phonemizer: Mutex<Phonemizer>,
+    voices: Vec<Voice>,
+    packs: HashMap<String, VoicePack>,
+}
+
+impl Kokoro {
+    /// Opens the model and every catalogue voice found in the voices folder.
+    /// `threads` is how many processor threads one sentence may use.
+    pub fn load(
+        files: &KokoroFiles,
+        runtime: &OnnxRuntime,
+        fallbacks: Fallbacks,
+        threads: usize,
+    ) -> Result<Self, SpeechError> {
+        let model_error = |reason: String| SpeechError::ModelFile { path: files.model.clone(), reason };
+        if !files.model.is_file() {
+            return Err(model_error("the file is not there".to_string()));
+        }
+        let session = Session::builder(runtime.environment())
+            .and_then(|builder| builder.with_intra_threads(threads.max(1)).map_err(Into::into))
+            .and_then(|mut builder| builder.commit_from_file(&files.model))
+            .map_err(|error| model_error(error.to_string()))?;
+        for output in ["waveform", "durations"] {
+            if !session.outputs().iter().any(|known| known.name() == output) {
+                return Err(model_error(format!("it has no output named {output}")));
+            }
+        }
+
+        let mut voices = Vec::new();
+        let mut packs = HashMap::new();
+        for &(id, name, accent, speaker) in CATALOGUE {
+            let path = files.voices.join(format!("{id}.bin"));
+            if path.is_file() {
+                packs.insert(id.to_string(), VoicePack::read(&path)?);
+                voices.push(Voice { id: id.to_string(), name: name.to_string(), accent, speaker });
+            }
+        }
+        if voices.is_empty() {
+            return Err(SpeechError::NoVoices(files.voices.clone()));
+        }
+
+        Ok(Self {
+            id: format!("kokoro-82m-v1.0-{}", model_kind(&files.model)),
+            session: Mutex::new(session),
+            phonemizer: Mutex::new(Phonemizer::new(fallbacks.american, fallbacks.british)?),
+            voices,
+            packs,
+        })
+    }
+
+    /// How many threads to give one sentence on this computer: as many as it runs at
+    /// once, four at most. More threads than that halves the speed; on two cores that
+    /// each run two threads, four is as fast as two (docs/results/speech-engines.md).
+    pub fn sensible_threads() -> usize {
+        std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 4)
+    }
+
+    fn run(&self, tokens: &[i64], style: &[f32]) -> Result<(Vec<f32>, Vec<f32>), SpeechError> {
+        let failed = |error: ort::Error| SpeechError::Model(error.to_string());
+        let mut padded = Vec::with_capacity(tokens.len() + 2);
+        padded.push(0);
+        padded.extend_from_slice(tokens);
+        padded.push(0);
+        let input_ids = Tensor::from_array(([1, padded.len()], padded)).map_err(failed)?;
+        let style = Tensor::from_array(([1, STYLE_WIDTH], style.to_vec())).map_err(failed)?;
+        let speed = Tensor::from_array(([1], vec![1.0_f32])).map_err(failed)?;
+
+        let mut session = self.session.lock().map_err(|_| poisoned())?;
+        let outputs = session
+            .run(ort::inputs!["input_ids" => input_ids, "style" => style, "speed" => speed])
+            .map_err(failed)?;
+        let (_, waveform) = outputs["waveform"].try_extract_tensor::<f32>().map_err(failed)?;
+        let durations = match outputs["durations"].try_extract_tensor::<f32>() {
+            Ok((_, durations)) => durations.to_vec(),
+            Err(_) => {
+                let (_, durations) = outputs["durations"].try_extract_tensor::<i64>().map_err(failed)?;
+                durations.iter().map(|&frames| frames as f32).collect()
+            }
+        };
+        Ok((waveform.to_vec(), durations))
+    }
+}
+
+impl SpeechEngine for Kokoro {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn sample_rate(&self) -> u32 {
+        SAMPLE_RATE
+    }
+
+    fn voices(&self) -> &[Voice] {
+        &self.voices
+    }
+
+    fn speak(&self, text: &str, voice: &str) -> Result<Utterance, SpeechError> {
+        let unknown = || SpeechError::UnknownVoice(voice.to_string());
+        let pack = self.packs.get(voice).ok_or_else(unknown)?;
+        let accent = self.voices.iter().find(|known| known.id == voice).ok_or_else(unknown)?.accent;
+        let spoken: Phonemized = {
+            let phonemizer = self.phonemizer.lock().map_err(|_| poisoned())?;
+            phonemizer.phonemize(text, accent)?
+        };
+
+        let mut utterance = Utterance {
+            samples: Vec::new(),
+            sample_rate: SAMPLE_RATE,
+            words: Vec::with_capacity(spoken.words.len()),
+            skipped: spoken.skipped.clone(),
+        };
+        for piece in phonemes::pieces(&spoken) {
+            let tokens = &spoken.tokens[piece.clone()];
+            let (samples, durations) = self.run(tokens, pack.style(tokens.len()))?;
+            let offset_ms = utterance.duration_ms();
+            let words: Vec<_> = spoken.words.iter().filter(|word| inside(&word.tokens, &piece)).collect();
+            let spans: Vec<Range<usize>> = words
+                .iter()
+                .map(|word| word.tokens.start - piece.start..word.tokens.end - piece.start)
+                .collect();
+            let times = timing::word_times(&durations, samples.len(), SAMPLE_RATE, &spans);
+            for (word, (start_ms, end_ms)) in words.into_iter().zip(times) {
+                utterance.words.push(WordTiming {
+                    text: word.text.clone(),
+                    start_ms: offset_ms + start_ms,
+                    end_ms: offset_ms + end_ms,
+                });
+            }
+            utterance.samples.extend_from_slice(&samples);
+        }
+        Ok(utterance)
+    }
+}
+
+fn inside(word: &Range<usize>, piece: &Range<usize>) -> bool {
+    word.start >= piece.start && word.end <= piece.end
+}
+
+fn poisoned() -> SpeechError {
+    SpeechError::Model("an earlier sentence ended in a crash, and the model was left unusable".to_string())
+}
+
+/// `q8` for the 8-bit model file, `f32` for the full one: part of the engine's id, since
+/// the two do not make the same audio.
+fn model_kind(model: &Path) -> &'static str {
+    let name = model.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+    if name.contains("quantized") || name.contains("q8") { "q8" } else { "f32" }
+}

@@ -1,0 +1,23 @@
+[package]
+name = "readaloud-core"
+description = "Text in, narrated audio out: the part of Read Aloud that has no window."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+readaloud-g2p-fallback.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "load-dynamic", "api-24"] }
+ndarray = "0.17"
+misaki-rs = { version = "=0.12.0", default-features = false, features = ["silver", "gb"] }
+sentencex = "0.1"
+sha2 = "0.10"
+ureq = "3"
+
+[lints]
+workspace = true

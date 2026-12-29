@@ -1,0 +1,10 @@
+/target/
+/node_modules/
+/dist/
+/vendor/
+/src-tauri/target/
+/src-tauri/gen/
+/src-tauri/resources/onnxruntime/
+*.wav
+!/src-tauri/resources/samples/*.wav
+.DS_Store

@@ -1,0 +1,545 @@
+#!/usr/bin/env python3
+"""Writes first-run.html, add.html, player.html and index.html of the "desk" direction.
+
+The four pages share one frame (library column, page, player bar), so the frame is
+written once here. Each state is a <template> in its page; state.js shows the one named
+in the address. Run: python3 tools/build.py
+"""
+import random
+from pathlib import Path
+
+OUT = Path(__file__).resolve().parent.parent
+
+# ---------------------------------------------------------------- icons
+
+ICONS = """
+<svg width="0" height="0" class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 4.6v14.8a.9.9 0 0 0 1.4.8l11-7.4a.95.95 0 0 0 0-1.6l-11-7.4a.9.9 0 0 0-1.4.8z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4.4" height="15" rx="1" fill="currentColor"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 28 24"><path d="M12.5 5 5.5 12l7 7M6 12h17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-next" viewBox="0 0 28 24"><path d="M15.5 5l7 7-7 7M22 12H5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-again" viewBox="0 0 24 24"><path d="M5.2 9.5A7.5 7.5 0 1 1 4.5 13M5 4.5v5h5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19.5 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 6.8v6.4M12 16.9v.1" fill="none" stroke="var(--on-alert)" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-paper" viewBox="0 0 24 24"><path d="M6 3h8.5L19 7.5V21H6zM14 3v5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pointer" viewBox="0 0 24 24"><path d="M5 3l14 8.5-6.3 1.3L9.5 19z" fill="var(--ink)" stroke="var(--page)" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+</svg>
+"""
+
+
+def icon(name, cls=""):
+    return f'<svg class="icon {cls}" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-{name}"/></svg>'
+
+
+BARS = '<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>'
+WORDMARK = '<span class="wordmark">Read <mark>Aloud</mark></span>'
+
+# ---------------------------------------------------------------- library column
+
+
+def row(title, frm, length, status, done=0.0, open_=False, playing=False, finished=False, go="", reading=False):
+    cls = " ".join(c for c, on in (("is-open", open_), ("is-playing", playing), ("is-finished", finished),
+                                   ("is-reading", reading)) if on)
+    mark = f'<span class="disc-mark">{BARS}</span>' if playing else ""
+    current = ' aria-current="true"' if open_ else ""
+    goto = f' data-go="{go}"' if go else ""
+    return f"""
+        <li class="row {cls}">
+          <button class="row-main"{current}{goto}>
+            {mark}<span class="line"><span class="row-title">{title}</span><span class="row-length">{length}</span></span>
+            <span class="line"><span class="row-from">{frm}</span><span class="row-status">{status}</span></span>
+          </button>
+          <span class="rule" style="--done:{done:.3f}"></span>
+        </li>"""
+
+
+def failed(title, frm, message, buttons):
+    acts = "".join(f'<button class="btn small"{g}>{b}</button>' for b, g in buttons)
+    return f"""
+        <li class="row is-failed">
+          <div class="row-main">
+            <span class="line"><span class="row-title">{title}</span><span class="row-from">{frm}</span></span>
+          </div>
+          <p class="row-message">{icon("alert")}<span>{message}</span></p>
+          <div class="row-actions">{acts}</div>
+          <span class="rule" style="--done:0"></span>
+        </li>"""
+
+
+LIGHT = "The Lighthouse Keeper’s Notebook"
+KNIFE = "How to Sharpen a Chef’s Knife"
+
+
+def lighthouse(status="2 min left", done=.67, **k):
+    return row(LIGHT, "Pasted text", "6 min", status, done, **k)
+
+
+def rest(middlemarch_plays=False, middlemarch_open=False):
+    return (
+        row(KNIFE, "seriouseats.com", "11 min", "Not started")
+        + row("Middlemarch", "EPUB, George Eliot", "31 h 20 min",
+              "Playing, chapter 4 of 86" if middlemarch_plays else "Chapter 4 of 86", .034,
+              playing=middlemarch_plays, open_=middlemarch_open)
+        + row("Tenancy agreement 2026", "PDF", "24 min", "Finished", 1, finished=True)
+        + row("Notes for Saturday", "Word", "3 min", "Not started")
+    )
+
+
+def library(rows="", add=True, hint="or drop a file anywhere", empty=""):
+    addbtn = (f'<button class="btn add" data-go="add.html?state=sheet">{icon("plus")}Add</button>'
+              f'<p class="hint">{hint}</p>') if add else ""
+    if rows:
+        body = f'<ul class="rows" role="list">{rows}\n      </ul>'
+    else:
+        body = f'<div class="blank"><p>{empty}</p><i></i><i></i><i></i><i></i></div>'
+    return f"""
+    <nav class="library" aria-label="Library">
+      <header class="library-head">{WORDMARK}{addbtn}</header>
+      <div class="library-scroll">{body}</div>
+    </nav>"""
+
+
+# ---------------------------------------------------------------- player bar
+
+random.seed(4)
+
+
+def chapter_ticks():
+    """86 chapters of uneven length, the fourth one starting a little before 3.4 %."""
+    sizes = [.8, 1.0, 1.05] + [random.uniform(.55, 1.6) for _ in range(83)]
+    total, at, out = sum(sizes), 0, []
+    for s in sizes[:-1]:
+        at += s
+        out.append(at / total * 100)
+    return out
+
+
+MIDDLEMARCH_TICKS = chapter_ticks()
+PARAGRAPHS = [22.0, 60.0]
+
+
+def strip(pos, ready, ticks, text, label="Place in the text"):
+    marks = "".join(f'<i style="left:{t:.2f}%"></i>' for t in ticks)
+    many = " many" if len(ticks) > 20 else ""
+    return (f'<div class="strip" role="slider" tabindex="0" aria-label="{label}" aria-valuemin="0" aria-valuemax="100" '
+            f'aria-valuenow="{pos:.0f}" aria-valuetext="{text}" style="--at:{pos}%;--upto:{ready}%">'
+            f'<span class="ticks{many}" aria-hidden="true">{marks}</span><span class="ready"></span><span class="gone"></span>'
+            f'<span class="head"></span></div>')
+
+
+def bar(title, sub, pos, ready, ticks, time, mode="playing", speed="1×", voice="Heart", sleep="Off",
+        opened="", title_go="", pop=""):
+    """mode: playing, catching, almost, again"""
+    glyph, name, ring, dis = {
+        "playing": ("pause", "Pause", "", ""),
+        "catching": ("pause", "Pause", '<svg class="ring turning" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="33.5"/><circle class="arc" cx="36" cy="36" r="33.5" pathLength="100" stroke-dasharray="28 72"/></svg>', ""),
+        "almost": ("play", "Play", '<svg class="ring" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="33.5"/><circle class="arc" cx="36" cy="36" r="33.5" pathLength="100" stroke-dasharray="87 13"/></svg>', ' aria-disabled="true"'),
+        "again": ("again", "Listen again", "", ""),
+    }[mode]
+    slot = {
+        "playing": f'<p class="time" id="slot">{time}</p>',
+        "catching": '<p class="time says" id="slot" role="status">Catching up…</p>',
+        "almost": '<p class="time says" id="slot" role="status">Almost ready: 80 of 92 MB</p>',
+        "again": f'<p class="time" id="slot">{time}</p>',
+    }[mode]
+    go = f' data-go="{title_go}"' if title_go else ""
+
+    def opt(key, val, cap, target):
+        exp = "true" if opened == key else "false"
+        return (f'<button class="opt" aria-haspopup="dialog" aria-expanded="{exp}" data-go="{target}">'
+                f'<span class="opt-value">{val}</span><span class="opt-name">{cap}</span></button>')
+
+    voice_go = "player.html?state=playing" if opened == "voice" else "player.html?state=voice"
+    sleep_go = "player.html?state=playing" if opened == "sleep" else "player.html?state=sleep"
+    return f"""
+    <section class="bar mode-{mode}" aria-label="Player">
+      {strip(pos, ready, ticks, time)}
+      <button class="now"{go} aria-label="{title}, {sub}. Show the text">
+        <span class="now-title">{title}</span><span class="now-sub">{sub}</span>
+      </button>
+      <div class="transport">
+        <button class="step">{icon("prev")}<span>Back a sentence</span></button>
+        <div class="centre">
+          <button class="play" aria-label="{name}" aria-describedby="slot"{dis}>{ring}{icon(glyph)}</button>
+          {slot}
+        </div>
+        <button class="step">{icon("next")}<span>Skip a sentence</span></button>
+      </div>
+      <div class="options">
+        {opt("speed", speed, "Speed", "")}
+        {opt("voice", voice, "Voice", voice_go)}
+        {opt("sleep", sleep, "Sleep timer", sleep_go)}
+      </div>
+      {pop}
+    </section>"""
+
+
+def middlemarch_bar():
+    return bar("Middlemarch", "Chapter 4 of 86", 3.4, 4.3, MIDDLEMARCH_TICKS, "1 h 4 min · 30 h 16 min left")
+
+
+def quiet_bar(text, pct=None, cls=""):
+    """The foot of the window before there is anything to play."""
+    fill = ""
+    if pct is not None:
+        fill = (f'<div class="strip loading" role="progressbar" aria-label="Voices" aria-valuemin="0" aria-valuemax="92" '
+                f'aria-valuenow="{pct}" style="--at:{pct / 92 * 100:.1f}%"><span class="gone"></span></div>')
+    return f"""
+    <section class="bar quiet {cls}" aria-label="Player">
+      {fill}<p class="quiet-line" role="status">{text}</p>
+    </section>"""
+
+
+# ---------------------------------------------------------------- the page
+
+P1 = ["The lighthouse at the end of the bay had not been lit for forty years, but the town still set its clocks by it.",
+      "Every evening at six, somebody would look up at the dark lantern room and say that it was nearly time for supper.",
+      "Nobody remembered who had started the habit."]
+P2 = ["When the harbour board finally voted to sell the tower, in the spring of 1987, the price they asked was 12,500 pounds, which was more than most people in the town earned in a year and less than the roof alone would cost to mend.",
+      "A retired schoolteacher bought it.",
+      "She had never been inside, and she told the newspaper that she did not intend to live there.",
+      "What she wanted, she said, was to climb the stairs once a week and see whether the sea looked any different from the top."]
+P3 = ["It did, of course.",
+      "From the gallery you could see the weather coming an hour before it arrived, and the fishing boats looked like something a child had left on a blue carpet.",
+      "She began to keep a notebook: the colour of the water, the direction of the wind, the number of gulls on the rail.",
+      "After three years she had filled nineteen of them, and the town, which had laughed at first, had started to ask her whether it would rain on Saturday.",
+      "She was right more often than the radio."]
+
+
+def text(sentence=None, word=None, waiting=False):
+    out = []
+    for p in (P1, P2, P3):
+        parts = []
+        for s in p:
+            if s == sentence:
+                inner = s.replace(word, f'<mark class="word">{word}</mark>', 1) if word else s
+                parts.append(f'<span class="s spoken{" waiting" if waiting else ""}" aria-current="true">{inner}</span>')
+            else:
+                parts.append(f'<span class="s">{s}</span>')
+        out.append("<p>" + " ".join(parts) + "</p>")
+    return "\n          ".join(out)
+
+
+def sizes(now=2):
+    names = ["Small", "Medium", "Large", "Largest"]
+    return ('<div class="sizes" role="group" aria-label="Text size">' + "".join(
+        f'<button class="size s{i + 1}" aria-label="{n} text" aria-pressed="{"true" if i + 1 == now else "false"}">A</button>'
+        for i, n in enumerate(names)) + "</div>")
+
+
+def document(title, sub, body, lead="", chapters=False, after=""):
+    chap = '<button class="btn quiet-btn chapters">Chapters</button>' if chapters else ""
+    return f"""
+    <main class="page" aria-label="{title}">
+      <header class="page-head">
+        <button class="btn quiet-btn to-library" data-go="add.html?state=library">{icon("back")}Library</button>
+        <span class="grow"></span>{chap}{sizes()}
+      </header>
+      <div class="scroll">
+        <article class="text">
+          <h1>{title}</h1>
+          <p class="source">{sub}</p>
+          {lead}
+          {body}
+          {after}
+        </article>
+      </div>
+    </main>"""
+
+
+def talk(body, cls=""):
+    """The right-hand side doing the talking (first run)."""
+    return f"""
+    <main class="page talk {cls}">
+      <div class="scroll"><div class="talk-in">{body}</div></div>
+    </main>"""
+
+
+# ---------------------------------------------------------------- voices
+
+VOICES = [("Heart", "Warm, unhurried, American"), ("Emma", "Calm, clear, British"), ("Michael", "Steady, low, American"),
+          ("Bella", "Bright, lively, American"), ("George", "Measured, a storyteller, British"),
+          ("Nicole", "Soft, close, quiet")]
+
+
+def voices(playing=None, now=None):
+    out = []
+    for i, (n, d) in enumerate(VOICES):
+        on = n == playing
+        note = "Playing" if on else ("Reading now" if n == now else "")
+        disc = BARS if on else icon("play")
+        out.append(f"""
+          <li class="voice{" is-sampling" if on else ""}">
+            <label><input type="radio" name="voice" value="{n}"{" checked" if i == 0 else ""}>
+              <span class="voice-play">{disc}</span>
+              <span class="voice-name">{n}</span><span class="voice-how">{d}</span>
+              <span class="voice-note">{note}</span><span class="voice-check">{icon("check")}</span>
+            </label>
+            <span class="rule" style="--done:{.45 if on else 0}"></span>
+          </li>""")
+    return f'<ul class="voices" role="radiogroup" aria-label="Voices">{"".join(out)}\n        </ul>'
+
+
+# ---------------------------------------------------------------- putting it together
+
+
+def desk(pane, lib, page, foot, over=""):
+    return f"""
+  <div class="desk pane-{pane}">{lib}{page}{over}{foot}
+  </div>"""
+
+
+EMPTY = "What you add will be listed here."
+
+
+def first_run():
+    welcome = desk("page", library(add=False, empty=EMPTY), talk(f"""
+        <p class="kicker">Read Aloud</p>
+        <h1 class="spoken-line"><span class="spoken">Listen to <mark class="word">anything</mark> you’d rather not read.</span></h1>
+        <p class="reassure">Everything stays on this computer.</p>
+        <button class="btn main big" data-go="first-run.html?state=voices" data-focus>Get started</button>
+        <p class="small">Sets up the voices first: 92 MB, about a minute.</p>""", "welcome"),
+                   quiet_bar("What you are listening to will play here.", cls="empty"))
+
+    pick = desk("page", library(add=False, empty=EMPTY), talk(f"""
+        <h1>Pick a voice</h1>
+        <p class="lede">Press one to hear it. You can change it later.</p>
+        {voices(playing="Heart")}
+        <button class="btn main big" data-go="first-run.html?state=add">Use this voice</button>""", "pick"),
+                quiet_bar("Getting the voices ready: 38 of 92 MB", 38))
+
+    add = desk("page", library(add=False, empty=EMPTY), talk(f"""
+        <h1>What would you like to hear?</h1>
+        <div class="dropzone">
+          <p class="drop-words">Drop a file here</p>
+          <button class="btn main big" data-go="first-run.html?state=almost-ready">Choose a file</button>
+          <p class="small">PDF, EPUB, Word, Markdown and text files</p>
+        </div>
+        <ul class="ways" role="list">
+          <li><button data-go="add.html?state=sheet"><b>Paste text</b><span>A letter, an email, a recipe</span></button></li>
+          <li><button data-go="add.html?state=link"><b>Paste a link</b><span>An article on the web</span></button></li>
+          <li><button data-go="first-run.html?state=almost-ready"><b>Try a short story</b><span>It comes with the app</span></button></li>
+        </ul>""", "first-add"),
+               quiet_bar("Getting the voices ready: 61 of 92 MB", 61))
+
+    almost = desk("page", library(lighthouse("Not started", 0, open_=True)),
+                  document(LIGHT, "Pasted text · 6 min", text(P1[0])),
+                  bar(LIGHT, "Pasted text", 0, 0, PARAGRAPHS, "0:00 · 6 min left", mode="almost"))
+
+    offline = desk("page", library(add=False, empty=EMPTY), talk(f"""
+        <div role="alert">
+          <h1>{icon("alert")}The voices couldn’t be downloaded.</h1>
+          <p class="reassure">Check that this computer is online.</p>
+        </div>
+        <button class="btn main big" data-go="first-run.html?state=voices" data-focus>Try again</button>""", "welcome offline"),
+                   quiet_bar("Voices: 0 of 92 MB", 0))
+    return [("welcome", "Welcome", welcome), ("voices", "Pick a voice", pick), ("add", "Add the first thing", add),
+            ("almost-ready", "Almost ready", almost), ("no-internet", "No internet", offline)]
+
+
+def not_playing_lead():
+    return f"""<div class="lead">
+            <button class="btn main" data-go="player.html?state=playing">{icon("play")}Listen to this</button>
+            <span>Middlemarch will keep its place.</span>
+          </div>"""
+
+
+def sheet(kind):
+    def tab(key, label, go):
+        return (f'<button role="tab" aria-selected="{"true" if key == kind else "false"}" data-go="{go}">{label}</button>')
+    if kind == "text":
+        pasted = LIGHT + "\n\n" + "\n\n".join(" ".join(p) for p in (P1, P2, P3))
+        body = f"""
+        <label class="field tall"><span>Text</span><textarea data-focus spellcheck="false">{pasted}</textarea></label>
+        <label class="field"><span>Title</span><input type="text" value="{LIGHT}"></label>"""
+        go = "player.html?state=playing"
+    else:
+        body = """
+        <label class="field"><span>Link</span><input type="url" data-focus value="https://example.com/when-to-plant-tomatoes"></label>
+        <p class="small">The article on that page is added, without the menus and adverts.</p>"""
+        go = "add.html?state=reading-in"
+    return f"""
+    <section class="sheet sheet-{kind}" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+      <header class="sheet-head"><h1 id="sheet-h">What would you like to hear?</h1>
+        <button class="btn quiet-btn" data-go="add.html?state=library">Cancel</button></header>
+      <div class="tabs" role="tablist" aria-label="Ways to add">
+        {tab("file", "Choose a file", "")}{tab("text", "Paste text", "add.html?state=sheet")}{tab("link", "Paste a link", "add.html?state=link")}
+      </div>
+      <div class="sheet-body">{body}
+        <button class="btn main big" data-go="{go}">Add</button>
+      </div>
+    </section>"""
+
+
+def add_page():
+    lib = library(lighthouse(open_=True, go="player.html?state=playing") + rest(middlemarch_plays=True))
+    page = document(LIGHT, "Pasted text · 6 min", text(), lead=not_playing_lead())
+    home = desk("library", lib, page, middlemarch_bar())
+
+    blank = '<main class="page"></main>'
+    paste = desk("library", library(rest(middlemarch_plays=True, middlemarch_open=True)), blank, middlemarch_bar(),
+                 sheet("text"))
+    link = desk("library", library(lighthouse(open_=True) + rest(middlemarch_plays=True)),
+                page.replace("<main ", "<main inert ", 1), middlemarch_bar(),
+                sheet("link"))
+
+    boat = row("Three Men in a Boat", "EPUB, Jerome K. Jerome", "", "Reading it in…", open_=True, reading=True)
+    ghost = ('<div class="ghost" aria-hidden="true">' + "".join(
+        f'<i style="width:{w}%"></i>' for w in (100, 97, 99, 62)) + "<b></b>" + "".join(
+        f'<i style="width:{w}%"></i>' for w in (98, 100, 95, 99, 38)) + "</div>")
+    reading = desk("library", library(boat + lighthouse() + rest(middlemarch_plays=True)),
+                   document("Three Men in a Boat", "EPUB, Jerome K. Jerome",
+                            '<p class="reading" role="status"><b>Reading it in…</b> '
+                            'You can press Play here as soon as the first page appears.</p>' + ghost),
+                   middlemarch_bar())
+
+    drop = desk("library", lib, page, middlemarch_bar(), f"""
+    <div class="drop" role="status">
+      <div class="drop-slot">It will go here</div>
+      <div class="drop-say"><p class="drop-big">Drop to add</p>
+        <p class="drop-kinds">PDF, EPUB, Word, Markdown and text files</p></div>
+      <div class="held">{icon("pointer")}<span>{icon("paper")}Three Men in a Boat.epub</span></div>
+    </div>""")
+
+    errs = (failed("Scan0003", "PDF", "This PDF is made of pictures of pages. Reading those isn’t possible yet.",
+                   [("Remove", "")])
+            + failed("https://<wbr>example.com/<wbr>account/login", "Link",
+                     "No article was found on that page. You can copy the text there and paste it instead.",
+                     [("Paste text", ' data-go="add.html?state=sheet"'), ("Remove", "")]))
+    errors = desk("library", library(errs + lighthouse(open_=True) + rest(middlemarch_plays=True)), page, middlemarch_bar())
+    return [("library", "Library", home), ("sheet", "Add: paste text", paste), ("link", "Add: paste a link", link),
+            ("reading-in", "Reading it in", reading), ("drop", "Drop to add", drop), ("errors", "Two that failed", errors)]
+
+
+def player_page():
+    spoken = P2[1]
+    playing_text = document(LIGHT, "Pasted text · 6 min", text(spoken, "schoolteacher"))
+    lib = library(lighthouse("Playing, 3 min 50 left", .361, open_=True, playing=True) + rest())
+    args = dict(title=LIGHT, sub="Pasted text", pos=36.1, ready=60, ticks=PARAGRAPHS, time="2:10 · 3 min 50 left")
+    playing = desk("page", lib, playing_text, bar(**args))
+
+    catching = desk("page", library(lighthouse("Playing, 2 min 24 left", .6, open_=True, playing=True) + rest()),
+                    document(LIGHT, "Pasted text · 6 min", text(P3[0], waiting=True)),
+                    bar(LIGHT, "Pasted text", 60, 60, PARAGRAPHS, "3:36 · 2 min 24 left", mode="catching", speed="2×"))
+
+    voice_pop = f"""
+      <section class="pop pop-voice" role="dialog" aria-labelledby="pop-h">
+        <header><h2 id="pop-h">Voice</h2><button class="x" aria-label="Close" data-go="player.html?state=playing">{icon("close")}</button></header>
+        {voices(now="Heart")}
+        <footer><button class="btn main" data-go="player.html?state=playing">Use this voice</button><p class="small">Changes from the next sentence.</p></footer>
+      </section>"""
+    voice = desk("page", lib, playing_text, bar(**args, opened="voice", pop=voice_pop))
+
+    def choice(label, on=False, note=""):
+        dis = ' disabled' if note else ''
+        nt = f'<small>{note}</small>' if note else ""
+        return (f'<li><label><input type="radio" name="sleep"{" checked" if on else ""}{dis}><span>{label}{nt}</span>'
+                f'<span class="voice-check">{icon("check")}</span></label></li>')
+    sleep_pop = f"""
+      <section class="pop pop-sleep" role="dialog" aria-labelledby="pop-h">
+        <header><h2 id="pop-h">Sleep timer</h2><button class="x" aria-label="Close" data-go="player.html?state=playing">{icon("close")}</button></header>
+        <ul class="choices" role="radiogroup" aria-label="Stop after">
+          {choice("Off", True)}{choice("15 minutes")}{choice("30 minutes")}{choice("45 minutes")}{choice("60 minutes")}{choice("End of chapter", note="This one has no chapters")}
+        </ul>
+        <footer><p class="small">The last minute fades out.</p></footer>
+      </section>"""
+    sleep = desk("page", lib, playing_text, bar(**args, opened="sleep", pop=sleep_pop))
+
+    after = f"""<div class="the-end">
+            <p class="end-words">The end.</p>
+            <div class="end-actions"><button class="btn">{icon("again")}Listen again</button><button class="btn back-lib" data-go="add.html?state=library">Back to the library</button></div>
+            <section class="next" aria-label="Next in the library">
+              <p class="small">Next in the library</p>
+              <p class="next-title">{KNIFE}</p>
+              <p class="small">seriouseats.com · 11 min</p>
+              <button class="btn main">{icon("play")}Listen to this</button>
+            </section>
+          </div>"""
+    finished = desk("page", library(lighthouse("Finished", 1, open_=True, finished=True) + rest()),
+                    document(LIGHT, "Pasted text · 6 min", text(), after=after),
+                    bar(LIGHT, "Finished", 100, 100, PARAGRAPHS, "6:00 · finished", mode="again"))
+    return [("playing", "Playing", playing), ("catching-up", "Catching up", catching), ("voice", "Voice picker", voice),
+            ("sleep", "Sleep timer", sleep), ("finished", "Finished", finished)]
+
+
+def page_html(title, states):
+    templates = "\n".join(f'<template data-state="{k}" data-title="{t}">{body}\n</template>' for k, t, body in states)
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{title} · Read Aloud (desk)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Written by tools/build.py. Each state is a template; state.js shows the one in ?state=NAME. -->
+{ICONS}
+{templates}
+<script src="state.js"></script>
+</body>
+</html>
+"""
+
+
+WHAT = {
+    "welcome": "The name, one line, one button. The empty frame says what will go where.",
+    "voices": "Pressing a voice plays it and picks it. The download runs along the foot.",
+    "add": "The same question the Add sheet asks later.",
+    "almost-ready": "The player, with the voices still arriving.",
+    "no-internet": "What happened, what to check, one button.",
+    "library": "One thing playing, another one open on the right.",
+    "sheet": "Laid over the page; the library and the player stay in reach.",
+    "link": "One field and Add.",
+    "reading-in": "The new item at the top and open; the other one plays on.",
+    "drop": "The whole window takes the file.",
+    "errors": "Each item says what happened, and stays until it is removed.",
+    "playing": "The sentence and the word being spoken.",
+    "catching-up": "A ring and two words; it carries on by itself.",
+    "voice": "The picker of the first run, opened from the bar.",
+    "sleep": "Six choices, opened from the bar.",
+    "finished": "The end, and the next one in the library.",
+}
+
+
+def index(pages):
+    groups = ""
+    for file, title, states in pages:
+        rows_ = "".join(f"""
+      <tr><th scope="row"><a href="{file}?state={k}">{t}</a><span>{WHAT[k]}</span></th>
+        <td><a href="{file}?state={k}&amp;theme=light" aria-label="{t}, light">Light</a></td>
+        <td><a href="{file}?state={k}&amp;theme=dark" aria-label="{t}, dark">Dark</a></td></tr>""" for k, t, _ in states)
+        groups += f"\n    <h2>{title}</h2>\n    <table>{rows_}\n    </table>"
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Read Aloud (desk): every state</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="index">
+  <main>
+    <p class="kicker">{WORDMARK}</p>
+    <h1>Desk: everything in one place</h1>
+    <p class="lede">The library on the left, the text on the right, the player along the foot. Buttons that lead to another state are linked, so the flows can be clicked through. The name of a state opens it in the system’s theme.</p>{groups}
+  </main>
+<script src="state.js"></script>
+</body>
+</html>
+"""
+
+
+def main():
+    pages = [("first-run.html", "First run", first_run()), ("add.html", "Library and Add", add_page()),
+             ("player.html", "Player", player_page())]
+    for file, title, states in pages:
+        (OUT / file).write_text(page_html(title, states), encoding="utf-8")
+    (OUT / "index.html").write_text(index(pages), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
