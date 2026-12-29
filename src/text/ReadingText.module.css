@@ -1,0 +1,122 @@
+.article {
+  --size: var(--t-read-medium);
+
+  width: 100%;
+}
+
+.article[data-size="small"] {
+  --size: var(--t-read-small);
+}
+
+.article[data-size="large"] {
+  --size: var(--t-read-large);
+}
+
+.article[data-size="largest"] {
+  --size: var(--t-read-largest);
+}
+
+.article h1 {
+  font: 700 calc(var(--size) * var(--title-ratio)) / 1.15 var(--serif);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.source {
+  margin: 10px 0 26px;
+  color: var(--ink-2);
+  font-size: var(--t-source);
+}
+
+/* With the title not shown above it, the line begins the page. */
+.article h1:global(.for-screen-readers) + .source {
+  margin-top: 0;
+}
+
+.chapter {
+  margin: 34px 0 18px;
+  font: 600 calc(var(--size) * 1.25) / 1.25 var(--serif);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.text {
+  font: 400 var(--size) / 1.62 var(--serif);
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+
+.text p + p {
+  margin-top: 1em;
+}
+
+.sentence {
+  border-radius: var(--r-mark);
+  cursor: pointer;
+  /* Where the arrows bring a sentence into view: clear of the fading edges. */
+  scroll-margin-block: 2rem 3rem;
+}
+
+/* Not on the sentence being spoken, which has its line already, and not on a touch screen,
+   where it would stay behind after a press. */
+@media (hover: hover) {
+  .sentence:not([aria-current]):hover {
+    text-decoration: underline 1px var(--edge);
+    text-underline-offset: 5px;
+  }
+}
+
+/* The marks reach a little over their ends as shadows, which take no room: with padding the
+   lines would break elsewhere each time the voice moves on. */
+.sentence[aria-current] {
+  padding: 0.1em 0;
+  background: var(--tint);
+  box-shadow:
+    -0.16em 0 0 var(--tint),
+    0.16em 0 0 var(--tint),
+    calc(1px - 0.16em) 1.5px 0 var(--tint-line),
+    calc(0.16em - 1px) 1.5px 0 var(--tint-line);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.word {
+  padding: 0.1em 0;
+  border-radius: var(--r-mark);
+  background: var(--voice);
+  box-shadow:
+    -0.12em 0 0 var(--voice),
+    0.12em 0 0 var(--voice),
+    calc(1px - 0.12em) 2px 0 var(--ink),
+    calc(0.12em - 1px) 2px 0 var(--ink);
+  color: var(--on-voice);
+}
+
+@media (max-width: 760px) {
+  .source {
+    margin: 8px 0 20px;
+  }
+
+  .text {
+    line-height: 1.58;
+  }
+}
+
+@media (forced-colors: active) {
+  .sentence[aria-current],
+  .word {
+    forced-color-adjust: none;
+  }
+
+  .sentence[aria-current] {
+    background: Mark;
+    box-shadow: none;
+    color: MarkText;
+  }
+
+  .word {
+    background: Highlight;
+    color: HighlightText;
+  }
+}

@@ -1,0 +1,30 @@
+.bars {
+  display: inline-flex;
+  gap: 2px;
+  align-items: flex-end;
+  height: 10px;
+}
+
+.bars i {
+  width: 2px;
+  height: 60%;
+  background: currentColor;
+  transform-origin: bottom;
+  animation: speak 1s ease-in-out infinite alternate;
+}
+
+.bars i:nth-child(2) {
+  height: 100%;
+  animation-delay: -0.4s;
+}
+
+.bars i:nth-child(3) {
+  height: 45%;
+  animation-delay: -0.7s;
+}
+
+@keyframes speak {
+  from {
+    transform: scaleY(0.55);
+  }
+}

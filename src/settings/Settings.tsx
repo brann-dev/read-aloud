@@ -1,0 +1,68 @@
+import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { useId } from "react";
+
+import { version } from "../../package.json";
+import { PageHead } from "../desk/PageHead";
+import { VoiceList } from "../player/VoiceList";
+import { Choices } from "../ui/Choices";
+import { Icon } from "../ui/Icon";
+import { useWindowTitle } from "../ui/useWindowTitle";
+import { words } from "../words";
+import { APPEARANCES, appearance, chooseAppearance } from "./appearance";
+import styles from "./Settings.module.css";
+import { TextSizes } from "./TextSizes";
+
+const LOOKS = APPEARANCES.map((id) => ({ id, name: words.settings.appearances[id] }));
+
+export function Settings() {
+  const look = appearance.use();
+  useWindowTitle(words.windowTitle(words.settings.title));
+  return (
+    <main className={styles.page}>
+      <PageHead>
+        <Link className={`bare-button ${styles.close}`} to="/">
+          <Icon name="close" />
+          {words.close}
+        </Link>
+      </PageHead>
+      <div className={styles.scroll}>
+        <div className={styles.inner}>
+          <h1>{words.settings.title}</h1>
+          <Part title={words.player.voice}>
+            <VoiceList />
+          </Part>
+          <Part title={words.settings.textSize}>
+            <TextSizes />
+          </Part>
+          <Part title={words.settings.appearance}>
+            <Choices
+              label={words.settings.appearance}
+              choices={LOOKS}
+              chosen={look}
+              onChoose={chooseAppearance}
+            />
+          </Part>
+          <Part title={words.settings.about}>
+            <p>
+              {words.appName}
+              <br />
+              {words.settings.version(version)}
+            </p>
+            <p className={styles.promise}>{words.welcome.promise}</p>
+          </Part>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section className={styles.part} aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      {children}
+    </section>
+  );
+}

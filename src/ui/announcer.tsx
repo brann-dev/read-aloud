@@ -19,11 +19,19 @@ export function Announcer({ children }: { children: ReactNode }) {
   );
 }
 
-/** Reads `message` out whenever it becomes another one. Empty says nothing. */
-export function useAnnouncement(message: string): void {
-  const announce = useContext(AnnounceContext);
+/** For something that has happened, such as "Added: TITLE". */
+export function useAnnounce(): (message: string) => void {
+  return useContext(AnnounceContext);
+}
+
+/**
+ * Reads `message` out whenever it becomes another one, or is about something else: `about`
+ * tells apart two states that are said in the same words. Empty says nothing, and leaves
+ * what somebody else has just said.
+ */
+export function useAnnouncement(message: string, about?: unknown): void {
+  const announce = useAnnounce();
   useEffect(() => {
-    announce(message);
-    return () => announce("");
-  }, [announce, message]);
+    if (message !== "") announce(message);
+  }, [announce, message, about]);
 }

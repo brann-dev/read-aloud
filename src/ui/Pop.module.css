@@ -1,0 +1,85 @@
+/* What opens from a button. It is placed against the region it belongs to, not against the
+   button: on a phone it has the whole width. */
+.holder {
+  display: contents;
+}
+
+.pop {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  width: 26.25rem;
+  max-width: calc(100% - 2 * var(--column-end));
+  border: 1px solid var(--edge);
+  border-radius: var(--r-sheet);
+  background: var(--page);
+  box-shadow: 0 14px 44px var(--lift);
+}
+
+.pop:focus-visible {
+  border-radius: var(--r-sheet);
+}
+
+.pop[data-opens="above"] {
+  right: var(--column-end);
+  bottom: calc(100% + 18px);
+  max-height: calc(100vh - 11rem);
+  max-height: calc(100dvh - 11rem);
+}
+
+.pop[data-opens="below"] {
+  top: calc(100% + 4px);
+  left: var(--column-end);
+  max-height: min(34rem, 60vh);
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 10px 6px 22px;
+}
+
+.head h2 {
+  font-size: var(--t-pop);
+  font-weight: 700;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 1.5rem;
+}
+
+@media (max-width: 760px) {
+  .pop {
+    max-width: none;
+  }
+
+  .head {
+    padding-left: 20px;
+  }
+
+  .pop[data-opens="above"] {
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    width: auto;
+    border-width: 1px 0 0;
+    border-radius: var(--r-sheet-phone) var(--r-sheet-phone) 0 0;
+    box-shadow: 0 -10px 40px var(--lift);
+  }
+
+  .pop[data-opens="below"] {
+    top: 100%;
+    right: 0;
+    left: 0;
+    width: auto;
+    border-width: 1px 0;
+    border-radius: 0;
+  }
+}

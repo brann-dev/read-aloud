@@ -10,15 +10,17 @@ import {
 } from "@tanstack/react-router";
 import type { RouterHistory } from "@tanstack/react-router";
 
-import { stopSpeaking } from "./backend/actions";
-import { keys, playbackQuery, setupQuery } from "./backend/live";
-import type { Opened } from "./backend/live";
-import type { Backend, Setup } from "./backend/types";
-import { Paste } from "./paste/Paste";
-import { Player } from "./player/Player";
+import { openIfSilent } from "./backend/actions";
+import { libraryQuery, playbackQuery, readingQuery, setupQuery } from "./backend/live";
+import type { Backend } from "./backend/types";
+import { Desk } from "./desk/Desk";
+import { LibraryPage } from "./desk/LibraryPage";
+import { startingDocument } from "./desk/start";
+import { Welcome } from "./first-run/Welcome";
+import { Settings } from "./settings/Settings";
+import { TextPage } from "./text/TextPage";
 import { Announcer } from "./ui/announcer";
 import { Broken } from "./ui/Broken";
-import { Welcome } from "./welcome/Welcome";
 
 export type AppContext = { backend: Backend; queryClient: QueryClient };
 
@@ -30,62 +32,82 @@ const rootRoute = createRootRouteWithContext<AppContext>()({
   ),
 });
 
-const startRoute = createRoute({
+/** The window with its three regions. The routes under it are what the middle one shows. */
+const deskRoute = createRoute({
   getParentRoute: () => rootRoute,
+  id: "desk",
+  // Everything the regions go by is here before they are drawn for the first time.
+  beforeLoad: async ({ context: { backend, queryClient }, location }) => {
+    const [setup] = await Promise.all([
+      queryClient.ensureQueryData(setupQuery(backend)),
+      queryClient.ensureQueryData(libraryQuery(backend)),
+      queryClient.ensureQueryData(readingQuery(backend)),
+      queryClient.ensureQueryData(playbackQuery(backend)),
+    ]);
+    // Somebody who has not pressed Get started yet begins there, whatever the address says.
+    if (setup.state === "needed" && location.pathname !== "/welcome") {
+      throw redirect({ to: "/welcome", replace: true });
+    }
+  },
+  component: Desk,
+});
+
+/** The app opens on what was open last, ready to play and not playing. */
+const startRoute = createRoute({
+  getParentRoute: () => deskRoute,
   path: "/",
-  beforeLoad: () => {
-    throw redirect({ to: "/paste", replace: true });
+  beforeLoad: async ({ context: { backend, queryClient } }) => {
+    const library = await queryClient.ensureQueryData(libraryQuery(backend));
+    const reading = await queryClient.ensureQueryData(readingQuery(backend));
+    const id = startingDocument(library, reading);
+    if (id === null) throw redirect({ to: "/library", replace: true });
+    // Before the page is drawn, so that the player does not come up empty first. If it is
+    // refused the page still shows the text, and offers to listen to it.
+    await openIfSilent(backend, queryClient, id).catch(() => undefined);
+    throw redirect({ to: "/read/$id", params: { id }, replace: true });
   },
 });
 
-/** Only for somebody who has not pressed Get started yet. */
 const welcomeRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => deskRoute,
   path: "/welcome",
-  beforeLoad: async ({ context }) => {
-    const { state } = await setupOf(context);
-    if (state !== "needed") throw redirect({ to: "/paste", replace: true });
-  },
   component: Welcome,
 });
 
-const pasteRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/paste",
-  beforeLoad: async ({ context }) => {
-    const { state } = await setupOf(context);
-    if (state === "needed") throw redirect({ to: "/welcome", replace: true });
-  },
-  component: Paste,
+const libraryRoute = createRoute({
+  getParentRoute: () => deskRoute,
+  path: "/library",
+  component: LibraryPage,
 });
 
-const playerRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/player",
-  beforeLoad: async ({ context }) => {
-    await setupOf(context);
-    await context.queryClient.ensureQueryData(playbackQuery(context.backend));
-    // Nothing is opened yet when the window is loaded again on this page.
-    const opened = context.queryClient.getQueryData<Opened | null>(keys.opened) ?? null;
-    if (opened === null) throw redirect({ to: "/paste", replace: true });
-    return { document: opened.document };
+const readRoute = createRoute({
+  getParentRoute: () => deskRoute,
+  path: "/read/$id",
+  params: {
+    // An address that is not a number is no document, and leads to the start.
+    parse: ({ id }) => ({ id: Number(id) }),
+    stringify: ({ id }) => ({ id: String(id) }),
   },
-  // Here and not in the link: Escape and the window's own Back lead out of the page too.
-  onLeave: ({ context }) => stopSpeaking(context.backend, context.queryClient),
-  component: function PlayerPage() {
-    const { document } = playerRoute.useRouteContext();
-    return <Player document={document} />;
+  component: function ReadPage() {
+    const { id } = readRoute.useParams();
+    return <TextPage key={id} id={id} />;
   },
 });
 
-function setupOf({ backend, queryClient }: AppContext): Promise<Setup> {
-  return queryClient.ensureQueryData(setupQuery(backend));
-}
+const settingsRoute = createRoute({
+  getParentRoute: () => deskRoute,
+  path: "/settings",
+  component: Settings,
+});
+
+const routeTree = rootRoute.addChildren([
+  deskRoute.addChildren([startRoute, welcomeRoute, libraryRoute, readRoute, settingsRoute]),
+]);
 
 /** The address is kept after a #, so that any server, and Tauri's own protocol, will do. */
 export function createAppRouter(context: AppContext, history: RouterHistory = createHashHistory()) {
   const router = createRouter({
-    routeTree: rootRoute.addChildren([startRoute, welcomeRoute, pasteRoute, playerRoute]),
+    routeTree,
     history,
     context,
     defaultErrorComponent: ({ error }) => (

@@ -1,0 +1,96 @@
+.choices {
+  min-height: 0;
+  overflow-y: auto;
+  border-block: 1px solid var(--hair);
+  scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
+}
+
+.choices label {
+  position: relative;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  min-height: 48px;
+  padding: 4px var(--choice-side, 22px);
+  cursor: pointer;
+}
+
+.choices label + label {
+  border-top: 1px solid var(--hair);
+}
+
+.choices label[data-signed="true"] {
+  min-height: 62px;
+  padding-block: 8px;
+}
+
+/* The whole row is the button; what the keyboard is on is shown by the row. */
+.choices input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choices label:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+  border-radius: var(--r-control);
+}
+
+.choices label:hover .name {
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+}
+
+.words {
+  display: grid;
+  flex: 1;
+}
+
+.name {
+  font-size: var(--t-control);
+}
+
+.choices label[data-signed="true"] .name {
+  font-size: var(--t-row);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.choices label:has(:checked) .name {
+  font-weight: 700;
+}
+
+.about {
+  color: var(--ink-2);
+  font-size: var(--t-source);
+}
+
+.note {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.check {
+  visibility: hidden;
+  font-size: 1.5rem;
+}
+
+.check svg {
+  stroke-width: 2.6;
+}
+
+.choices label:has(:checked) .check {
+  visibility: visible;
+}
+
+@media (max-width: 760px) {
+  .choices label {
+    padding-inline: var(--choice-side, 20px);
+  }
+}

@@ -1,0 +1,94 @@
+.page {
+  display: grid;
+  flex: 1;
+  align-items: center;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.inner {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 32px 64px;
+}
+
+.kicker {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.line {
+  margin: 18px 0 22px;
+  font: 700 3.25rem/1.32 var(--serif);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+/* The marks the text has while it is read. */
+.spoken {
+  padding: 0.1em 0.16em;
+  margin: 0 -0.16em;
+  border-radius: var(--r-mark);
+  background: var(--tint);
+  box-shadow: 0 1.5px 0 var(--tint-line);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.word {
+  margin: 0 -0.12em;
+  padding: 0.1em 0.12em;
+  border-radius: var(--r-mark);
+  background: var(--voice);
+  box-shadow: 0 3px 0 var(--ink);
+  color: var(--on-voice);
+}
+
+.promise {
+  font-size: 1.3125rem;
+}
+
+.inner .go {
+  min-width: 210px;
+  min-height: 60px;
+  margin: 34px 0 16px;
+  font-size: 1.25rem;
+}
+
+.failed > svg {
+  margin-bottom: 16px;
+  font-size: 2.5rem;
+}
+
+.failed h1 {
+  margin-bottom: 14px;
+  font-size: 2.5rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+@media (max-width: 760px) {
+  .inner {
+    padding: 28px 20px;
+  }
+
+  .kicker,
+  .promise {
+    font-size: 1.1875rem;
+  }
+
+  .line {
+    font-size: 2.5rem;
+  }
+
+  .failed h1 {
+    font-size: 2rem;
+  }
+
+  .inner .go {
+    width: 100%;
+  }
+}

@@ -1,0 +1,11 @@
+.page {
+  display: grid;
+  gap: 24px;
+  align-content: center;
+  justify-items: start;
+  min-height: 100vh;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 32px;
+  font-size: var(--t-lede);
+}

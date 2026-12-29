@@ -1,0 +1,102 @@
+.nav {
+  display: flex;
+  align-items: center;
+}
+
+.turn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-control);
+  font-size: 1.375rem;
+}
+
+.turn:hover {
+  background: var(--ground);
+}
+
+.turn[aria-disabled="true"] {
+  background: none;
+  color: var(--edge);
+  cursor: default;
+}
+
+.turn:focus-visible {
+  outline-offset: -2px;
+}
+
+.current svg {
+  font-size: 1.125rem;
+}
+
+.list {
+  overflow-y: auto;
+  border-top: 1px solid var(--hair);
+  scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
+}
+
+.list li + li {
+  border-top: 1px solid var(--hair);
+}
+
+.list button {
+  display: grid;
+  grid-template-columns: 2.25rem 1fr auto;
+  column-gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 22px;
+}
+
+.list button:focus-visible {
+  outline-offset: -3px;
+}
+
+.number,
+.length {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.title {
+  font: 400 var(--t-control) / 1.3 var(--serif);
+  overflow-wrap: anywhere;
+}
+
+.list button:hover .title {
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+}
+
+.list [aria-current] .title {
+  font-weight: 700;
+}
+
+.sounding {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--voice);
+  color: var(--on-voice);
+}
+
+/* A line of its own under the way back and the text size. */
+@media (max-width: 760px) {
+  .nav {
+    flex: 1 0 100%;
+    order: 1;
+    justify-content: space-between;
+    border-top: 1px solid var(--hair);
+  }
+
+  .list button {
+    padding-inline: 20px;
+  }
+}

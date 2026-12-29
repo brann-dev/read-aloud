@@ -1,0 +1,140 @@
+.page {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sizes {
+  margin-left: auto;
+}
+
+/* The text fades out under the head and above the player, and is not cut through. */
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  mask-image: linear-gradient(
+    transparent,
+    #000 22px,
+    #000 calc(100% - 34px),
+    transparent calc(100% - 8px)
+  );
+  scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
+}
+
+.column {
+  max-width: 700px;
+  margin: 0 auto;
+  padding: 22px 32px 72px;
+}
+
+.title {
+  font: 700 calc(var(--t-read-medium) * var(--title-ratio)) / 1.15 var(--serif);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.source {
+  margin: 10px 0 26px;
+  color: var(--ink-2);
+  font-size: var(--t-source);
+}
+
+.waiting {
+  font-size: var(--t-control);
+  line-height: 1.5;
+}
+
+.waiting b {
+  font-weight: 600;
+}
+
+.ghost {
+  margin-top: 30px;
+}
+
+.ghost p + p {
+  margin-top: 47px;
+}
+
+.ghost i {
+  display: block;
+  height: 1px;
+  background: var(--hair);
+}
+
+.ghost i + i {
+  margin-top: 33px;
+}
+
+/* What can be pressed between the head of a text and the text. */
+.lead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: center;
+  margin: 0 0 28px;
+  color: var(--ink-2);
+  font-size: var(--t-source);
+}
+
+.nextChapter {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin-top: 40px;
+  padding: 18px 0;
+  border-top: 1px solid var(--hair);
+}
+
+.nextTitle {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  font: 600 1.4375rem/1.25 var(--serif);
+}
+
+.nextChapter:hover .nextTitle {
+  text-decoration: underline 1px;
+  text-underline-offset: 4px;
+}
+
+.goBack {
+  position: absolute;
+  z-index: 1;
+  bottom: 26px;
+  left: 50%;
+  min-height: 44px;
+  padding: 8px 20px;
+  border: 1.5px solid var(--edge);
+  border-radius: 22px;
+  background: var(--page);
+  box-shadow: 0 6px 24px var(--lift);
+  font-weight: 600;
+  white-space: nowrap;
+  translate: -50%;
+}
+
+.goBack:hover {
+  border-color: var(--ink);
+}
+
+.goBack:focus-visible {
+  border-radius: 22px;
+}
+
+@media (max-width: 760px) {
+  .column {
+    padding: 22px 20px 48px;
+  }
+
+  .source {
+    margin: 8px 0 20px;
+  }
+}

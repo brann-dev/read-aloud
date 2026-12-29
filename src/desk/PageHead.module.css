@@ -1,0 +1,33 @@
+.head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  min-height: 56px;
+  padding: 6px 14px 6px var(--column-end);
+}
+
+.head .toLibrary {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .head {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding: 6px 8px 6px 4px;
+  }
+
+  .head .toLibrary {
+    display: inline-flex;
+    gap: 2px;
+    padding-inline: 8px 12px;
+    font-size: var(--t-control);
+  }
+
+  .toLibrary svg {
+    font-size: 1.5rem;
+  }
+}

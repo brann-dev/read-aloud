@@ -1,0 +1,80 @@
+/* The upper edge of the player is the progress line. It takes presses a little above and
+   below itself, more on a phone. */
+.strip {
+  --reach: 11px;
+
+  position: absolute;
+  z-index: 2;
+  top: calc(-1 * var(--reach));
+  right: 0;
+  left: 0;
+  height: calc(2 * var(--reach));
+  cursor: pointer;
+  touch-action: none;
+}
+
+.strip[data-idle="true"] {
+  cursor: default;
+}
+
+.strip::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--reach) - 1px);
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--edge);
+}
+
+.strip > i {
+  position: absolute;
+  top: var(--reach);
+  width: 1px;
+  height: 11px;
+  background: var(--edge);
+}
+
+.strip[data-many="true"] > i {
+  height: 8px;
+}
+
+.gone {
+  position: absolute;
+  top: calc(var(--reach) - 3px);
+  left: 0;
+  width: var(--at);
+  height: 6px;
+  background: var(--ink);
+}
+
+.knob {
+  position: absolute;
+  top: calc(var(--reach) - 10px);
+  left: clamp(12px, var(--at), calc(100% - 12px));
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--voice);
+}
+
+@media (max-width: 760px) {
+  .strip {
+    --reach: 22px;
+  }
+
+  .strip[data-many="true"] > i {
+    height: 6px;
+    opacity: 0.7;
+  }
+}
+
+@media (forced-colors: active) {
+  .gone,
+  .knob {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

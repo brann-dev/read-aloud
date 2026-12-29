@@ -5,7 +5,7 @@
  *
  * The app never says "model", "inference" or "GPU"; `docs/ux/flows.md` has the rules.
  */
-import type { Problem, Voice } from "./backend/types";
+import type { Entry, Problem, Voice } from "./backend/types";
 import { splitDuration } from "./duration";
 
 const megabytes = (bytes: number): number => Math.round(bytes / 1_000_000);
@@ -16,17 +16,38 @@ const voiceKinds: Record<Voice["accent"], Record<Voice["speaker"], string>> = {
   british: { woman: "British woman", man: "British man" },
 };
 
+const madeFrom: Record<Entry["kind"], string> = {
+  pasted: "Pasted text",
+  web: "Web page",
+  epub: "EPUB",
+  pdf: "PDF",
+  word: "Word",
+  markdown: "Markdown",
+  text: "Text",
+};
+
+const timeLeft = (ms: number): string => {
+  // Rounded up, so that it says "1 sec left" and not "0 sec left" while the voice speaks.
+  const { hours, minutes, seconds } = splitDuration(Math.ceil(ms / 1000) * 1000);
+  if (hours > 0) return `${hours} h ${minutes} min left`;
+  if (minutes > 0 && seconds === 0) return `${minutes} min left`;
+  if (minutes > 0) return `${minutes} min ${twoDigits(seconds)} left`;
+  return `${seconds} sec left`;
+};
+
 export const words = {
   appName: "Read Aloud",
+  /** The name as it is drawn: the second word carries the mark of the word being spoken. */
+  appNameParts: ["Read", "Aloud"],
   windowTitle: (title: string) => `${title} · Read Aloud`,
   tryAgain: "Try again",
   details: "Details",
   close: "Close",
+  cancel: "Cancel",
 
   welcome: {
-    /** The first word carries the mark the player uses, so it is seen once before it is needed. */
-    lineMarked: "Listen",
-    lineRest: " to anything you’d rather not read.",
+    /** One word carries the mark the text uses, so it is seen once before it is needed. */
+    line: { before: "Listen to ", marked: "anything", after: " you’d rather not read." },
     promise: "Everything stays on this computer.",
     start: "Get started",
     firstStep: (totalBytes: number) =>
@@ -36,6 +57,10 @@ export const words = {
   setup: {
     progress: (doneBytes: number, totalBytes: number) =>
       `Getting the voices ready: ${megabytes(doneBytes)} of ${megabytes(totalBytes)} MB`,
+    /** After the download has stopped: how far it came. */
+    stopped: (doneBytes: number, totalBytes: number) =>
+      `Voices: ${megabytes(doneBytes)} of ${megabytes(totalBytes)} MB`,
+    progressName: "Getting the voices ready",
     /** With everything downloaded the voices are only being opened: no figures then. */
     almostReady: (doneBytes: number, totalBytes: number) =>
       doneBytes < totalBytes
@@ -45,17 +70,105 @@ export const words = {
     notYet: "The voices are not here yet.",
   },
 
-  paste: {
-    title: "What would you like to hear?",
-    text: "Text",
-    listen: "Listen",
+  library: {
+    name: "Library",
+    dropHint: "or drop a file anywhere",
+    empty: "What you add will be listed here.",
+    /** Where something is from: the site, or what kind of file it was and who wrote it. */
+    from: ({ kind, source, author }: Pick<Entry, "kind" | "source" | "author">): string => {
+      if (kind === "web") return source ?? madeFrom.web;
+      // The short story: it is from the app, and not a file somebody had.
+      if (source === words.appName) return source;
+      return author === null ? madeFrom[kind] : `${madeFrom[kind]}, ${author}`;
+    },
+    link: "Link",
+    fromAndLength: (from: string, length: string) => `${from} · ${length}`,
+    notStarted: "Not started",
+    finished: "Finished",
+    readingIn: "Reading it in…",
+    playing: (left: string) => `Playing, ${left}`,
+    playingChapter: (chapter: number, chapters: number) =>
+      `Playing, chapter ${chapter + 1} of ${chapters}`,
+
+    more: (title: string) => `Rename or remove “${title}”`,
+    rename: "Rename",
+    newTitle: "Title",
+    save: "Save",
+    remove: "Remove",
+    removeQuestion: (title: string) => `Remove “${title}” from the library?`,
+    removeNote: "To listen to it again you would have to add it again.",
+    keep: "Keep it",
+
+    problem: (kind: Problem["kind"]): string => {
+      switch (kind) {
+        case "library-newer":
+        case "library-damaged":
+          return words.problem(kind, null);
+        case "no-space":
+          return "This computer has no free space left. What you add may be gone the next time you open Read Aloud.";
+        default:
+          return "Your library can’t be saved just now. What you add may be gone the next time you open Read Aloud.";
+      }
+    },
+    announce: {
+      added: (titles: readonly string[]) => `Added: ${titles.join(", ")}`,
+      failed: (title: string, why: string) => `${title}: ${why}`,
+      removed: (title: string) => `Removed: ${title}`,
+    },
+  },
+
+  add: {
+    add: "Add",
+    question: "What would you like to hear?",
+    ways: "Ways to add",
+    file: "Choose a file",
+    text: "Paste text",
+    link: "Paste a link",
+    story: "Try a short story",
+    about: {
+      text: "A letter, an email, a recipe",
+      link: "An article on the web",
+      story: "It comes with the app",
+    },
+    dropHere: "Drop a file here",
+    kinds: "PDF, EPUB, Word, Markdown and text files",
+    dropAnywhere: "Drop to add",
+    dropSlot: "It will go here",
+    textField: "Text",
+    titleField: "Title",
+    linkField: "Link",
+    linkNote: "The article on that page is added, without the menus and adverts.",
     noWords: "There are no words in this to read.",
+    noLink: "That is not a link. A link looks like example.com/an-article.",
+    notAdded: (names: readonly string[]) => `Not added: ${names.join(", ")}`,
+  },
+
+  text: {
+    text: "The text",
+    listen: "Listen to this",
+    listenChapter: "Listen to this chapter",
+    keepsPlace: (title: string) => `${title} will keep its place.`,
+    readingIn: "The text will be here in a moment.",
+    backToReading: "Back to where it’s reading",
+    theEnd: "The end.",
+    listenAgain: "Listen again",
+    backToLibrary: "Back to the library",
+    next: "Next in the library",
+  },
+
+  chapters: {
+    all: "Chapters",
+    of: (chapter: number, chapters: number) => `Chapter ${chapter + 1} of ${chapters}`,
+    /** For a chapter without a name of its own. */
+    unnamed: (chapter: number) => `Chapter ${chapter + 1}`,
+    previous: "Previous chapter",
+    next: "Next chapter",
   },
 
   player: {
     controls: "Player",
-    text: "The text",
-    newText: "New text",
+    empty: "What you are listening to will play here.",
+    showText: (title: string, where: string) => `${title}, ${where}. Show the text`,
     length: (ms: number): string => {
       // Seconds are rounded up as "left" is, so that the two agree before the voice starts.
       const whole = Math.ceil(ms / 1000) * 1000;
@@ -70,30 +183,19 @@ export const words = {
         ? `${hours}:${twoDigits(minutes)}:${twoDigits(seconds)}`
         : `${minutes}:${twoDigits(seconds)}`;
     },
-    timeLeft: (ms: number): string => {
-      // Rounded up, so that it says "1 sec left" and not "0 sec left" while the voice speaks.
-      const { hours, minutes, seconds } = splitDuration(Math.ceil(ms / 1000) * 1000);
-      if (hours > 0) return `${hours} h ${minutes} min left`;
-      if (minutes > 0 && seconds === 0) return `${minutes} min left`;
-      if (minutes > 0) return `${minutes} min ${twoDigits(seconds)} left`;
-      return `${seconds} sec left`;
-    },
+    timeLeft,
+    timeDone: "finished",
     play: "Play",
     pause: "Pause",
     back: "Back a sentence",
-    forward: "Forward a sentence",
-    backToReading: "Back to where it’s reading",
+    forward: "Skip a sentence",
     gettingReady: "Getting ready…",
     catchingUp: "Catching up…",
-    theEnd: "That’s the end.",
-    listenAgain: "Listen again",
 
     voice: "Voice",
     voiceHint: "Choose one to hear it.",
     voiceKind: ({ accent, speaker }: Voice): string => voiceKinds[accent][speaker],
-
-    textSize: "Text size",
-    textSizes: { small: "Small", medium: "Medium", large: "Large", largest: "Extra large" },
+    voiceNow: "Reading now",
 
     announce: {
       ready: "Ready to play",
@@ -102,12 +204,22 @@ export const words = {
     },
   },
 
+  settings: {
+    title: "Settings",
+    textSize: "Text size",
+    textSizes: { small: "Small", medium: "Medium", large: "Large", largest: "Extra large" },
+    appearance: "Appearance",
+    appearances: { system: "The same as this computer", light: "Light", dark: "Dark" },
+    about: "About",
+    version: (version: string) => `Version ${version}`,
+  },
+
   /** What went wrong and what to do next. `totalBytes` is how much the voices need, if known. */
   problem: (kind: Problem["kind"], totalBytes: number | null): string => {
     switch (kind) {
       case "offline":
       case "interrupted":
-        return "The voices could not be downloaded. Check the internet connection.";
+        return "The voices couldn’t be downloaded. Check that this computer is online.";
       case "no-space":
         return totalBytes === null
           ? "There isn’t enough free space for the voices."

@@ -1,0 +1,42 @@
+.end {
+  margin-top: 34px;
+  /* All of it is to be seen, clear of where the text fades out. */
+  scroll-margin-block: 2rem 4.5rem;
+}
+
+.words {
+  font: italic 400 1.875rem/1.2 var(--serif);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+/* The library is beside the text, except in a narrow window. */
+.end .toLibrary {
+  display: none;
+}
+
+.next {
+  margin-top: 32px;
+  padding-top: 18px;
+  border-top: 1px solid var(--hair);
+}
+
+.next h3 {
+  margin: 4px 0 2px;
+  font: 600 1.4375rem/1.25 var(--serif);
+}
+
+.next a {
+  margin-top: 16px;
+}
+
+@media (max-width: 760px) {
+  .end .toLibrary {
+    display: inline-flex;
+  }
+}

@@ -29,7 +29,7 @@ or newer. On Linux also what Tauri builds against (`webkit2gtk-4.1`, `libayatana
 | `npm ci` | The packages for the screens, from the lockfile, no install scripts run. |
 | `node scripts/fetch-onnxruntime.mjs` | ONNX Runtime for this computer, once (checked against a pinned SHA-256). |
 | `npm run tauri dev` | The app from its sources, reloading as they change. |
-| `npm run dev` | The screens alone in a browser at `127.0.0.1:1420`, on a made-up backend. `?fake=` in the address forces a state: `ready`, `slow`, `offline`, `interrupted`, `no-space`, `damaged`, `other`, `no-speakers`, `library` (something of every sort in it), a reason why files and links cannot be read in (`src/backend/fake.ts` lists them), or several with commas. |
+| `npm run dev` | The screens alone in a browser at `127.0.0.1:1420`, on a made-up backend. `?fake=` in the address forces a state: `ready`, `slow`, `offline`, `interrupted`, `no-space`, `damaged`, `other`, `no-speakers`, `library` (something of every sort in it), `desk` (the library of the wireframes), a reason why files and links cannot be read in (`src/backend/fake.ts` lists them), or several with commas. |
 | `npm run tauri build` | The installer for this system, in `target/release/bundle`. `-- --no-bundle` for the program alone. |
 | `npm run check` | Typecheck and tests of the screens. |
 | `read-aloud --check FILE` | The built app tries itself as a first run goes (its page comes up, it downloads its voices, it plays a sentence **aloud**), writes what it found to FILE and ends with 0 if all of it worked. The Build workflow does this with each installer it has just installed. |
@@ -47,6 +47,8 @@ The core without a window, `cargo run --release -p readaloud-cli --` and then:
 
 On Linux with PipeWire, `scripts/dev/hidden-app.sh` runs the built app in a display of
 its own with its sound going to a file: for trying it without seeing or hearing it.
+`scripts/dev/shots.sh FOLDER` takes pictures of the screens in every state, light and dark, as
+wide as a window and as a phone, from a running `npm run dev` (its address in `APP`).
 
 ## What is where
 

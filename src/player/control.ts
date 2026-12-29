@@ -9,6 +9,8 @@ export type Control =
   | { kind: "retry-setup"; problem: Problem; totalBytes: number }
   | { kind: "retry-play"; problem: Problem; sentence: number }
   | { kind: "play" }
+  /** Play, from the beginning: all of it has been heard. */
+  | { kind: "again" }
   | { kind: "pause" }
   /** Pause, with a ring: a sentence is being made ready. */
   | { kind: "preparing"; behind: boolean };
@@ -31,11 +33,17 @@ export function controlFor(setup: Setup, { playback, behind }: Heard): Control {
       return { kind: "preparing", behind };
     case "failed":
       return { kind: "retry-play", problem: playback.problem, sentence: playback.sentence };
+    case "finished":
+      return { kind: "again" };
     case "idle":
     case "paused":
-    case "finished":
       return { kind: "play" };
   }
+}
+
+/** Whether there are voices to read with. Until then nothing in the player moves. */
+export function voicesReady({ kind }: Control): boolean {
+  return kind !== "waiting" && kind !== "retry-setup";
 }
 
 export function waitingWords(behind: boolean): string {
@@ -58,8 +66,9 @@ export function announcement(control: Control, state: Heard["playback"]["state"]
       return words.player.announce.playing;
     case "preparing":
       return waitingWords(control.behind);
+    case "again":
+      return words.text.theEnd;
     case "play":
-      if (state === "finished") return words.player.theEnd;
       return state === "paused" ? words.player.announce.paused : words.player.announce.ready;
   }
 }

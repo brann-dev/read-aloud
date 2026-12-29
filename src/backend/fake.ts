@@ -7,6 +7,8 @@
  * - `?fake=offline`     the download fails; so do `no-space`, `damaged`, `interrupted`, `other`
  * - `?fake=no-speakers` the voices are there, and nothing to play them through
  * - `?fake=library`     the voices are there, and in the library is something of every sort
+ * - `?fake=desk`        the voices are there, and the library is the one of the wireframes;
+ *   `desk-reading-in`, `desk-errors` and `desk-damaged` add to it (`fakeDesk.ts`)
  * - `?fake=copy-protected` files and links cannot be read in; so do `unknown-file`,
  *   `pictures-only`, `no-article`, `page-unreachable`, `no-words`, and `unreadable` for a
  *   reason that has no name
@@ -14,6 +16,7 @@
  * It follows the Rust side where the contract leaves room: a sentence paused before it was
  * ready has a length of 0 and no words.
  */
+import { DESK_STATES } from "./fakeDesk";
 import { createLibrary, READING_FAILURES, STORY } from "./fakeLibrary";
 import type { LibraryOptions } from "./fakeLibrary";
 import { createPlayer } from "./fakePlayer";
@@ -45,12 +48,14 @@ export function fakeOptions(search: string): FakeOptions {
   const asked = new Set((new URLSearchParams(search).get("fake") ?? "").split(","));
   const noSpeakers = asked.has("no-speakers");
   const filled = asked.has("library");
+  const desk = DESK_STATES.find((state) => asked.has(state)) ?? null;
   const unread = Object.entries(READING_FAILURES).find(([name]) => asked.has(name));
   return {
-    ready: asked.has("ready") || noSpeakers || filled,
+    ready: asked.has("ready") || noSpeakers || filled || desk !== null,
     slow: asked.has("slow"),
     noSpeakers,
     filled,
+    desk,
     downloadFails: DOWNLOAD_FAILURES.find((kind) => asked.has(kind)) ?? null,
     readingFails: unread?.[1] ?? null,
   };

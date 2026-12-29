@@ -46,6 +46,11 @@ describe("what has the focus comes first", () => {
   });
 });
 
+test("nothing moves while a question waits for its answer", () => {
+  for (const key of [" ", "ArrowLeft", "Escape"]) expect(keyAction(press(key), "question")).toBeNull();
+  expect(keyAction(press("+", { command: true }), "question")).toBeNull();
+});
+
 test("a key held down acts once, and Alt belongs to the window", () => {
   expect(keyAction(press(" ", { repeat: true }), "page")).toBeNull();
   expect(keyAction(press("ArrowRight", { repeat: true }), "page")).toBeNull();

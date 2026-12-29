@@ -1,0 +1,31 @@
+.zone {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  padding: 34px 24px 26px;
+  border: 2px dashed var(--edge);
+  border-radius: var(--r-sheet);
+  text-align: center;
+}
+
+.words {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+/* Nobody drops a file on a phone. */
+@media (max-width: 760px) {
+  .zone {
+    gap: 12px;
+    padding: 0;
+    border: 0;
+  }
+
+  .zone button {
+    width: 100%;
+  }
+
+  .words {
+    display: none;
+  }
+}

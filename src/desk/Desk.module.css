@@ -1,0 +1,49 @@
+.desk {
+  display: grid;
+  grid-template: "library page" minmax(0, 1fr) "bar bar" auto / var(--column) minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+}
+
+.page {
+  display: flex;
+  grid-area: page;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--page);
+}
+
+/* Under the sheet the page is only a memory of where one was. */
+.desk[data-sheet="true"] .page {
+  background: var(--ground);
+}
+
+.desk[data-sheet="true"] .page > * {
+  opacity: 0.32;
+}
+
+/* What the page says would be read through the words over it. */
+.desk[data-held="true"] .page > * {
+  visibility: hidden;
+}
+
+@media (max-width: 760px) {
+  .desk {
+    grid-template: "pane" minmax(0, 1fr) "bar" auto / minmax(0, 1fr);
+  }
+
+  .page {
+    grid-area: pane;
+  }
+
+  .desk[data-pane="page"] > nav,
+  .desk[data-pane="library"] > .page {
+    display: none;
+  }
+
+  .desk[data-sheet="true"] > nav,
+  .desk:has([data-opens="above"]) .page > * {
+    opacity: 0.45;
+  }
+}

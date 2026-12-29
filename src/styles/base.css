@@ -1,112 +1,98 @@
-/* The tokens, the resets, and the few looks that more than one screen uses. Three rules of
-   the design hold everywhere: one column; the green wash means "this is being spoken" and
-   nothing else; one filled button to a screen. */
+/* The named values, the resets, and the few looks that more than one region uses. The look is
+   the "desk" of docs/ux/wireframes/desk. Three rules hold it together:
+
+   1. Yellow is the voice. It marks what is being spoken, what is playing, and the button that
+      makes it speak. Nothing else is yellow.
+   2. Words from the documents are set in the serif, words from the app in the sans.
+   3. Every line is a measure: the rule under a title and the one along the top of the player
+      fill up as something is listened to. */
 
 :root {
-  color-scheme: light;
+  /* `data-theme` is set when the person has chosen one (src/settings/appearance.ts). */
+  color-scheme: light dark;
 
-  --paper: #f7f4ec;
-  --slip: #fdfbf6; /* a sheet of paper laid on the page */
-  --ink: #2a2621;
-  --soft: #665e51; /* small print; over 4.5:1 on paper and slip */
-  --faint: #a49c8c; /* controls that do nothing just now */
-  --rule: #ddd6c7; /* hairlines */
-  --edge: #8c8373; /* outlines of things to press; over 3:1 */
-  --green: #2c5949; /* the one accent: the cloth of a binding */
-  --green-pressed: #264c3e;
-  --on-green: #fbf9f3;
-  --wash: #e2e8d5; /* the sentence being spoken */
-  --wash-deep: #c3d4b8; /* the word being spoken */
-  --ready: #8fac90; /* fetched, not yet used */
+  --ground: light-dark(#e7eae6, #111413); /* the frame: the library and the player */
+  --page: light-dark(#fcfdfb, #1b1f1d); /* the paper */
+  --ink: light-dark(#1a201d, #e6e6df);
+  --ink-2: light-dark(#515954, #a5ada7); /* second-rank words; over 4.5:1 on both */
+  --hair: light-dark(#c3c9c3, #353b38); /* hairlines */
+  --edge: light-dark(#7a827c, #737c76); /* outlines of things to press; over 3:1 */
+  --heard: light-dark(#7c857e, #6b746e); /* the line of something heard to its end */
+  --solid: light-dark(#1f2623, #e6e6df); /* the main button */
+  --on-solid: light-dark(#fcfdfb, #151917);
+  --voice: light-dark(#f7b91f, #f0b32c);
+  --on-voice: #1b1605;
+  --tint: light-dark(#fdeab0, #45380f); /* the sentence being spoken */
+  --tint-line: light-dark(#a87900, #b98d22); /* the line under it, for eyes that miss the tint */
+  --alert: light-dark(#a32a1b, #ee8f7c);
+  --on-alert: light-dark(#ffffff, #1b1110);
+  --lift: light-dark(rgb(26 32 29 / 0.16), rgb(0 0 0 / 0.55));
 
-  --serif:
-    "Iowan Old Style", "Palatino Linotype", Palatino, P052, "URW Palladio L", "Book Antiqua",
-    Georgia, "Noto Serif", serif;
   --sans:
-    -apple-system, "Segoe UI Variable Text", "Segoe UI", "Noto Sans", Cantarell, system-ui,
-    sans-serif;
+    Seravek, "Segoe UI Variable Text", "Segoe UI", Cantarell, "Noto Sans", Ubuntu, sans-serif;
+  --serif:
+    "Iowan Old Style", "Sitka Text", "Palatino Linotype", Palatino, P052, "URW Palladio L",
+    "Book Antiqua", Georgia, serif;
 
-  --t-small: 0.9375rem;
-  --t-control: 1.0625rem;
-  --t-line: 1.625rem;
-  --t-title: 2.5rem;
-  --t-name: 4rem;
+  --t-small: 0.90625rem; /* 14.5 px: captions, where something is from */
+  --t-source: 0.96875rem; /* 15.5 px */
+  --t-control: 1.0625rem; /* 17 px */
+  --t-lede: 1.125rem;
+  --t-row: 1.15625rem; /* 18.5 px: a title in the library */
+  --t-pop: 1.1875rem;
+  --t-name: 1.3125rem;
+  --t-sheet: 1.75rem;
+  --t-talk: 2.125rem; /* the app asking something */
 
-  /* The four sizes of the text in the player. */
+  /* The four sizes of the text that is read. */
   --t-read-small: 1.125rem;
   --t-read-medium: 1.3125rem;
   --t-read-large: 1.5625rem;
   --t-read-largest: 1.875rem;
-  --title-ratio: 1.9;
+  --title-ratio: 1.714;
 
-  --column: 38.5rem; /* about 66 characters of the reading face at its medium size */
-  --gutter: 2rem;
+  --r-mark: 3px;
+  --r-control: 6px;
+  --r-sheet: 10px;
+  --r-sheet-phone: 16px;
+
+  /* The library gives way before the text does. */
+  --column: clamp(17.5rem, 32vw, 356px);
+  --gutter: 38px; /* before the words of the library, where the playing mark is */
+  --column-end: 24px;
 }
 
-@media (max-width: 680px) {
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@media (max-width: 760px) {
   :root {
-    --gutter: 1.5rem;
-    --t-title: 2rem;
-    --t-name: 3.25rem;
-    --t-line: 1.4375rem;
-    --t-read-medium: 1.25rem;
-    --t-read-large: 1.5rem;
+    --gutter: 40px;
+    --column-end: 16px;
+    --t-row: 1.21875rem;
+    --t-sheet: 1.3125rem;
+    --t-talk: 1.875rem;
+    --t-read-medium: 1.1875rem;
+    --t-read-large: 1.4375rem;
     --t-read-largest: 1.75rem;
-    --title-ratio: 1.6;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-
-    --paper: #201c18;
-    --slip: #2b2621;
-    --ink: #ded5c6;
-    --soft: #aba08e;
-    --faint: #6f675a;
-    --rule: #3b362e;
-    --edge: #7d7465;
-    --green: #a5c3a6;
-    --green-pressed: #b3cdb3;
-    --on-green: #1b211b;
-    --wash: #333a2f;
-    --wash-deep: #4c5c48;
-    --ready: #5d735c;
+    --title-ratio: 1.526;
   }
 }
 
 @media (prefers-contrast: more) {
   :root {
-    --paper: #fffef9;
-    --slip: #fff;
-    --ink: #000;
-    --soft: #2f2a22;
-    --faint: #6b6354;
-    --rule: #6b6354;
-    --edge: #2f2a22;
-    --green: #0c3b2b;
-    --green-pressed: #06281c;
-    --wash: #d3e3bf;
-    --wash-deep: #a6c99a;
-    --ready: #5f8a63;
-  }
-}
-
-@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root {
-    --paper: #000;
-    --slip: #0d0c0a;
-    --ink: #fff;
-    --soft: #e6dfd2;
-    --faint: #9a907e;
-    --rule: #9a907e;
-    --edge: #e6dfd2;
-    --green: #c9ecc9;
-    --green-pressed: #dcf5dc;
-    --wash: #2f4a2c;
-    --wash-deep: #4f7a4a;
-    --ready: #7fa67d;
+    --ground: light-dark(#ffffff, #000000);
+    --page: light-dark(#ffffff, #000000);
+    --ink: light-dark(#000000, #ffffff);
+    --ink-2: light-dark(#222222, #e4e4e4);
+    --hair: light-dark(#555555, #aaaaaa);
+    --edge: light-dark(#000000, #ffffff);
+    --heard: light-dark(#444444, #bbbbbb);
   }
 }
 
@@ -116,6 +102,10 @@
   box-sizing: border-box;
 }
 
+* {
+  margin: 0;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -123,48 +113,76 @@ html {
 
 body {
   min-width: 20rem;
-  margin: 0;
-  background: var(--paper);
+  background: var(--ground);
   color: var(--ink);
-  font: 400 var(--t-control) / 1.5 var(--sans);
+  font: 400 1rem/1.4 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 h1,
 h2,
-p {
-  margin: 0;
-}
-
-h1,
-h2 {
-  font-weight: 400;
-  text-wrap: balance;
+h3 {
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 button,
+input,
 textarea {
   color: inherit;
   font: inherit;
 }
 
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
 a {
   color: inherit;
+  text-decoration: none;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
 }
 
 :focus-visible {
-  outline: 3px solid var(--green);
+  outline: 3px solid var(--ink);
   outline-offset: 3px;
-  border-radius: 4px;
+  border-radius: var(--r-control);
+}
+
+/* It takes the focus so that a screen reader begins there, not to be typed into. */
+[tabindex="-1"]:focus-visible:is(section, main, h1, h2) {
+  outline: none;
 }
 
 .icon {
   display: block;
+  flex: none;
   width: 1em;
   height: 1em;
   stroke: currentColor;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 1.5;
+  stroke-width: 2.2;
+}
+
+.alert-icon {
+  color: var(--alert);
+  stroke-width: 2.4;
+}
+
+.small {
+  color: var(--ink-2);
+  font-size: var(--t-small);
 }
 
 .for-screen-readers {
@@ -177,89 +195,126 @@ a {
   white-space: nowrap;
 }
 
-/* The one filled button of a screen. */
-.press {
+/* ---------------------------------------------------------------- buttons with words on them */
+
+.main-button,
+.button,
+.bare-button {
   display: inline-flex;
+  gap: 8px;
   align-items: center;
   justify-content: center;
-  min-height: 3.25rem;
-  padding: 0.5rem 1.75rem;
-  border: 0;
-  border-radius: 4px;
-  background: var(--green);
-  color: var(--on-green);
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-control);
   font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
+  white-space: nowrap;
 }
 
-.press:hover {
-  background: var(--green-pressed);
+.main-button .icon,
+.button .icon,
+.bare-button .icon {
+  font-size: 1.25rem;
 }
 
-.press[aria-disabled="true"] {
-  background: var(--slip);
-  box-shadow: inset 0 0 0 1px var(--rule);
-  color: var(--soft);
+.button:hover,
+.bare-button:hover {
+  border-color: var(--ink);
+}
+
+/* The one filled button of a region. */
+.main-button {
+  border-color: var(--solid);
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+.main-button[aria-disabled="true"] {
+  border-color: var(--hair);
+  background: none;
+  color: var(--ink-2);
   cursor: default;
 }
 
-/* Every other button with words on it. */
-.quiet-button {
-  min-height: 2.75rem;
-  padding: 0 1rem;
-  border: 1px solid var(--edge);
-  border-radius: 4px;
-  background: none;
-  cursor: pointer;
+.big {
+  min-height: 56px;
+  padding: 10px 30px;
+  font-size: var(--t-lede);
 }
 
-.quiet-button:hover {
-  background: var(--wash);
+/* In a row of the library. */
+.little {
+  min-height: 40px;
+  padding: 6px 14px;
+  font-size: 0.9375rem;
 }
 
-/* A page with a few centred lines on it: the welcome, and the page for a fault. */
-.title-page {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  min-height: 100dvh;
-  max-width: calc(var(--column) + 2 * var(--gutter));
-  margin: 0 auto;
-  padding: 4rem var(--gutter) 8rem;
-  text-align: center;
+.bare-button {
+  padding-inline: 12px;
+  border-color: transparent;
 }
 
-.title-page h1 {
-  margin-bottom: 1.5rem;
-  font: 400 var(--t-name) / 1.05 var(--serif);
-  letter-spacing: -0.01em;
+.bare-button:hover {
+  border-color: var(--edge);
 }
 
-.title-page .press {
-  min-width: 13rem;
-  margin-top: 3rem;
-}
-
-@media (max-width: 680px) {
-  .title-page {
-    padding-top: 2rem;
+@media (max-width: 760px) {
+  .little {
+    min-height: 44px;
   }
+}
 
-  .title-page .press {
-    width: 100%;
-  }
+/* ---------------------------------------------------------------- fields */
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--page);
+  font-weight: 400;
+}
+
+.field input {
+  min-height: 50px;
+  padding: 8px 14px;
+  font-size: var(--t-lede);
+}
+
+.field textarea {
+  height: 100%;
+  padding: 12px 16px;
+  font: 400 var(--t-lede) / 1.55 var(--serif);
+  resize: none;
+}
+
+.field :focus-visible {
+  outline-offset: 0;
 }
 
 @media (forced-colors: active) {
-  .press {
-    border: 2px solid ButtonText;
+  .main-button {
+    border-color: ButtonText;
   }
 
-  .press[aria-disabled="true"] {
+  .main-button[aria-disabled="true"] {
     border-color: GrayText;
     color: GrayText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }
