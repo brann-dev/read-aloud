@@ -26,6 +26,18 @@ display() {
     echo "$name"
 }
 
+# The app's process and every process under it: an AppImage starts the program as a child.
+family() {
+    local todo=$1 all="" pid
+    while [ -n "$todo" ]; do
+        pid=${todo%% *}
+        todo=${todo#"$pid"}; todo=${todo# }
+        all="$all $pid"
+        todo="$todo $(pgrep -P "$pid" | tr '\n' ' ')"; todo=${todo# }; todo=${todo% }
+    done
+    echo "$all"
+}
+
 case "$ACTION" in
 start)
     mkdir -p "$RUN/data" "$RUN/config"
@@ -62,7 +74,8 @@ keys)
 route)
     SEEN=none
     for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
-        SEEN=$(pw-dump | /usr/bin/python3 -I "$HERE/route.py" "$(cat "$RUN/app.pid")")
+        # shellcheck disable=SC2046  # one argument for each process
+        SEEN=$(pw-dump | /usr/bin/python3 -I "$HERE/route.py" $(family "$(cat "$RUN/app.pid")"))
         case "$SEEN" in
             *"ANOTHER DEVICE"*) kill -TERM "$(cat "$RUN/cage.pid")"; echo "WRONG ROUTE, app stopped: $SEEN"; exit 1;;
             *"linked_to=['readaloud_test']"*) echo "route right: $SEEN"; exit 0;;

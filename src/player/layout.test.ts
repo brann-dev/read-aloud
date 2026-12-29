@@ -33,6 +33,14 @@ test("also when the sentence has a full stop and the title does not", () => {
   ]);
 });
 
+test("a text of one line is all text", () => {
+  const sentences = [sentence("Only this.", 0)];
+  expect(layoutOf({ title: "Only this.", sentences })).toEqual({
+    heading: [],
+    paragraphs: [[{ index: 0, text: "Only this." }]],
+  });
+});
+
 test("a first paragraph that only begins with the title stays whole", () => {
   const sentences = [sentence("Hello.", 0), sentence("How are you?", 0)];
   expect(layoutOf({ title: "Hello.", sentences }).heading).toEqual([]);

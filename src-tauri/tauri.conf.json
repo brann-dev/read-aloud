@@ -27,6 +27,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis", "dmg", "app", "appimage", "deb"],
+    "publisher": "Read Aloud",
     "category": "Productivity",
     "shortDescription": "Listen to anything you'd rather not read.",
     "longDescription": "Turns text into narrated audio on your own computer, with the words lit as they are spoken. No account, no cloud: nothing leaves the device.",
@@ -37,6 +38,11 @@
       "signingIdentity": "-",
       "hardenedRuntime": false,
       "minimumSystemVersion": "13.0"
+    },
+    "linux": {
+      "deb": {
+        "depends": ["libasound2"]
+      }
     },
     "windows": {
       "nsis": {

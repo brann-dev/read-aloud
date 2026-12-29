@@ -80,13 +80,15 @@ export function ReadingText({ document, heard, size, text, onPlay, onWord }: Pro
       onBlur={leave}
     >
       {bar !== null && <div className={styles.bar} style={bar} />}
-      <h1>
-        {heading.length === 0 ? (
-          document.title
-        ) : (
+      {heading.length === 0 ? (
+        // A text without a title line is called by its first words: said to a screen
+        // reader as the page's heading, and not shown above the text that repeats them.
+        <h1 className="for-screen-readers">{document.title}</h1>
+      ) : (
+        <h1>
           <Sentences rows={heading} {...pick(marks, heading)} />
-        )}
-      </h1>
+        </h1>
+      )}
       <p className={styles.length}>{words.player.length(guessedMs)}</p>
       <div className={styles.text} role="group" aria-label={words.player.text}>
         {paragraphs.map((paragraph) => (

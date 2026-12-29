@@ -5,7 +5,7 @@ export type Row = { index: number; text: string };
 
 /** The document as it stands on the page. */
 export type Layout = {
-  /** The title, when it is also the first thing spoken: then it is a sentence like the others. */
+  /** The title, when the text begins with a line of its own that is one. Empty otherwise. */
   heading: Row[];
   paragraphs: Row[][];
 };
@@ -18,11 +18,13 @@ export function layoutOf({ title, sentences }: Document): Layout {
     last = paragraph;
     paragraphs.at(-1)?.push({ index, text });
   });
-  // The title is usually the text's own first line, without the full stop it may end in.
-  // Shown twice, it would be read once.
+  // A first line that stands alone above more text is the title, without the full stop it
+  // may end in. It is shown once, large, and read like any other sentence. A text of one
+  // line has no title: it is all text.
   const [first = [], ...rest] = paragraphs;
   const [only] = first;
-  if (first.length === 1 && only !== undefined && withoutEnd(only.text) === withoutEnd(title)) {
+  const standsAlone = first.length === 1 && rest.length > 0;
+  if (standsAlone && only !== undefined && withoutEnd(only.text) === withoutEnd(title)) {
     return { heading: first, paragraphs: rest };
   }
   return { heading: [], paragraphs };

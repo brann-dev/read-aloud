@@ -2,7 +2,7 @@
 //! speakers would, with an engine that "speaks" a second for every letter. A sentence of
 //! two letters is then a tenth of a second here: long enough for the player to see it.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -46,6 +46,8 @@ struct Stage {
     engine: Arc<Fake>,
     heard: Receiver<Status>,
     speakers_work: Arc<AtomicBool>,
+    /// How often the speakers were opened.
+    opened: Arc<AtomicUsize>,
 }
 
 const SPEED: f64 = 20.0;
@@ -55,8 +57,11 @@ fn stage(sentences: &[&str]) -> Stage {
     let (tell, heard) = channel();
     let speakers_work = Arc::new(AtomicBool::new(true));
     let work = speakers_work.clone();
+    let opened = Arc::new(AtomicUsize::new(0));
+    let count = opened.clone();
     let open = move || -> Result<Box<dyn Output>, OutputError> {
         if work.load(Ordering::SeqCst) {
+            count.fetch_add(1, Ordering::SeqCst);
             Ok(Box::new(Silent::new(SPEED)))
         } else {
             Err(OutputError::NoDevice("unplugged".to_string()))
@@ -68,7 +73,7 @@ fn stage(sentences: &[&str]) -> Stage {
     let engine = Arc::new(Fake::default());
     player.set_engine(engine.clone());
     player.load(sentences.iter().map(|text| Line { text: (*text).to_string(), pause_after_ms: 0 }).collect());
-    Stage { player, engine, heard, speakers_work }
+    Stage { player, engine, heard, speakers_work, opened }
 }
 
 impl Stage {
@@ -281,6 +286,64 @@ fn no_speakers_is_said_and_it_plays_once_they_are_back() {
     stage.player.play(None);
     let seen = stage.until("the end", |status| *status == Status::Finished);
     assert_eq!(played(&seen), [0, 1]);
+}
+
+#[test]
+fn the_speakers_are_given_back_after_the_end_and_taken_again_to_listen_again() {
+    let stage = stage(&["aa", "bb"]);
+    stage.player.rest_after(Duration::from_millis(50));
+    stage.player.play(None);
+    stage.until("the end", |status| *status == Status::Finished);
+    assert_eq!(stage.opened.load(Ordering::SeqCst), 1);
+
+    std::thread::sleep(Duration::from_millis(200));
+    stage.player.play(None);
+    let seen = stage.until("the end again", |status| *status == Status::Finished);
+    assert_eq!(played(&seen), [0, 1]);
+    assert_eq!(stage.opened.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn after_a_long_pause_the_sentence_starts_again() {
+    let stage = stage(&["aa", "bbbbbb", "cc"]);
+    stage.player.rest_after(Duration::from_millis(50));
+    stage.player.play(Some(1));
+    stage.until(
+        "the second sentence",
+        |status| matches!(status, Status::Playing(spoken) if spoken.sentence == 1),
+    );
+    std::thread::sleep(Duration::from_millis(100));
+    stage.player.pause();
+    let seen = stage.until("the pause", |status| matches!(status, Status::Paused(_)));
+    let Some(Status::Paused(paused)) = seen.last() else { panic!("{seen:?}") };
+    assert!(paused.position_ms >= 1000, "{paused:?}");
+
+    std::thread::sleep(Duration::from_millis(200));
+    stage.player.play(None);
+    let seen = stage.until("the end", |status| *status == Status::Finished);
+    let again = seen.iter().find_map(|status| match status {
+        Status::Playing(spoken) if spoken.sentence == 1 => Some(spoken.position_ms),
+        _ => None,
+    });
+    assert_eq!(again, Some(0), "{seen:?}");
+    assert_eq!(played(&seen), [1, 2]);
+    assert_eq!(stage.opened.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn a_short_pause_keeps_the_speakers_and_the_place() {
+    let stage = stage(&["aaaaaa"]);
+    stage.player.play(None);
+    stage.until("the sentence", |status| matches!(status, Status::Playing(_)));
+    std::thread::sleep(Duration::from_millis(100));
+    stage.player.pause();
+    stage.until("the pause", |status| matches!(status, Status::Paused(_)));
+    std::thread::sleep(Duration::from_millis(100));
+    stage.player.play(None);
+    let seen = stage.until("the sentence again", |status| matches!(status, Status::Playing(_)));
+    let Some(Status::Playing(spoken)) = seen.last() else { panic!("{seen:?}") };
+    assert!(spoken.position_ms >= 1000, "{spoken:?}");
+    assert_eq!(stage.opened.load(Ordering::SeqCst), 1);
 }
 
 #[test]

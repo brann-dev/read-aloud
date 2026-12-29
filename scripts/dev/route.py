@@ -1,14 +1,14 @@
-"""What PipeWire knows of the given process's stream: its state, what it asked for, and
-the names of the nodes it is linked to. Reads `pw-dump` on standard input."""
+"""What PipeWire knows of the given processes' streams: their state, what they asked for, and
+the names of the nodes they are linked to. Reads `pw-dump` on standard input."""
 import json, sys
-pid = sys.argv[1]
+pids = set(sys.argv[1:])
 objects = json.load(sys.stdin)
 nodes = {o["id"]: o for o in objects if o.get("type") == "PipeWire:Interface:Node"}
 clients = {o["id"] for o in objects if o.get("type") == "PipeWire:Interface:Client"
-           and str(o.get("info", {}).get("props", {}).get("application.process.id")) == pid}
+           and str(o.get("info", {}).get("props", {}).get("application.process.id")) in pids}
 def of_process(node):
     props = node.get("info", {}).get("props", {})
-    return str(props.get("application.process.id")) == pid or props.get("client.id") in clients
+    return str(props.get("application.process.id")) in pids or props.get("client.id") in clients
 mine = [n for n in nodes.values() if of_process(n)]
 for node in mine:
     props = node["info"]["props"]
@@ -23,4 +23,4 @@ for node in mine:
         node["info"].get("state"), props.get("media.class"),
         props.get("target.object", props.get("node.target")), sorted(linked) or "nothing"))
 if not mine:
-    print("no node of this process")
+    print("no node of these processes")

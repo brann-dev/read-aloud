@@ -12,7 +12,7 @@ use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use readaloud_core::narrate::{Narration, Next};
 use readaloud_core::speech::{SpeechEngine, Utterance, WordTiming};
@@ -27,6 +27,9 @@ const LOOK_EVERY: Duration = Duration::from_millis(15);
 const SOUNDS_IN_OUTPUT: usize = 2;
 /// Sentences kept ready beyond those.
 const SENTENCES_AHEAD: usize = 3;
+/// The speakers are given back after this long without sound: a stream that is open keeps
+/// a computer that was left alone from going to sleep, also while it plays nothing.
+const REST_AFTER: Duration = Duration::from_secs(30);
 /// After this many sentences in a row that could not be spoken, something is wrong with
 /// more than a sentence, and the player stops and says so.
 const FAILURES_IN_A_ROW: usize = 3;
@@ -84,6 +87,7 @@ enum Command {
     Voice(String),
     Play(Option<usize>),
     Pause,
+    RestAfter(Duration),
     Quit,
 }
 
@@ -132,8 +136,16 @@ impl Player {
         self.send(Command::Play(sentence));
     }
 
+    /// After a pause longer than half a minute the speakers have been given back, and
+    /// playing carries on from the beginning of the sentence that was being heard.
     pub fn pause(&self) {
         self.send(Command::Pause);
+    }
+
+    /// How long without sound until the speakers are given back, where half a minute is
+    /// not what is wanted.
+    pub fn rest_after(&self, quiet: Duration) {
+        self.send(Command::RestAfter(quiet));
     }
 
     pub fn status(&self) -> Status {
@@ -177,6 +189,9 @@ struct Worker<O, L> {
     /// The listener wants sound.
     wanted: bool,
     failures: usize,
+    rest_after: Duration,
+    /// Since when no sound has been wanted while the speakers were held.
+    quiet_since: Option<Instant>,
 }
 
 impl<O, L> Worker<O, L>
@@ -201,6 +216,8 @@ where
             at: 0,
             wanted: false,
             failures: 0,
+            rest_after: REST_AFTER,
+            quiet_since: None,
         }
     }
 
@@ -212,12 +229,14 @@ where
                 Err(RecvTimeoutError::Timeout) => {}
             }
             self.look();
+            self.rest();
         }
     }
 
     fn obey(&mut self, command: Command) {
         match command {
             Command::Quit => {}
+            Command::RestAfter(quiet) => self.rest_after = quiet,
             Command::Engine(engine) => {
                 self.engine = Some(engine);
                 self.forget_sounds();
@@ -374,6 +393,21 @@ where
             } else {
                 self.set(Status::Preparing { sentence: self.at });
             }
+        }
+    }
+
+    /// Gives the speakers back once nothing has been wanted of them for a while. What was
+    /// made ready goes with them: a sentence that was paused starts again at its beginning.
+    fn rest(&mut self) {
+        if self.wanted || self.output.is_none() {
+            self.quiet_since = None;
+            return;
+        }
+        let since = *self.quiet_since.get_or_insert_with(Instant::now);
+        if since.elapsed() >= self.rest_after {
+            self.forget_sounds();
+            self.output = None;
+            self.quiet_since = None;
         }
     }
 
