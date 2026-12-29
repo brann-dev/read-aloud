@@ -1,0 +1,46 @@
+import type { Document, Sentence, Word } from "./types";
+
+/** What the Rust side guesses with too. */
+const ESTIMATED_MS_PER_CHARACTER = 57;
+const LONGEST_TITLE = 60;
+
+const sentenceBreaks = new Intl.Segmenter("en", { granularity: "sentence" });
+const wordBreaks = new Intl.Segmenter("en", { granularity: "word" });
+
+/** Plain text as a document: a blank line ends a paragraph, the first line is the title. */
+export function splitText(text: string): Document {
+  const sentences: Sentence[] = [];
+  const paragraphs = text.split(/\n\s*\n/).filter((paragraph) => paragraph.trim() !== "");
+  paragraphs.forEach((content, paragraph) => {
+    for (const { segment } of sentenceBreaks.segment(content.replace(/\s+/g, " "))) {
+      const sentence = segment.trim();
+      if (sentence === "") continue;
+      const estimatedMs = sentence.length * ESTIMATED_MS_PER_CHARACTER;
+      sentences.push({ text: sentence, paragraph, estimatedMs });
+    }
+  });
+  return { title: titleOf(text), sentences };
+}
+
+function titleOf(text: string): string {
+  const [firstLine = ""] = text.trim().split("\n");
+  if (firstLine.length <= LONGEST_TITLE) return firstLine.trim();
+  const cut = firstLine.slice(0, LONGEST_TITLE);
+  return `${cut.slice(0, cut.lastIndexOf(" "))}…`;
+}
+
+/** Made-up times for the words of a sentence: a longer word takes longer, a comma is a breath. */
+export function sayWords(sentence: string): { words: Word[]; durationMs: number } {
+  const words: Word[] = [];
+  let now = 60;
+  for (const { segment, index, isWordLike } of wordBreaks.segment(sentence)) {
+    if (isWordLike === true) {
+      const startMs = now;
+      now += 90 + segment.length * 45;
+      words.push({ start: index, end: index + segment.length, startMs, endMs: now });
+    } else if (/[,;:]/.test(segment)) {
+      now += 180;
+    }
+  }
+  return { words, durationMs: now + 320 };
+}

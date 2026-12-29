@@ -71,7 +71,35 @@ impl Utterance {
     pub fn duration_ms(&self) -> u32 {
         samples_to_ms(self.samples.len(), self.sample_rate)
     }
+
+    /// Cuts the silence at both ends down to `keep_before_ms` and `keep_after_ms`, and
+    /// moves the words' times with it. An engine pads what it says with silence of its
+    /// own choosing; the pause between two sentences is the reader's to choose.
+    ///
+    /// Audio that is silent throughout is left as it is.
+    pub fn trim_silence(&mut self, keep_before_ms: u32, keep_after_ms: u32) {
+        let audible = |sample: &f32| sample.abs() >= QUIET;
+        let (Some(first), Some(last)) =
+            (self.samples.iter().position(audible), self.samples.iter().rposition(audible))
+        else {
+            return;
+        };
+        let start = first.saturating_sub(ms_to_samples(keep_before_ms, self.sample_rate));
+        let end = (last + 1 + ms_to_samples(keep_after_ms, self.sample_rate)).min(self.samples.len());
+        self.samples.truncate(end);
+        self.samples.drain(..start);
+
+        let cut_ms = samples_to_ms(start, self.sample_rate);
+        let length_ms = self.duration_ms();
+        for word in &mut self.words {
+            word.start_ms = word.start_ms.saturating_sub(cut_ms).min(length_ms);
+            word.end_ms = word.end_ms.saturating_sub(cut_ms).min(length_ms);
+        }
+    }
 }
+
+/// Below this a sample counts as silence: 40 dB under full volume.
+const QUIET: f32 = 0.01;
 
 /// When one word of the text is spoken.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -102,10 +130,69 @@ pub enum SpeechError {
     Runtime(#[from] RuntimeError),
 }
 
+fn ms_to_samples(ms: u32, sample_rate: u32) -> usize {
+    usize::try_from(u64::from(ms) * u64::from(sample_rate) / 1000).unwrap_or(usize::MAX)
+}
+
 pub(crate) fn samples_to_ms(samples: usize, sample_rate: u32) -> u32 {
     if sample_rate == 0 {
         return 0;
     }
     let ms = (samples as u64).saturating_mul(1000) / u64::from(sample_rate);
     u32::try_from(ms).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 1000 samples a second: `quiet` ms of silence, `loud` ms of sound, `quiet` again.
+    fn padded(quiet: usize, loud: usize) -> Utterance {
+        let mut samples = vec![0.0; quiet];
+        samples.extend(std::iter::repeat_n(0.5, loud));
+        samples.extend(std::iter::repeat_n(0.001, quiet));
+        let word =
+            |start: usize, end: usize| WordTiming { text: 0..1, start_ms: start as u32, end_ms: end as u32 };
+        Utterance {
+            samples,
+            sample_rate: 1000,
+            words: vec![word(quiet, quiet + loud / 2), word(quiet + loud / 2, quiet + loud)],
+            skipped: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn silence_at_the_ends_is_cut_and_the_words_move_with_it() {
+        let mut utterance = padded(300, 1000);
+        utterance.trim_silence(100, 250);
+        assert_eq!(utterance.duration_ms(), 100 + 1000 + 250);
+        assert_eq!((utterance.words[0].start_ms, utterance.words[0].end_ms), (100, 600));
+        assert_eq!((utterance.words[1].start_ms, utterance.words[1].end_ms), (600, 1100));
+    }
+
+    #[test]
+    fn it_never_adds_silence_that_was_not_there() {
+        let mut utterance = padded(50, 1000);
+        utterance.trim_silence(100, 250);
+        assert_eq!(utterance.duration_ms(), 50 + 1000 + 50);
+        assert_eq!(utterance.words[0].start_ms, 50);
+    }
+
+    #[test]
+    fn audio_that_is_silent_throughout_is_left_alone() {
+        let mut utterance =
+            Utterance { samples: vec![0.0; 500], sample_rate: 1000, words: Vec::new(), skipped: Vec::new() };
+        utterance.trim_silence(100, 100);
+        assert_eq!(utterance.duration_ms(), 500);
+    }
+
+    #[test]
+    fn a_word_timed_inside_the_cut_silence_stays_inside_the_audio() {
+        let mut utterance = padded(300, 1000);
+        utterance.words[0].start_ms = 20;
+        utterance.words[1].end_ms = 1590;
+        utterance.trim_silence(100, 100);
+        assert_eq!(utterance.words[0].start_ms, 0);
+        assert_eq!(utterance.words[1].end_ms, utterance.duration_ms());
+    }
 }

@@ -1,0 +1,431 @@
+//! Playing a text aloud.
+//!
+//! A [`Player`] has a thread of its own. It takes sentences as they are made ready
+//! (`readaloud_core::narrate`), gives them to an [`Output`] one ahead of the listener so
+//! that there is no gap, and says through its listener where the voice is: which
+//! sentence, and when each of its words is said.
+
+pub mod output;
+mod speakers;
+
+use std::collections::VecDeque;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use readaloud_core::narrate::{Narration, Next};
+use readaloud_core::speech::{SpeechEngine, Utterance, WordTiming};
+
+pub use output::{Output, OutputError, Silent};
+pub use speakers::Speakers;
+
+/// How often the player looks at the output. A sentence is noticed to have begun at most
+/// this long after it did.
+const LOOK_EVERY: Duration = Duration::from_millis(15);
+/// Sounds kept in the output: the one being heard and the next, so they join without a gap.
+const SOUNDS_IN_OUTPUT: usize = 2;
+/// Sentences kept ready beyond those.
+const SENTENCES_AHEAD: usize = 3;
+/// After this many sentences in a row that could not be spoken, something is wrong with
+/// more than a sentence, and the player stops and says so.
+const FAILURES_IN_A_ROW: usize = 3;
+
+/// One sentence to say, and the silence to leave after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    pub text: String,
+    pub pause_after_ms: u32,
+}
+
+/// A sentence that is being heard, or was when the player was paused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Spoken {
+    pub sentence: usize,
+    /// How far into it the voice was when this was reported.
+    pub position_ms: u32,
+    pub duration_ms: u32,
+    /// Each word's place in the sentence's text, in bytes, and when it is said.
+    pub words: Vec<WordTiming>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Status {
+    /// Nothing has been asked for yet.
+    Idle,
+    /// The listener is waiting for this sentence to be made ready.
+    Preparing {
+        sentence: usize,
+    },
+    Playing(Spoken),
+    Paused(Spoken),
+    /// The last sentence has been heard.
+    Finished,
+    Failed {
+        sentence: usize,
+        problem: Problem,
+    },
+}
+
+/// Why playing stopped by itself.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Problem {
+    #[error("{0}")]
+    NoSpeakers(String),
+    #[error("the voices are not ready")]
+    NotReady,
+    #[error("{0}")]
+    Speech(String),
+}
+
+enum Command {
+    Engine(Arc<dyn SpeechEngine>),
+    Load(Vec<Line>),
+    Voice(String),
+    Play(Option<usize>),
+    Pause,
+    Quit,
+}
+
+/// The handle to the playing thread. Dropping it stops the sound.
+pub struct Player {
+    commands: Sender<Command>,
+    status: Arc<Mutex<Status>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Player {
+    /// Starts the thread. `open` gives it the speakers when it first needs them, and again
+    /// after they have gone; `listener` hears every change of [`Status`], on that thread.
+    pub fn start<O, L>(open: O, voice: String, listener: L) -> Self
+    where
+        O: Fn() -> Result<Box<dyn Output>, OutputError> + Send + 'static,
+        L: Fn(&Status) + Send + 'static,
+    {
+        let (commands, inbox) = channel();
+        let status = Arc::new(Mutex::new(Status::Idle));
+        let shared = status.clone();
+        let thread = std::thread::Builder::new()
+            .name("player".to_string())
+            .spawn(move || Worker::new(open, voice, listener, shared).run(&inbox))
+            .ok();
+        Self { commands, status, thread }
+    }
+
+    /// Gives the player the voice to speak with. Until then it can play nothing.
+    pub fn set_engine(&self, engine: Arc<dyn SpeechEngine>) {
+        self.send(Command::Engine(engine));
+    }
+
+    /// Makes these sentences the text. Whatever was playing stops.
+    pub fn load(&self, lines: Vec<Line>) {
+        self.send(Command::Load(lines));
+    }
+
+    /// From the sentence being heard on, which is spoken again in the new voice.
+    pub fn set_voice(&self, voice: String) {
+        self.send(Command::Voice(voice));
+    }
+
+    /// Plays from `sentence`, or carries on from where it was when none is given.
+    pub fn play(&self, sentence: Option<usize>) {
+        self.send(Command::Play(sentence));
+    }
+
+    pub fn pause(&self) {
+        self.send(Command::Pause);
+    }
+
+    pub fn status(&self) -> Status {
+        self.status.lock().map_or(Status::Idle, |status| status.clone())
+    }
+
+    fn send(&self, command: Command) {
+        // The thread is gone only if it panicked; there is then nothing to play with.
+        let _ = self.commands.send(command);
+    }
+}
+
+impl Drop for Player {
+    fn drop(&mut self) {
+        self.send(Command::Quit);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+struct Worker<O, L> {
+    open: O,
+    listener: L,
+    shared: Arc<Mutex<Status>>,
+    status: Status,
+
+    engine: Option<Arc<dyn SpeechEngine>>,
+    lines: Vec<Line>,
+    texts: Arc<[String]>,
+    voice: String,
+
+    output: Option<Box<dyn Output>>,
+    /// The sentences given to the output and not finished. The first is being heard.
+    sounding: VecDeque<Spoken>,
+    narration: Option<Narration>,
+    /// The narration has handed over its last sentence.
+    exhausted: bool,
+    /// The sentence being heard, or the next one when none is.
+    at: usize,
+    /// The listener wants sound.
+    wanted: bool,
+    failures: usize,
+}
+
+impl<O, L> Worker<O, L>
+where
+    O: Fn() -> Result<Box<dyn Output>, OutputError>,
+    L: Fn(&Status),
+{
+    fn new(open: O, voice: String, listener: L, shared: Arc<Mutex<Status>>) -> Self {
+        Self {
+            open,
+            listener,
+            shared,
+            status: Status::Idle,
+            engine: None,
+            lines: Vec::new(),
+            texts: Arc::from([]),
+            voice,
+            output: None,
+            sounding: VecDeque::new(),
+            narration: None,
+            exhausted: false,
+            at: 0,
+            wanted: false,
+            failures: 0,
+        }
+    }
+
+    fn run(mut self, inbox: &Receiver<Command>) {
+        loop {
+            match inbox.recv_timeout(LOOK_EVERY) {
+                Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => return,
+                Ok(command) => self.obey(command),
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            self.look();
+        }
+    }
+
+    fn obey(&mut self, command: Command) {
+        match command {
+            Command::Quit => {}
+            Command::Engine(engine) => {
+                self.engine = Some(engine);
+                self.forget_sounds();
+            }
+            Command::Load(lines) => {
+                self.forget_sounds();
+                self.texts = lines.iter().map(|line| line.text.clone()).collect();
+                self.lines = lines;
+                self.at = 0;
+                self.wanted = false;
+                self.set(Status::Idle);
+            }
+            Command::Voice(voice) => {
+                if voice != self.voice {
+                    self.voice = voice;
+                    self.forget_sounds();
+                    if matches!(self.status, Status::Paused(_)) {
+                        self.set(Status::Paused(self.nothing_heard_yet()));
+                    }
+                }
+            }
+            Command::Play(Some(sentence)) => {
+                if sentence < self.lines.len() {
+                    self.forget_sounds();
+                    self.at = sentence;
+                    self.start();
+                }
+            }
+            Command::Play(None) => match self.status {
+                Status::Playing(_) | Status::Preparing { .. } => {}
+                Status::Paused(_) => {
+                    self.start();
+                    if let (Some(output), Some(heard)) = (self.output.as_mut(), self.sounding.front()) {
+                        let heard = Spoken { position_ms: position_ms(output.as_mut()), ..heard.clone() };
+                        self.set(Status::Playing(heard));
+                    }
+                }
+                Status::Finished => {
+                    self.forget_sounds();
+                    self.at = 0;
+                    self.start();
+                }
+                Status::Idle | Status::Failed { .. } => self.start(),
+            },
+            Command::Pause => {
+                if !self.wanted {
+                    return;
+                }
+                self.wanted = false;
+                let paused = match (self.output.as_mut(), self.sounding.front()) {
+                    (Some(output), Some(heard)) => {
+                        output.pause();
+                        Spoken { position_ms: position_ms(output.as_mut()), ..heard.clone() }
+                    }
+                    _ => self.nothing_heard_yet(),
+                };
+                self.set(Status::Paused(paused));
+            }
+        }
+    }
+
+    fn start(&mut self) {
+        if self.lines.is_empty() {
+            return;
+        }
+        self.wanted = true;
+        self.failures = 0;
+        // It was paused when the listener paused, and stays so through a jump or a new text.
+        if let Some(output) = self.output.as_mut() {
+            output.resume();
+        }
+    }
+
+    /// One look at the output: what has finished, what can be given to it next.
+    fn look(&mut self) {
+        if !self.wanted {
+            return;
+        }
+        let Some(engine) = self.engine.clone() else {
+            return self.fail(Problem::NotReady);
+        };
+        if self.output.as_ref().is_some_and(|output| !output.healthy()) {
+            self.output = None;
+            self.forget_sounds();
+        }
+        if self.output.is_none() {
+            match (self.open)() {
+                Ok(output) => self.output = Some(output),
+                Err(error) => return self.fail(Problem::NoSpeakers(error.to_string())),
+            }
+        }
+        let Some(output) = self.output.as_mut() else { return };
+
+        let waiting = output.waiting();
+        let mut moved_on = false;
+        while self.sounding.len() > waiting {
+            if let Some(finished) = self.sounding.pop_front() {
+                self.at = finished.sentence + 1;
+                moved_on = true;
+            }
+        }
+        if moved_on && let Some(heard) = self.sounding.front() {
+            self.at = heard.sentence;
+            let heard = Spoken { position_ms: position_ms(output.as_mut()), ..heard.clone() };
+            self.set(Status::Playing(heard));
+        }
+
+        if self.narration.is_none() && !self.exhausted {
+            let first = self.sounding.back().map_or(self.at, |last| last.sentence + 1);
+            self.narration = Some(Narration::start(
+                engine,
+                self.texts.clone(),
+                first,
+                self.voice.clone(),
+                SENTENCES_AHEAD,
+            ));
+        }
+        while self.sounding.len() < SOUNDS_IN_OUTPUT {
+            let Some(narration) = &self.narration else { break };
+            match narration.next(Duration::ZERO) {
+                Next::NotYet => break,
+                Next::Finished => {
+                    self.narration = None;
+                    self.exhausted = true;
+                }
+                Next::Ready(prepared) => match prepared.result {
+                    Ok(utterance) if utterance.samples.is_empty() => {}
+                    Ok(utterance) => {
+                        self.failures = 0;
+                        let pause_ms =
+                            self.lines.get(prepared.sentence).map_or(0, |line| line.pause_after_ms);
+                        self.give(prepared.sentence, utterance, pause_ms);
+                    }
+                    Err(error) => {
+                        self.failures += 1;
+                        if self.failures >= FAILURES_IN_A_ROW {
+                            self.at = prepared.sentence;
+                            return self.fail(Problem::Speech(error.to_string()));
+                        }
+                    }
+                },
+            }
+        }
+
+        if self.sounding.is_empty() {
+            if self.exhausted {
+                self.wanted = false;
+                self.set(Status::Finished);
+            } else {
+                self.set(Status::Preparing { sentence: self.at });
+            }
+        }
+    }
+
+    /// Gives one spoken sentence to the output, with the silence that follows it.
+    fn give(&mut self, sentence: usize, utterance: Utterance, pause_ms: u32) {
+        let Some(output) = self.output.as_mut() else { return };
+        let Utterance { mut samples, sample_rate, words, .. } = utterance;
+        let silence = u64::from(pause_ms) * u64::from(sample_rate) / 1000;
+        samples.resize(samples.len() + usize::try_from(silence).unwrap_or(0), 0.0);
+        let duration_ms =
+            u32::try_from(samples.len() as u64 * 1000 / u64::from(sample_rate.max(1))).unwrap_or(u32::MAX);
+        output.append(samples, sample_rate);
+
+        let spoken = Spoken { sentence, position_ms: 0, duration_ms, words };
+        let heard_now = self.sounding.is_empty();
+        self.sounding.push_back(spoken.clone());
+        if heard_now {
+            self.at = sentence;
+            self.set(Status::Playing(spoken));
+        }
+    }
+
+    /// Throws away what was made ready, in the output and behind it. `at` stays.
+    fn forget_sounds(&mut self) {
+        if let Some(output) = self.output.as_mut() {
+            output.clear();
+        }
+        self.sounding.clear();
+        self.narration = None;
+        self.exhausted = false;
+    }
+
+    fn nothing_heard_yet(&self) -> Spoken {
+        Spoken { sentence: self.at, position_ms: 0, duration_ms: 0, words: Vec::new() }
+    }
+
+    fn fail(&mut self, problem: Problem) {
+        self.wanted = false;
+        if matches!(problem, Problem::NoSpeakers(_)) {
+            self.output = None;
+        }
+        self.forget_sounds();
+        self.set(Status::Failed { sentence: self.at, problem });
+    }
+
+    fn set(&mut self, status: Status) {
+        if status == self.status {
+            return;
+        }
+        self.status = status;
+        if let Ok(mut shared) = self.shared.lock() {
+            *shared = self.status.clone();
+        }
+        (self.listener)(&self.status);
+    }
+}
+
+fn position_ms(output: &mut dyn Output) -> u32 {
+    u32::try_from(output.position().as_millis()).unwrap_or(u32::MAX)
+}

@@ -1,0 +1,50 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+import { TAURI_EVENTS } from "./types";
+import type { Backend, Document, Playback, Setup, Unsubscribe, Voice } from "./types";
+
+/** The Rust side of the desktop app, reached through Tauri. */
+export function createTauriBackend(): Backend {
+  let listening: Promise<unknown> = Promise.resolve();
+
+  function subscribe<Payload>(event: string, listener: (payload: Payload) => void): Unsubscribe {
+    let wanted = true;
+    const registered = listen<Payload>(event, ({ payload }) => {
+      if (wanted) listener(payload);
+    });
+    listening = Promise.all([listening, registered]);
+    // A failure to listen is reported by `current` below. Without a handler here the
+    // browser would report it a second time, as an unhandled rejection.
+    listening.catch(() => undefined);
+    return () => {
+      wanted = false;
+      registered.then(
+        (stop) => stop(),
+        () => undefined,
+      );
+    };
+  }
+
+  /** Asks for a state only once its listener is in place: a change in between would be missed. */
+  async function current<State>(command: string): Promise<State> {
+    await listening;
+    return invoke<State>(command);
+  }
+
+  return {
+    setup: () => current<Setup>("setup"),
+    startSetup: () => invoke<void>("start_setup"),
+    onSetup: (listener) => subscribe<Setup>(TAURI_EVENTS.setup, listener),
+
+    voices: () => invoke<Voice[]>("voices"),
+    voice: () => invoke<string>("voice"),
+    setVoice: (id) => invoke<void>("set_voice", { id }),
+
+    open: (text) => invoke<Document>("open", { text }),
+    play: (sentence) => invoke<void>("play", sentence === undefined ? {} : { sentence }),
+    pause: () => invoke<void>("pause"),
+    playback: () => current<Playback>("playback"),
+    onPlayback: (listener) => subscribe<Playback>(TAURI_EVENTS.playback, listener),
+  };
+}

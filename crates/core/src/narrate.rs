@@ -42,7 +42,7 @@ impl Narration {
     /// finished sentences waiting.
     pub fn start(
         engine: Arc<dyn SpeechEngine>,
-        sentences: Vec<String>,
+        sentences: Arc<[String]>,
         first: usize,
         voice: String,
         ahead: usize,
@@ -137,7 +137,7 @@ mod tests {
         }
     }
 
-    fn texts(count: usize) -> Vec<String> {
+    fn texts(count: usize) -> Arc<[String]> {
         (0..count).map(|n| "x".repeat(n + 1)).collect()
     }
 
@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn a_sentence_that_fails_is_reported_and_the_next_one_follows() {
-        let sentences = vec!["one".to_string(), "fail".to_string(), "three".to_string()];
+        let sentences: Arc<[String]> = ["one", "fail", "three"].map(String::from).into();
         let narration = Narration::start(Arc::new(Fake::default()), sentences, 0, "v".to_string(), 2);
         let results: Vec<bool> = (0..3)
             .map(|_| match narration.next(LONG) {
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn nothing_to_say_is_finished_at_once() {
-        let narration = Narration::start(Arc::new(Fake::default()), Vec::new(), 0, "v".to_string(), 2);
+        let narration = Narration::start(Arc::new(Fake::default()), Arc::from([]), 0, "v".to_string(), 2);
         assert!(matches!(narration.next(LONG), Next::Finished));
     }
 }

@@ -1,0 +1,61 @@
+export type KeyAction =
+  | "toggle"
+  | "back"
+  | "forward"
+  | "back-paragraph"
+  | "forward-paragraph"
+  | "larger"
+  | "smaller"
+  | "leave";
+
+/** What has the focus, as far as the keys care. */
+export type Focus = "field" | "choice" | "button" | "page";
+
+export type KeyPress = {
+  key: string;
+  shift: boolean;
+  /** Ctrl, or Cmd on a Mac. */
+  command: boolean;
+  alt: boolean;
+  /** The key is being held down and this is not its first press. */
+  repeat: boolean;
+};
+
+export function focusOf(target: EventTarget | null): Focus {
+  if (!(target instanceof Element)) return "page";
+  if (target.closest("input[type=radio]") !== null) return "choice";
+  if (target.closest("input, textarea, select, [contenteditable]") !== null) return "field";
+  if (target.closest("button, summary") !== null) return "button";
+  return "page";
+}
+
+/**
+ * What a key does in the player, or null when it is not the player's to take: a button
+ * answers Space itself, a list of choices answers the arrows, and Alt belongs to the window.
+ */
+export function keyAction(press: KeyPress, focus: Focus): KeyAction | null {
+  if (press.alt || focus === "field") return null;
+  if (press.command) return sizeAction(press.key);
+  if (press.repeat) return null;
+  switch (press.key) {
+    case " ":
+      return focus === "page" ? "toggle" : null;
+    case "ArrowLeft":
+      if (focus === "choice") return null;
+      return press.shift ? "back-paragraph" : "back";
+    case "ArrowRight":
+      if (focus === "choice") return null;
+      return press.shift ? "forward-paragraph" : "forward";
+    case "Escape":
+      return "leave";
+    default:
+      return null;
+  }
+}
+
+function sizeAction(key: string): KeyAction | null {
+  // On many keyboards + is Shift and =, and people press it without the Shift.
+  if (key === "+" || key === "=") return "larger";
+  if (key === "-" || key === "_") return "smaller";
+  return null;
+}

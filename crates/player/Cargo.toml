@@ -1,0 +1,18 @@
+[package]
+name = "readaloud-player"
+description = "Playing a text aloud: sentences prepared ahead, sound out of the speakers, pause and jump."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+readaloud-core.workspace = true
+thiserror.workspace = true
+# Sound out of the speakers on all three systems (MIT OR Apache-2.0). Only its playback
+# part: no decoders, no recording.
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
+
+[lints]
+workspace = true

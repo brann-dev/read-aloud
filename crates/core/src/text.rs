@@ -95,6 +95,23 @@ fn trim(text: &str, range: Range<usize>) -> Option<Range<usize>> {
     Some(start..start + trimmed.len())
 }
 
+/// A guess at how long a sentence takes to say at normal speed, before it has been spoken:
+/// 57 ms a character, which is what a page of prose came to (docs/results/speech-engines.md).
+pub fn estimated_ms(sentence: &str) -> u32 {
+    u32::try_from(sentence.chars().count()).unwrap_or(u32::MAX).saturating_mul(57)
+}
+
+/// Where byte `at` of `text` is when the text is counted as JavaScript counts it, in
+/// UTF-16 units. `at` past the end, or inside a character, counts to the nearest
+/// character boundary before it.
+pub fn utf16_offset(text: &str, at: usize) -> usize {
+    let mut at = at.min(text.len());
+    while !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    text[..at].encode_utf16().count()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,5 +154,20 @@ mod tests {
     fn windows_line_endings() {
         let passage = Passage::from_plain_text("One.\r\n\r\nTwo.\r\n", "en");
         assert_eq!(pieces(&passage), [(0, "One."), (1, "Two.")]);
+    }
+
+    #[test]
+    fn a_place_in_bytes_becomes_a_place_as_javascript_counts() {
+        let text = "caf\u{e9} \u{1f600} ok";
+        assert_eq!(utf16_offset(text, 0), 0);
+        assert_eq!(utf16_offset(text, text.find("ok").unwrap()), 8);
+        assert_eq!(utf16_offset(text, 4), 3, "inside the two bytes of the accented letter");
+        assert_eq!(utf16_offset(text, 999), 10);
+    }
+
+    #[test]
+    fn longer_sentences_are_guessed_to_take_longer() {
+        assert_eq!(estimated_ms(""), 0);
+        assert!(estimated_ms("A much longer sentence than that.") > estimated_ms("Short."));
     }
 }

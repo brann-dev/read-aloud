@@ -23,6 +23,12 @@ use self::voices::{STYLE_WIDTH, VoicePack};
 use crate::runtime::OnnxRuntime;
 use crate::speech::{Accent, Speaker, SpeechEngine, SpeechError, Utterance, Voice, WordTiming};
 
+/// The silence kept around a sentence, and where a long sentence was spoken in two parts.
+/// Two sentences in a row are then 0.4 s apart.
+const SILENCE_BEFORE_MS: u32 = 100;
+const SILENCE_AFTER_MS: u32 = 300;
+const SILENCE_INSIDE_MS: u32 = 200;
+
 const SAMPLE_RATE: u32 = 24_000;
 
 /// The English voices of Kokoro v1.0 that the app offers, best first by their maker's own
@@ -177,24 +183,41 @@ impl SpeechEngine for Kokoro {
             words: Vec::with_capacity(spoken.words.len()),
             skipped: spoken.skipped.clone(),
         };
-        for piece in phonemes::pieces(&spoken) {
+        let pieces = phonemes::pieces(&spoken);
+        for (number, piece) in pieces.iter().enumerate() {
             let tokens = &spoken.tokens[piece.clone()];
             let (samples, durations) = self.run(tokens, pack.style(tokens.len()))?;
-            let offset_ms = utterance.duration_ms();
-            let words: Vec<_> = spoken.words.iter().filter(|word| inside(&word.tokens, &piece)).collect();
+            let words: Vec<_> = spoken.words.iter().filter(|word| inside(&word.tokens, piece)).collect();
             let spans: Vec<Range<usize>> = words
                 .iter()
                 .map(|word| word.tokens.start - piece.start..word.tokens.end - piece.start)
                 .collect();
             let times = timing::word_times(&durations, samples.len(), SAMPLE_RATE, &spans);
-            for (word, (start_ms, end_ms)) in words.into_iter().zip(times) {
-                utterance.words.push(WordTiming {
-                    text: word.text.clone(),
-                    start_ms: offset_ms + start_ms,
-                    end_ms: offset_ms + end_ms,
-                });
-            }
-            utterance.samples.extend_from_slice(&samples);
+            let mut part = Utterance {
+                samples,
+                sample_rate: SAMPLE_RATE,
+                words: (words.iter().zip(times))
+                    .map(|(word, (start_ms, end_ms))| WordTiming {
+                        text: word.text.clone(),
+                        start_ms,
+                        end_ms,
+                    })
+                    .collect(),
+                skipped: Vec::new(),
+            };
+            // Kokoro puts about 0.3 s of silence before what it says and 0.5 s after.
+            // Where a long sentence was cut in two, that would be a pause nobody wrote.
+            let before = if number == 0 { SILENCE_BEFORE_MS } else { SILENCE_INSIDE_MS / 2 };
+            let after = if number + 1 == pieces.len() { SILENCE_AFTER_MS } else { SILENCE_INSIDE_MS / 2 };
+            part.trim_silence(before, after);
+
+            let offset_ms = utterance.duration_ms();
+            utterance.words.extend(part.words.into_iter().map(|word| WordTiming {
+                start_ms: offset_ms + word.start_ms,
+                end_ms: offset_ms + word.end_ms,
+                ..word
+            }));
+            utterance.samples.extend_from_slice(&part.samples);
         }
         Ok(utterance)
     }

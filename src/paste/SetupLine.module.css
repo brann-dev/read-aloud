@@ -1,0 +1,43 @@
+.line {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 5rem;
+  padding: 0.75rem var(--gutter);
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.progress {
+  color: var(--soft);
+  font-size: var(--t-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  position: absolute;
+  inset: -3px 0 auto;
+  height: 4px;
+}
+
+.track div {
+  height: 100%;
+  background: var(--ready);
+}
+
+@media (max-width: 680px) {
+  .line {
+    min-height: 4.5rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .track div {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/cli", "crates/g2p-fallback"]
+members = ["crates/core", "crates/cli", "crates/g2p-fallback", "crates/player"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ rust-version = "1.101"
 [workspace.dependencies]
 readaloud-core = { path = "crates/core" }
 readaloud-g2p-fallback = { path = "crates/g2p-fallback" }
+readaloud-player = { path = "crates/player" }
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

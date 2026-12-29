@@ -1,0 +1,32 @@
+.problem {
+  max-width: 34rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.problem summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  color: var(--soft);
+  font-size: var(--t-small);
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 0.28em;
+  cursor: pointer;
+}
+
+.problem pre {
+  max-height: 8rem;
+  margin: 0 0 0.5rem;
+  padding: 0.75rem;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--slip);
+  font-size: 0.875rem;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

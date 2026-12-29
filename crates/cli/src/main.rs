@@ -4,6 +4,7 @@
 //!     readaloud voices                      list them
 //!     readaloud speak [--voice ID] [--out FILE.wav] [--words] TEXT
 //!     readaloud speak [...] --file TEXT_FILE
+//!     readaloud play [--voice ID] (TEXT | --file TEXT_FILE)     through the speakers
 //!
 //! The voices are kept in `vendor/models` of this repository, or in the folder named by
 //! READALOUD_MODELS. ONNX Runtime is the library that `scripts/fetch-onnxruntime.mjs`
@@ -13,6 +14,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Instant;
 
 use readaloud_core::models::{self, Go};
@@ -20,6 +22,7 @@ use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{Fallbacks, Kokoro, KokoroFiles};
 use readaloud_core::speech::{SpeechEngine, Utterance};
 use readaloud_core::text::Passage;
+use readaloud_player::{Line, Output, Player, Speakers, Status};
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -27,6 +30,7 @@ fn main() -> ExitCode {
         Some("fetch") => fetch(),
         Some("voices") => voices(),
         Some("speak") => speak(&arguments[1..]),
+        Some("play") => play(&arguments[1..]),
         _ => Err(USAGE.to_string()),
     };
     match result {
@@ -38,8 +42,9 @@ fn main() -> ExitCode {
     }
 }
 
-const USAGE: &str =
-    "usage: readaloud fetch | voices | speak [--voice ID] [--out FILE.wav] [--words] (TEXT | --file FILE)";
+const USAGE: &str = "usage: readaloud fetch | voices
+       readaloud speak [--voice ID] [--out FILE.wav] [--words] (TEXT | --file FILE)
+       readaloud play [--voice ID] (TEXT | --file FILE)";
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
@@ -100,7 +105,14 @@ fn voices() -> Result<(), String> {
     Ok(())
 }
 
-fn speak(arguments: &[String]) -> Result<(), String> {
+struct Options {
+    voice: String,
+    out: PathBuf,
+    show_words: bool,
+    passage: Passage,
+}
+
+fn options(arguments: &[String]) -> Result<Options, String> {
     let mut voice = "af_heart".to_string();
     let mut out = PathBuf::from("out.wav");
     let mut show_words = false;
@@ -126,6 +138,45 @@ fn speak(arguments: &[String]) -> Result<(), String> {
     if passage.is_empty() {
         return Err("there are no words in this to read".to_string());
     }
+    Ok(Options { voice, out, show_words, passage })
+}
+
+/// Plays through the speakers, as the app does, and says which sentence is being heard.
+fn play(arguments: &[String]) -> Result<(), String> {
+    let Options { voice, passage, .. } = options(arguments)?;
+    let engine = Arc::new(engine()?);
+    let lines: Vec<Line> = (passage.sentences().iter())
+        .map(|sentence| Line { text: passage.sentence_text(sentence).to_string(), pause_after_ms: 0 })
+        .collect();
+    let texts: Vec<String> = lines.iter().map(|line| line.text.clone()).collect();
+
+    let (tell, heard) = std::sync::mpsc::channel();
+    let open = || Speakers::open().map(|speakers| Box::new(speakers) as Box<dyn Output>);
+    let player = Player::start(open, voice, move |status: &Status| {
+        let _ = tell.send(status.clone());
+    });
+    player.set_engine(engine);
+    player.load(lines);
+    player.play(None);
+    let started = Instant::now();
+    for status in heard {
+        let at = started.elapsed().as_secs_f64();
+        match status {
+            Status::Preparing { sentence } => eprintln!("{at:7.2}  getting sentence {} ready", sentence + 1),
+            Status::Playing(spoken) => {
+                let text = texts.get(spoken.sentence).map_or("", String::as_str);
+                println!("{at:7.2}  {:5.2} s  {text}", f64::from(spoken.duration_ms) / 1000.0);
+            }
+            Status::Finished => return Ok(()),
+            Status::Failed { problem, .. } => return Err(problem.to_string()),
+            Status::Idle | Status::Paused(_) => {}
+        }
+    }
+    Ok(())
+}
+
+fn speak(arguments: &[String]) -> Result<(), String> {
+    let Options { voice, out, show_words, passage } = options(arguments)?;
 
     let started = Instant::now();
     let engine = engine()?;
