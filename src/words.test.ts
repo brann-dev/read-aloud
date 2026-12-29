@@ -13,6 +13,13 @@ describe("sizes", () => {
   });
 });
 
+describe("almost ready", () => {
+  test("counts while there is something to download, and not while the voices are opened", () => {
+    expect(words.setup.almostReady(80_000_000, 99_000_000)).toBe("Almost ready: 80 of 99 MB");
+    expect(words.setup.almostReady(99_000_000, 99_000_000)).toBe("Almost ready…");
+  });
+});
+
 describe("times", () => {
   test("so far", () => {
     expect(words.player.timeSoFar(0)).toBe("0:00");

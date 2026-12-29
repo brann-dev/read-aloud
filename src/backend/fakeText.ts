@@ -7,7 +7,8 @@ const LONGEST_TITLE = 60;
 const sentenceBreaks = new Intl.Segmenter("en", { granularity: "sentence" });
 const wordBreaks = new Intl.Segmenter("en", { granularity: "word" });
 
-/** Plain text as a document: a blank line ends a paragraph, the first line is the title. */
+/** Plain text as a document, as the Rust side does it: a blank line ends a paragraph, and the
+ *  first line is the title, without the full stop it may end in. */
 export function splitText(text: string): Document {
   const sentences: Sentence[] = [];
   const paragraphs = text.split(/\n\s*\n/).filter((paragraph) => paragraph.trim() !== "");
@@ -24,7 +25,7 @@ export function splitText(text: string): Document {
 
 function titleOf(text: string): string {
   const [firstLine = ""] = text.trim().split("\n");
-  if (firstLine.length <= LONGEST_TITLE) return firstLine.trim();
+  if (firstLine.length <= LONGEST_TITLE) return firstLine.trim().replace(/[.:,;]+$/, "");
   const cut = firstLine.slice(0, LONGEST_TITLE);
   return `${cut.slice(0, cut.lastIndexOf(" "))}…`;
 }

@@ -74,10 +74,17 @@ impl Session {
         let assets = models::kokoro();
         let total_bytes = assets.iter().map(|asset| asset.bytes).sum();
         let on_disk = models::missing(&assets, &places.voices).is_empty();
+        // On disk they are only to be opened: a download with everything there, so that the
+        // window never asks for a download that is not needed.
+        let setup = if on_disk {
+            Setup::Downloading { done_bytes: total_bytes, total_bytes }
+        } else {
+            Setup::Needed { total_bytes }
+        };
         let session = Arc::new(Self {
             places,
             tell,
-            setup: Mutex::new(Setup::Needed { total_bytes }),
+            setup: Mutex::new(setup),
             setting_up: AtomicBool::new(false),
             engine: Mutex::new(None),
             settings: Mutex::new(settings),

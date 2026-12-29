@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 
 import { useOpen, useStartSetup } from "../backend/actions";
 import { useBackend } from "../backend/context";
+import { stillFetching } from "../backend/fetched";
 import { openedQuery, setupQuery } from "../backend/live";
 import { toProblem } from "../backend/problem";
 import type { Setup } from "../backend/types";
@@ -32,7 +33,7 @@ export function Paste() {
   const problem = open.isError ? toProblem(open.error) : null;
 
   // Whether there was anything to wait for: "The voices are ready" is news only then.
-  const [waited] = useState(setup.state !== "ready");
+  const [waited] = useState(() => stillFetching(setup));
   useWindowTitle(words.appName);
   useAnnouncement(
     showReason

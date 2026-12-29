@@ -36,8 +36,11 @@ export const words = {
   setup: {
     progress: (doneBytes: number, totalBytes: number) =>
       `Getting the voices ready: ${megabytes(doneBytes)} of ${megabytes(totalBytes)} MB`,
+    /** With everything downloaded the voices are only being opened: no figures then. */
     almostReady: (doneBytes: number, totalBytes: number) =>
-      `Almost ready: ${megabytes(doneBytes)} of ${megabytes(totalBytes)} MB`,
+      doneBytes < totalBytes
+        ? `Almost ready: ${megabytes(doneBytes)} of ${megabytes(totalBytes)} MB`
+        : "Almost ready…",
     done: "The voices are ready.",
     notYet: "The voices are not here yet.",
   },

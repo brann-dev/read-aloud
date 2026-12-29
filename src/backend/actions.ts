@@ -2,7 +2,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 
-import { currentSentence, hear } from "./heard";
+import { ask, currentSentence, hear } from "./heard";
 import type { Heard } from "./heard";
 import { useBackend } from "./context";
 import { keys } from "./live";
@@ -55,6 +55,8 @@ export type Speech = {
   /** From `sentence`, or from where it was paused. */
   play: (sentence?: number) => void;
   pause: () => void;
+  /** The sentence the voice is at, or was asked to go to. Null when it is at the end. */
+  place: () => number | null;
 };
 
 export function useSpeech(): Speech {
@@ -68,7 +70,21 @@ export function useSpeech(): Speech {
     mutationFn: () => backend.pause(),
     onError: (error) => speechFailed(client, error, undefined),
   });
-  return { play: (sentence) => play.mutate(sentence), pause: () => pause.mutate() };
+  return {
+    play: (sentence) => {
+      if (sentence !== undefined) {
+        client.setQueryData<Heard>(keys.playback, (before) => before && ask(before, sentence));
+      }
+      play.mutate(sentence);
+    },
+    pause: () => pause.mutate(),
+    // From the cache and not from the last drawing of the page: two presses can come between
+    // one drawing and the next.
+    place: () => {
+      const heard = client.getQueryData<Heard>(keys.playback);
+      return heard === undefined ? null : (heard.asked ?? currentSentence(heard.playback));
+    },
+  };
 }
 
 function speechFailed(client: QueryClient, error: unknown, asked: number | undefined): void {
@@ -86,19 +102,17 @@ export function stopSpeaking(backend: Backend, client: QueryClient): void {
   backend.pause().catch((error: unknown) => speechFailed(client, error, undefined));
 }
 
-/** Shows the choice at once, and goes back to the voice in use if the backend refuses it. */
+/** Shows the choice at once. If the backend objects, asks it which voice is in use now. */
 export function useSetVoice() {
   const backend = useBackend();
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => backend.setVoice(id),
     onMutate: (id) => {
-      const before = client.getQueryData<string>(keys.voice);
       client.setQueryData<string>(keys.voice, id);
-      return { before };
     },
-    onError: (_error, _id, context) => {
-      client.setQueryData<string>(keys.voice, context?.before);
-    },
+    // Not simply back to the one before: a voice that is in use but could not be written
+    // down for the next start is an error too.
+    onError: () => client.invalidateQueries({ queryKey: keys.voice }),
   });
 }

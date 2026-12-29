@@ -289,6 +289,11 @@ where
         if let Some(output) = self.output.as_mut() {
             output.resume();
         }
+        // Said before the first look: a try that fails as the last one did is then still a
+        // change, and whoever asked sees that the asking was heard.
+        if self.sounding.is_empty() {
+            self.set(Status::Preparing { sentence: self.at });
+        }
     }
 
     /// One look at the output: what has finished, what can be given to it next.

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { currentSentence, hear, positionAt } from "./heard";
+import { ask, currentSentence, hear, positionAt } from "./heard";
 import type { Heard } from "./heard";
 import type { Playback } from "./types";
 
@@ -32,10 +32,30 @@ describe("falling behind", () => {
     expect(after(playing(3), { state: "preparing", sentence: 3 }).behind).toBe(false);
   });
 
+  test("is not a step to the next sentence that the person asked for", () => {
+    const asked = ask(after(playing(3)), 4);
+    expect(hear(asked, { state: "preparing", sentence: 4 }, 0).behind).toBe(false);
+  });
+
   test("lasts while the same sentence is being prepared", () => {
     const preparing = { state: "preparing", sentence: 4 } as const;
     expect(after(playing(3), preparing, preparing).behind).toBe(true);
     expect(after(playing(3), preparing, playing(4)).behind).toBe(false);
+  });
+});
+
+describe("the sentence asked for", () => {
+  test("is kept over messages about others, until it is there", () => {
+    const asked = ask(after(playing(3)), 7);
+    const meanwhile = hear(asked, playing(4), 0);
+    expect(meanwhile.asked).toBe(7);
+    expect(hear(meanwhile, { state: "preparing", sentence: 7 }, 0).asked).toBeNull();
+  });
+
+  test("is dropped when playing fails, wherever that is", () => {
+    const problem = { kind: "other", detail: "" } as const;
+    const asked = ask(after(playing(3)), 7);
+    expect(hear(asked, { state: "failed", sentence: 3, problem }, 0).asked).toBeNull();
   });
 });
 

@@ -12,6 +12,8 @@ export type Heard = {
   durations: ReadonlyMap<number, number>;
   /** While preparing: the voice ran out of prepared sentences, as against starting or jumping. */
   behind: boolean;
+  /** The sentence the person asked for, until the backend says it is there. */
+  asked: number | null;
 };
 
 const NONE: ReadonlyMap<number, number> = new Map();
@@ -22,7 +24,13 @@ export function hear(before: Heard | undefined, playback: Playback, at: number):
     at,
     durations: durationsAfter(before, playback),
     behind: fellBehind(before, playback),
+    asked: stillAsked(before, playback),
   };
+}
+
+/** Notes which sentence is about to be asked for. */
+export function ask(before: Heard, sentence: number): Heard {
+  return { ...before, asked: sentence };
 }
 
 function durationsAfter(before: Heard | undefined, playback: Playback): Heard["durations"] {
@@ -39,7 +47,14 @@ function fellBehind(before: Heard | undefined, playback: Playback): boolean {
   if (before === undefined || playback.state !== "preparing") return false;
   const last = before.playback;
   if (last.state === "preparing" && last.sentence === playback.sentence) return before.behind;
+  // A step forward to the next sentence sends the same messages as running out of them.
+  if (before.asked === playback.sentence) return false;
   return last.state === "playing" && last.sentence === playback.sentence - 1;
+}
+
+function stillAsked(before: Heard | undefined, playback: Playback): number | null {
+  if (before === undefined || playback.state === "idle" || playback.state === "failed") return null;
+  return before.asked === currentSentence(playback) ? null : before.asked;
 }
 
 /** The sentence to mark: the one being spoken, or the first before anything has been. */

@@ -1,5 +1,6 @@
 import type { Ref } from "react";
 
+import { fetchedShare } from "../backend/fetched";
 import { Icon } from "../ui/Icon";
 import { words } from "../words";
 import type { Control } from "./control";
@@ -26,7 +27,7 @@ export function MainButton({ control, onPress, ref }: Props) {
     >
       {kind === "waiting" && (
         <>
-          <Ring share={control.doneBytes / control.totalBytes} />
+          <Ring share={fetchedShare(control)} />
           <span>{words.setup.almostReady(control.doneBytes, control.totalBytes)}</span>
         </>
       )}

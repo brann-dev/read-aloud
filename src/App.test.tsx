@@ -43,6 +43,8 @@ function start({ setup = { state: "ready" }, ...overrides }: Options = {}) {
     ...calls,
     setup: (next: Setup) => settled(() => tellSetup(next)),
     playback: (next: Playback) => settled(() => tellPlayback(next)),
+    /** Without waiting for the page to be drawn again. */
+    tellPlayback: (next: Playback) => tellPlayback(next),
   };
 }
 
@@ -94,6 +96,16 @@ describe("the first run", () => {
     await app.setup({ state: "ready" });
     expect(screen.queryByText(/Getting the voices ready/)).toBeNull();
     expect(status()).toBe("The voices are ready.");
+  });
+
+  test("is over at once when the backend finds the voices after all", async () => {
+    const app = start({ setup: { state: "needed", totalBytes: 99 } });
+    await screen.findByRole("button", { name: "Get started" });
+    await app.setup({ state: "downloading", doneBytes: 99, totalBytes: 99 });
+    expect(await screen.findByLabelText("Text")).toBeTruthy();
+    expect(screen.queryByText(/Getting the voices ready/)).toBeNull();
+    await app.setup({ state: "ready" });
+    expect(status()).toBe("");
   });
 
   test("a download that cannot start says so, and can be tried again", async () => {
@@ -171,6 +183,19 @@ describe("the player", () => {
       fireEvent.click(forward);
     });
     expect(app.play.mock.calls).toEqual([[1], [2], [3]]);
+    await app.playback({ state: "preparing", sentence: 3 });
+    expect(status()).toBe("Getting ready…");
+  });
+
+  test("steps on from the backend's last word, drawn or not", async () => {
+    const app = await openPlayer();
+    const forward = screen.getByRole("button", { name: "Forward a sentence" });
+    await settled(() => {
+      fireEvent.click(forward);
+      app.tellPlayback({ state: "preparing", sentence: 1 });
+      fireEvent.click(forward);
+    });
+    expect(app.play.mock.calls).toEqual([[1], [2]]);
   });
 
   test("has one tab stop in the text", async () => {
@@ -244,17 +269,23 @@ describe("the settings", () => {
     expect(document.activeElement).toBe(button);
   });
 
-  test("a voice the backend refuses is taken back", async () => {
+  test.each([
+    ["refused: the one before is still in use", "af_heart", "Voice Heart"],
+    ["in use but not saved for the next start", "bm_george", "Voice George"],
+  ])("a voice that is %s", async (_case, inUse, named) => {
+    const voice = vi.fn<Backend["voice"]>(async () => inUse).mockResolvedValueOnce("af_heart");
     await openPlayer({
+      voice,
       setVoice: async () => {
-        throw new Error("no such voice");
+        throw new Error("the disk is full");
       },
     });
     const button = await screen.findByRole("button", { name: "Voice Heart" });
     fireEvent.click(button);
     fireEvent.click(screen.getByRole("radio", { name: /George/ }));
-    expect(await screen.findByText("no such voice")).toBeTruthy();
-    expect(button.textContent).toBe("Voice Heart");
+    expect(await screen.findByText("the disk is full")).toBeTruthy();
+    await waitFor(() => expect(button.textContent).toBe(named));
+    expect(voice).toHaveBeenCalledTimes(2);
   });
 
   test("the text size is kept for the next time", async () => {

@@ -8,3 +8,4 @@
 *.wav
 !/src-tauri/resources/samples/*.wav
 .DS_Store
+/audition/

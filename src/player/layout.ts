@@ -18,8 +18,16 @@ export function layoutOf({ title, sentences }: Document): Layout {
     last = paragraph;
     paragraphs.at(-1)?.push({ index, text });
   });
-  // The title is usually the text's own first line. Shown twice, it would be read once.
+  // The title is usually the text's own first line, without the full stop it may end in.
+  // Shown twice, it would be read once.
   const [first = [], ...rest] = paragraphs;
-  if (first.length === 1 && first[0]?.text === title) return { heading: first, paragraphs: rest };
+  const [only] = first;
+  if (first.length === 1 && only !== undefined && withoutEnd(only.text) === withoutEnd(title)) {
+    return { heading: first, paragraphs: rest };
+  }
   return { heading: [], paragraphs };
+}
+
+function withoutEnd(text: string): string {
+  return text.replace(/[.:,;]+$/, "");
 }

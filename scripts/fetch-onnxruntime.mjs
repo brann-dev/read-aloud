@@ -66,8 +66,11 @@ const scratch = mkdtempSync(join(tmpdir(), "onnxruntime-"));
 try {
   const archive = join(scratch, `${name}.${wanted.archive}`);
   writeFileSync(archive, bytes);
-  // bsdtar (Windows, macOS) reads zip as well; on Linux the archives are tgz.
-  execFileSync("tar", ["-xf", archive, "-C", scratch], { stdio: "inherit" });
+  // bsdtar (Windows, macOS) reads zip as well; on Linux the archives are tgz. On Windows it
+  // is named in full: in a Git shell the first "tar" is GNU's, which reads no zip and takes
+  // "C:" for the name of another computer.
+  const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+  execFileSync(tar, ["-xf", archive, "-C", scratch], { stdio: "inherit" });
   const lib = join(scratch, name, "lib");
   const library = readdirSync(lib).find((file) => wanted.library.test(file));
   if (!library) {

@@ -37,6 +37,8 @@ jobs:
           npm run check
           npm run build
       - run: cargo fmt --all --check
+      - name: ONNX Runtime, which the app's build looks for
+        run: node scripts/fetch-onnxruntime.mjs
       - name: Every package under an allowed licence
         run: node scripts/check-licences.mjs
       - run: cargo clippy --workspace --all-targets -- -D warnings

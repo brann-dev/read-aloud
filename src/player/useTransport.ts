@@ -1,7 +1,4 @@
-import { useEffect, useRef } from "react";
-
 import { useSpeech, useStartSetup } from "../backend/actions";
-import { currentSentence } from "../backend/heard";
 import type { Playback, Sentence } from "../backend/types";
 import type { Control } from "./control";
 import { stepFrom } from "./steps";
@@ -25,21 +22,14 @@ type Props = {
 };
 
 export function useTransport({ sentences, playback, control, onJump }: Props): Transport {
-  const { play, pause } = useSpeech();
+  const { play, pause, place } = useSpeech();
   const startSetup = useStartSetup();
-  const current = currentSentence(playback);
   const voicesReady = control.kind !== "waiting" && control.kind !== "retry-setup";
 
-  // The sentence asked for, until the backend says it is there: three quick presses of
-  // Forward go three sentences on, and not three times to the next one.
-  const asked = useRef<number | null>(null);
-  useEffect(() => {
-    if (current === asked.current || playback.state === "failed") asked.current = null;
-  }, [current, playback.state]);
-
   function target(step: Step): number | null {
+    // Three quick presses of Forward go three sentences on, also before the voice is there.
     // After the end, one step back is the last sentence.
-    const from = asked.current ?? current ?? sentences.length;
+    const from = place() ?? sentences.length;
     const to = stepFrom(sentences, from, step);
     // In the first sentence, back says it again.
     const again = step === "back" || step === "back-paragraph" ? playback.state !== "idle" : false;
@@ -48,7 +38,6 @@ export function useTransport({ sentences, playback, control, onJump }: Props): T
 
   function playFrom(sentence: number): void {
     if (!voicesReady) return;
-    asked.current = sentence;
     onJump();
     play(sentence);
   }

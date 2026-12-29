@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Navigate } from "@tanstack/react-router";
 
 import { useStartSetup } from "../backend/actions";
 import { useBackend } from "../backend/context";
@@ -11,13 +11,11 @@ import styles from "./Welcome.module.css";
 export function Welcome() {
   const { data: setup } = useSuspenseQuery(setupQuery(useBackend()));
   const startSetup = useStartSetup();
-  const navigate = useNavigate();
   useWindowTitle(words.appName);
 
-  function start(): void {
-    startSetup();
-    void navigate({ to: "/paste", replace: true });
-  }
+  // Get started leads here, and so does a backend that finds the voices on this computer
+  // after the page has opened.
+  if (setup.state !== "needed") return <Navigate to="/paste" replace />;
 
   return (
     <main className="title-page">
@@ -27,12 +25,10 @@ export function Welcome() {
         {words.welcome.lineRest}
       </p>
       <p className={styles.promise}>{words.welcome.promise}</p>
-      <button className="press" type="button" onClick={start}>
+      <button className="press" type="button" onClick={startSetup}>
         {words.welcome.start}
       </button>
-      {setup.state === "needed" && (
-        <p className={styles.small}>{words.welcome.firstStep(setup.totalBytes)}</p>
-      )}
+      <p className={styles.small}>{words.welcome.firstStep(setup.totalBytes)}</p>
     </main>
   );
 }

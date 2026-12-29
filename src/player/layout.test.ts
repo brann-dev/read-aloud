@@ -26,6 +26,13 @@ test("a title that is the first thing spoken is shown once", () => {
   });
 });
 
+test("also when the sentence has a full stop and the title does not", () => {
+  const sentences = [sentence("Chapter one.", 0), sentence("It began.", 1)];
+  expect(layoutOf({ title: "Chapter one", sentences }).heading).toEqual([
+    { index: 0, text: "Chapter one." },
+  ]);
+});
+
 test("a first paragraph that only begins with the title stays whole", () => {
   const sentences = [sentence("Hello.", 0), sentence("How are you?", 0)];
   expect(layoutOf({ title: "Hello.", sentences }).heading).toEqual([]);

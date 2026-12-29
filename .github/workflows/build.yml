@@ -7,6 +7,12 @@ name: Build
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: One system only (a minute on macOS counts as ten, on Windows as two)
+        type: choice
+        default: all
+        options: [all, linux-x64, windows-x64, macos-arm64]
   push:
     tags: ["v*"]
 
@@ -18,14 +24,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Which systems to build for: all three, or the one that was asked for.
+  plan:
+    name: Which systems
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      systems: ${{ steps.pick.outputs.systems }}
+    steps:
+      - id: pick
+        env:
+          ONLY: ${{ inputs.only || 'all' }}
+        run: |
+          all='[{"os":"ubuntu-22.04","name":"linux-x64"},{"os":"windows-2025","name":"windows-x64"},{"os":"macos-15","name":"macos-arm64"}]'
+          echo "systems=$(jq -c --arg only "$ONLY" 'map(select($only == "all" or .name == $only))' <<< "$all")" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-22.04, name: linux-x64 }
-          - { os: windows-2025, name: windows-x64 }
-          - { os: macos-15, name: macos-arm64 }
+        include: ${{ fromJSON(needs.plan.outputs.systems) }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60

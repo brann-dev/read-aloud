@@ -284,6 +284,27 @@ fn no_speakers_is_said_and_it_plays_once_they_are_back() {
 }
 
 #[test]
+fn trying_again_without_speakers_is_heard_and_fails_again() {
+    let stage = stage(&["aa"]);
+    stage.speakers_work.store(false, Ordering::SeqCst);
+    stage.player.play(None);
+    stage.until("the failure", |status| matches!(status, Status::Failed { .. }));
+
+    stage.player.play(None);
+    let seen = stage.until("the second failure", |status| matches!(status, Status::Failed { .. }));
+    assert!(
+        matches!(
+            seen.as_slice(),
+            [
+                Status::Preparing { sentence: 0 },
+                Status::Failed { sentence: 0, problem: Problem::NoSpeakers(_) }
+            ]
+        ),
+        "{seen:?}"
+    );
+}
+
+#[test]
 fn without_voices_it_says_they_are_not_ready() {
     let (tell, heard) = channel();
     let open = || -> Result<Box<dyn Output>, OutputError> { Ok(Box::new(Silent::new(SPEED))) };
