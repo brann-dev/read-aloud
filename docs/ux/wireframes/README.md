@@ -13,11 +13,13 @@ every state, light and dark), with screenshots in `shots/` at 1280Ã—800 and 390Ã
 
 ## Which one the app is built in
 
-The first milestone (paste text, hear it) is built in **reading-room**, with one change
-taken from the other two: speed, voice, sleep and text size are labelled buttons, not
-underlined words. That is the maintainer's call to confirm or change. The screens share
-one stylesheet of colours and sizes, so moving to another direction is a change of layout,
-not of the parts underneath.
+**desk** (the owner, 2026-12-29, after trying the first milestone: with the library, the
+text and the player's controls on one screen, nothing has to be found). The first
+milestone was built in reading-room; its parts are kept and laid out anew. The screens
+share one stylesheet of colours and sizes, so a direction is a layout, not different parts.
+
+Settings and "Listen on my phone" were not drawn in any direction. In desk they open from
+the foot of the library column.
 
 The pages say "92 MB" for the voice download. The real figure is 99 MB. The four-word
 descriptions of the voices were written before anyone had listened to them.
