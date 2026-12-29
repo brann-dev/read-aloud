@@ -51,6 +51,8 @@ test("the one before and the next are turned to, and the voice stays where it is
   await press("Back to where it’s reading");
   expect(chapter("The Stairs")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Back to where it’s reading" })).toBeNull();
+  // The button that is gone has not taken the keyboard with it.
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Pause" }));
 });
 
 test("the list names them all, and shows the one that is chosen", async () => {

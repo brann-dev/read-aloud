@@ -155,6 +155,11 @@
   padding: 0 10px 14px 0;
 }
 
+/* Before the voices are here there is none to choose. */
+.options:empty {
+  display: none;
+}
+
 .option {
   position: relative;
   display: grid;
@@ -308,7 +313,7 @@
     font-size: 0.875rem;
   }
 
-  .options {
+  .options:not(:empty) {
     gap: 0;
     justify-content: stretch;
     margin: 4px 12px 0;

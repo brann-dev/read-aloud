@@ -1,7 +1,7 @@
 /**
- * What the player asks of the text beside it. They are two regions of the window, and the
- * text decides by itself what to show; this is how it hears that somebody wants to be where
- * the voice is.
+ * What the player and the text beside it ask of each other. They are two regions of the
+ * window, and each decides by itself what it shows; this is how the text hears that somebody
+ * wants to be where the voice is.
  */
 import { createContext, useContext, useEffect, useEffectEvent } from "react";
 
@@ -9,7 +9,9 @@ export type VoiceCall =
   /** The voice is about to go to a place the person chose. */
   | "jump"
   /** The person wants to see where the voice is. */
-  | "show";
+  | "show"
+  /** What the keyboard was on goes away: it belongs on the button that plays. */
+  | "focus";
 
 type Listener = (call: VoiceCall) => void;
 

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef } from "react";
 
 import { useBackend } from "../backend/context";
 import { libraryQuery } from "../backend/live";
-import { useVoiceCalls } from "../desk/voiceCalls";
+import { useOnVoiceCall, useVoiceCalls } from "../desk/voiceCalls";
 import { useAnnouncement } from "../ui/announcer";
 import { nothingHasFocus } from "../ui/focus";
 import { Icon } from "../ui/Icon";
@@ -50,6 +50,9 @@ function ReadingBar({ now, transport, onScreen }: Props & { now: NowReading }) {
   useEffect(() => {
     if (nothingHasFocus()) main.current?.focus({ preventScroll: true });
   }, [reading.id, finished, waiting]);
+  useOnVoiceCall((call) => {
+    if (call === "focus") main.current?.focus({ preventScroll: true });
+  });
 
   return (
     <section className={styles.bar} aria-label={words.player.controls} data-on-screen={onScreen} data-kind={control.kind}>

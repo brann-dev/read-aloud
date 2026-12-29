@@ -9,7 +9,7 @@ import { playbackQuery, readingQuery } from "../backend/live";
 import { toProblem } from "../backend/problem";
 import type { Entry } from "../backend/types";
 import { PageHead } from "../desk/PageHead";
-import { useOnVoiceCall } from "../desk/voiceCalls";
+import { useOnVoiceCall, useVoiceCalls } from "../desk/voiceCalls";
 import { textSize } from "../settings/textSize";
 import { TextSizes } from "../settings/TextSizes";
 import { Icon } from "../ui/Icon";
@@ -41,6 +41,7 @@ export function OpenText({ entry, offered }: Props) {
   const { data: reading } = useSuspenseQuery(readingQuery(backend));
   const { data: heard } = useSuspenseQuery(playbackQuery(backend));
   const listen = useListen();
+  const calls = useVoiceCalls();
   const size = textSize.use();
   useWindowTitle(words.windowTitle(title));
 
@@ -78,7 +79,7 @@ export function OpenText({ entry, offered }: Props) {
   }
 
   useOnVoiceCall((call) => {
-    if (voiceAt === null) return;
+    if (voiceAt === null || call === "focus") return;
     if (call === "show" || shown !== voiceAt) goToVoice();
     else follow.expectJump();
   });
@@ -109,6 +110,7 @@ export function OpenText({ entry, offered }: Props) {
   }
 
   function listenToThis(): void {
+    calls.tell("focus");
     // A chapter somebody has turned to is begun. Otherwise it goes on where it was left.
     if (voiceAt === null && shown === listenerAt(entry)) listen.to(id);
     else playFrom(0);
@@ -173,7 +175,14 @@ export function OpenText({ entry, offered }: Props) {
         </div>
       </div>
       {elsewhere && (
-        <button className={styles.goBack} type="button" onClick={goToVoice}>
+        <button
+          className={styles.goBack}
+          type="button"
+          onClick={() => {
+            calls.tell("focus");
+            goToVoice();
+          }}
+        >
           {words.text.backToReading}
         </button>
       )}
