@@ -1,0 +1,35 @@
+[package]
+name = "readaloud-app"
+description = "Read Aloud: the window."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "readaloud_app"
+
+[[bin]]
+name = "read-aloud"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+readaloud-core.workspace = true
+readaloud-player.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# The window, on the system's own web view (Apache-2.0 OR MIT).
+tauri = { version = "2", features = [] }
+
+[lints.rust]
+# Not `forbid` as in the other crates: Tauri's macros write code that needs to allow it.
+unsafe_code = "deny"
+
+[lints.clippy]
+single_range_in_vec_init = "allow"

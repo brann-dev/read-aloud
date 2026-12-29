@@ -3,31 +3,64 @@
 Turns text into narrated audio on your own computer, with the words lit as they are
 spoken. No account, no cloud, nothing leaves the device. Windows, macOS and Linux.
 
-It is being built: [docs/ux/flows.md](docs/ux/flows.md) says what it will do, and
-[docs/ux/wireframes/](docs/ux/wireframes/) how it will look.
+It is being built. What works today: paste a text and hear it, with the sentence and the
+word marked as they are spoken; pause, jump to any sentence, change the voice. The voices
+(99 MB) download on first start.
+
+| Milestone | |
+| --- | --- |
+| 1. Paste text, hear it, from installers built by CI | built; the installers are in the Build workflow's run |
+| 2. Library, voice picker with samples, the whole first-run flow | not started |
+| 3. EPUB and web articles | not started |
+| 4. Listening on a phone | not started |
+| 5. PDF and Word, auto-update, export | not started |
+
+To install a build: [docs/install.md](docs/install.md).
 
 ## Working on it
 
 Rust (the version in `rust-toolchain.toml`, which `rustup` installs by itself) and Node 22
-or newer.
+or newer. On Linux also what Tauri builds against (`webkit2gtk-4.1`, `libayatana-appindicator`,
+`librsvg`) and ALSA's headers.
 
 | | |
 | --- | --- |
-| `node scripts/fetch-onnxruntime.mjs` | Fetches ONNX Runtime for this computer, once (checked against a pinned SHA-256). |
-| `cargo run --release -p readaloud-cli -- fetch` | Downloads the voices into `vendor/models` (99 MB). |
-| `cargo run --release -p readaloud-cli -- speak --out out.wav "Some text."` | Speaks to a WAV file. `--voice ID`, `--words` for the time of every word, `--file` for a text file. |
-| `cargo test --workspace` | The tests. They need neither the voices nor ONNX Runtime. |
-| `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all --check` | What CI also runs. |
+| `npm ci` | The packages for the screens, from the lockfile, no install scripts run. |
+| `node scripts/fetch-onnxruntime.mjs` | ONNX Runtime for this computer, once (checked against a pinned SHA-256). |
+| `npm run tauri dev` | The app from its sources, reloading as they change. |
+| `npm run dev` | The screens alone in a browser at `127.0.0.1:1420`, on a made-up backend. `?fake=offline`, `slow`, `no-speakers` or `ready` in the address force a state. |
+| `npm run tauri build` | The installer for this system, in `target/release/bundle`. `-- --no-bundle` for the program alone. |
+| `npm run check` | Typecheck and tests of the screens. |
+| `cargo test --workspace` | The Rust tests. They need neither the voices nor a sound device. |
+| `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check`, `node scripts/check-licences.mjs` | What CI also runs. |
+
+The core without a window, `cargo run --release -p readaloud-cli --` and then:
+
+| | |
+| --- | --- |
+| `fetch` | Downloads the voices into `vendor/models`. |
+| `speak --out out.wav "Some text."` | Speaks to a WAV file and says how fast it was. `--voice ID`, `--words` for the time of every word, `--file` for a text file. |
+| `play "Some text."` | Through the speakers, as the app does. |
+| `voices` | Lists them. |
+
+On Linux with PipeWire, `scripts/dev/hidden-app.sh` runs the built app in a display of
+its own with its sound going to a file: for trying it without seeing or hearing it.
 
 ## What is where
 
 | | |
 | --- | --- |
-| `crates/core` | Everything that is not a window: text into sentences, the speech engine, word timings, the download of the voices, preparing sentences ahead. |
+| `src/` | The screens: React, TypeScript, TanStack Router and Query. `src/backend/types.ts` is their contract with the rest. |
+| `src-tauri/` | The window (Tauri 2) and the commands the screens call. |
+| `crates/core` | Text into sentences, the speech engine, word times, the download of the voices, preparing sentences ahead. |
+| `crates/player` | Playing: sound out, pause, jump, change of voice. |
 | `crates/g2p-fallback` | Pronunciations for words no dictionary has: a small network in plain Rust. |
-| `crates/cli` | `readaloud`, the core on the command line. |
-| `scripts/` | What a build needs fetched. |
-| `docs/` | The flows, the wireframes. |
+| `crates/cli` | `readaloud`, the core and the player on the command line. |
+| `scripts/` | What a build fetches and checks; `bench/` for the engine comparison. |
+| `.github/workflows/` | `check.yml` on every push; `build.yml` builds the three installers when asked, or for a `v` tag. |
 
-Licence: Apache-2.0. What it is built from, and under which licences:
-[docs/dependencies.md](docs/dependencies.md).
+More: [how it is put together](docs/architecture.md), [what it is built from](docs/dependencies.md),
+[what was measured](docs/results/speech-engines.md), [what is open](docs/open-items.md),
+[the flows](docs/ux/flows.md) and [wireframes](docs/ux/wireframes/).
+
+Licence: Apache-2.0.

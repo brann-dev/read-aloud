@@ -1,0 +1,118 @@
+.article {
+  position: relative;
+  width: 100%;
+  --size: var(--t-read-medium);
+}
+
+.article[data-size="small"] {
+  --size: var(--t-read-small);
+}
+
+.article[data-size="large"] {
+  --size: var(--t-read-large);
+}
+
+.article[data-size="largest"] {
+  --size: var(--t-read-largest);
+}
+
+.article h1 {
+  font: 400 calc(var(--size) * var(--title-ratio)) / 1.15 var(--serif);
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+}
+
+.length {
+  margin-top: 0.625rem;
+  color: var(--soft);
+  font-size: var(--t-small);
+}
+
+.text {
+  margin-top: 2rem;
+  font: 400 var(--size) / 1.62 var(--serif);
+  font-variant-numeric: oldstyle-nums;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+
+.text p + p {
+  text-indent: 1.6em;
+}
+
+.sentence {
+  border-radius: 3px;
+  cursor: pointer;
+  /* Where the arrows bring a sentence into view: clear of the header and the foot. */
+  scroll-margin-block: 5rem 9rem;
+}
+
+/* Not on the sentence being spoken, where the underline belongs to the word, and not on a
+   touch screen, where it would stay behind after a press. */
+@media (hover: hover) {
+  .sentence:not([aria-current]):hover {
+    text-decoration: underline dotted 1px;
+    text-underline-offset: 0.28em;
+  }
+}
+
+.sentence[aria-current] {
+  padding: 0.14em 0;
+  background: var(--wash);
+  box-shadow:
+    -0.16em 0 0 var(--wash),
+    0.16em 0 0 var(--wash);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.word {
+  padding: 0.14em 0;
+  border-radius: 2px;
+  background: var(--wash-deep);
+  text-decoration: underline 2px var(--green);
+  text-underline-offset: 0.22em;
+}
+
+.bar {
+  position: absolute;
+  left: -1.625rem;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--green);
+}
+
+@media (max-width: 680px) {
+  .text {
+    margin-top: 1.5rem;
+    line-height: 1.55;
+  }
+
+  .bar {
+    left: -0.9375rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .sentence[aria-current],
+  .word,
+  .bar {
+    forced-color-adjust: none;
+  }
+
+  .sentence[aria-current] {
+    background: Mark;
+    box-shadow: none;
+    color: MarkText;
+  }
+
+  .word {
+    background: Highlight;
+    color: HighlightText;
+    text-decoration-color: currentColor;
+  }
+
+  .bar {
+    background: Highlight;
+  }
+}

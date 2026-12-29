@@ -1,0 +1,88 @@
+import { describe, expect, test } from "vitest";
+
+import { currentSentence, hear, positionAt } from "./heard";
+import type { Heard } from "./heard";
+import type { Playback } from "./types";
+
+const spoken = (sentence: number, durationMs = 1000, positionMs = 0) => ({
+  sentence,
+  durationMs,
+  positionMs,
+  words: [],
+});
+const playing = (...args: Parameters<typeof spoken>): Playback => ({
+  state: "playing",
+  ...spoken(...args),
+});
+
+/** What is known after these messages, one after the other. */
+function after(...messages: Playback[]): Heard {
+  return messages.reduce<Heard | undefined>((heard, playback) => hear(heard, playback, 0), undefined)
+    ?? hear(undefined, { state: "idle" }, 0);
+}
+
+describe("falling behind", () => {
+  test("is preparing the sentence after the one that was playing", () => {
+    expect(after(playing(3), { state: "preparing", sentence: 4 }).behind).toBe(true);
+  });
+
+  test("is not a start, and not a jump", () => {
+    expect(after({ state: "idle" }, { state: "preparing", sentence: 0 }).behind).toBe(false);
+    expect(after(playing(3), { state: "preparing", sentence: 9 }).behind).toBe(false);
+    expect(after(playing(3), { state: "preparing", sentence: 3 }).behind).toBe(false);
+  });
+
+  test("lasts while the same sentence is being prepared", () => {
+    const preparing = { state: "preparing", sentence: 4 } as const;
+    expect(after(playing(3), preparing, preparing).behind).toBe(true);
+    expect(after(playing(3), preparing, playing(4)).behind).toBe(false);
+  });
+});
+
+describe("real durations", () => {
+  test("are kept for every sentence that was spoken", () => {
+    const heard = after({ state: "idle" }, playing(0, 1200), playing(1, 800), { state: "finished" });
+    expect([...heard.durations]).toEqual([
+      [0, 1200],
+      [1, 800],
+    ]);
+  });
+
+  test("are not taken from a sentence paused before it was ready", () => {
+    const heard = after({ state: "idle" }, { state: "paused", ...spoken(2, 0) });
+    expect(heard.durations.size).toBe(0);
+  });
+
+  test("are forgotten when another document is opened", () => {
+    expect(after({ state: "idle" }, playing(0, 1200), { state: "idle" }).durations.size).toBe(0);
+  });
+
+  test("stay the same object while nothing is learned, so that nothing is worked out again", () => {
+    const first = after({ state: "idle" }, playing(0, 1200));
+    expect(hear(first, { state: "paused", ...spoken(0, 1200, 400) }, 5).durations).toBe(
+      first.durations,
+    );
+  });
+});
+
+describe("the position", () => {
+  test("goes on by the clock while playing, and not past the end", () => {
+    const heard = hear(undefined, playing(0, 1000, 200), 5000);
+    expect(positionAt(heard, 5000)).toBe(200);
+    expect(positionAt(heard, 5300)).toBe(500);
+    expect(positionAt(heard, 9000)).toBe(1000);
+    expect(positionAt(heard, 4000)).toBe(200);
+  });
+
+  test("stands still while paused, and is the start while preparing", () => {
+    expect(positionAt(hear(undefined, { state: "paused", ...spoken(0, 1000, 200) }, 0), 900)).toBe(200);
+    expect(positionAt(hear(undefined, { state: "preparing", sentence: 3 }, 0), 900)).toBe(0);
+  });
+});
+
+test("the marked sentence is the first before anything is played, and none at the end", () => {
+  expect(currentSentence({ state: "idle" })).toBe(0);
+  expect(currentSentence(playing(4))).toBe(4);
+  expect(currentSentence({ state: "preparing", sentence: 5 })).toBe(5);
+  expect(currentSentence({ state: "finished" })).toBeNull();
+});

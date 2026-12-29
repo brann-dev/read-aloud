@@ -1,0 +1,25 @@
+.player {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.page {
+  flex: 1;
+  width: 100%;
+  max-width: calc(var(--column) + 2 * var(--gutter));
+  margin: 0 auto;
+  /* Room under the last line, so that it too can stand a third of the way down. */
+  padding: 2rem var(--gutter) 45vh;
+}
+
+.page[data-finished="true"] {
+  padding-bottom: 3rem;
+}
+
+@media (max-width: 680px) {
+  .page {
+    padding-top: 1rem;
+  }
+}

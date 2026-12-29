@@ -1,0 +1,26 @@
+"""What PipeWire knows of the given process's stream: its state, what it asked for, and
+the names of the nodes it is linked to. Reads `pw-dump` on standard input."""
+import json, sys
+pid = sys.argv[1]
+objects = json.load(sys.stdin)
+nodes = {o["id"]: o for o in objects if o.get("type") == "PipeWire:Interface:Node"}
+clients = {o["id"] for o in objects if o.get("type") == "PipeWire:Interface:Client"
+           and str(o.get("info", {}).get("props", {}).get("application.process.id")) == pid}
+def of_process(node):
+    props = node.get("info", {}).get("props", {})
+    return str(props.get("application.process.id")) == pid or props.get("client.id") in clients
+mine = [n for n in nodes.values() if of_process(n)]
+for node in mine:
+    props = node["info"]["props"]
+    linked = set()
+    for o in objects:
+        if o.get("type") == "PipeWire:Interface:Link":
+            info = o.get("info", {})
+            if info.get("output-node-id") == node["id"]:
+                other = nodes.get(info.get("input-node-id"), {}).get("info", {}).get("props", {}).get("node.name", "?")
+                linked.add(other if other == "readaloud_test" else "ANOTHER DEVICE")
+    print("state=%s media.class=%s target=%s linked_to=%s" % (
+        node["info"].get("state"), props.get("media.class"),
+        props.get("target.object", props.get("node.target")), sorted(linked) or "nothing"))
+if not mine:
+    print("no node of this process")

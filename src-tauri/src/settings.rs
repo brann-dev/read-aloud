@@ -1,0 +1,78 @@
+//! What the app remembers between runs. One small file, until there is a library.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub voice: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { voice: "af_heart".to_string() }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("the settings could not be saved to {path}: {source}")]
+pub struct SaveError {
+    path: PathBuf,
+    source: std::io::Error,
+}
+
+impl Settings {
+    /// A file that is missing or cannot be read as settings gives the defaults: the app
+    /// must start either way.
+    pub fn read(path: &Path) -> Self {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// Written whole to a second file that then takes the first one's place, so that a
+    /// crash in the middle leaves the old settings.
+    pub fn save(&self, path: &Path) -> Result<(), SaveError> {
+        let failed = |source| SaveError { path: path.to_path_buf(), source };
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder).map_err(failed)?;
+        }
+        let text = serde_json::to_string_pretty(self).map_err(|error| failed(error.into()))?;
+        let beside = path.with_extension("json.new");
+        std::fs::write(&beside, text).map_err(failed)?;
+        std::fs::rename(&beside, path).map_err(failed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("readaloud-settings-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        folder.join("deeper").join("settings.json")
+    }
+
+    #[test]
+    fn what_is_saved_is_read_back() {
+        let path = scratch("round");
+        let settings = Settings { voice: "bf_emma".to_string() };
+        settings.save(&path).expect("saved");
+        assert_eq!(Settings::read(&path), settings);
+    }
+
+    #[test]
+    fn a_missing_or_broken_file_gives_the_defaults() {
+        let path = scratch("broken");
+        assert_eq!(Settings::read(&path), Settings::default());
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{ not json").unwrap();
+        assert_eq!(Settings::read(&path), Settings::default());
+        std::fs::write(&path, "{}").unwrap();
+        assert_eq!(Settings::read(&path).voice, "af_heart");
+    }
+}

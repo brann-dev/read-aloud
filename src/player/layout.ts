@@ -1,0 +1,25 @@
+import type { Document } from "../backend/types";
+
+/** A sentence and its place among all of them, which is how the backend knows it. */
+export type Row = { index: number; text: string };
+
+/** The document as it stands on the page. */
+export type Layout = {
+  /** The title, when it is also the first thing spoken: then it is a sentence like the others. */
+  heading: Row[];
+  paragraphs: Row[][];
+};
+
+export function layoutOf({ title, sentences }: Document): Layout {
+  const paragraphs: Row[][] = [];
+  let last: number | null = null;
+  sentences.forEach(({ text, paragraph }, index) => {
+    if (paragraph !== last) paragraphs.push([]);
+    last = paragraph;
+    paragraphs.at(-1)?.push({ index, text });
+  });
+  // The title is usually the text's own first line. Shown twice, it would be read once.
+  const [first = [], ...rest] = paragraphs;
+  if (first.length === 1 && first[0]?.text === title) return { heading: first, paragraphs: rest };
+  return { heading: [], paragraphs };
+}

@@ -1,0 +1,73 @@
+import { expect, test } from "vitest";
+
+import { createFakeBackend, fakeOptions } from "./fake";
+import { connect, createQueryClient, keys, playbackQuery, setupQuery } from "./live";
+import type { Backend, Playback, Setup } from "./types";
+
+/** A backend whose answers and messages the test sends by hand. */
+function byHand() {
+  let tellSetup: (setup: Setup) => void = () => undefined;
+  let tellPlayback: (playback: Playback) => void = () => undefined;
+  let answer: (setup: Setup) => void = () => undefined;
+  const backend: Backend = {
+    ...createFakeBackend(fakeOptions("")),
+    setup: () => new Promise((resolve) => (answer = resolve)),
+    onSetup: (listener) => {
+      tellSetup = listener;
+      return () => (tellSetup = () => undefined);
+    },
+    onPlayback: (listener) => {
+      tellPlayback = listener;
+      return () => (tellPlayback = () => undefined);
+    },
+  };
+  return {
+    backend,
+    answer: (setup: Setup) => answer(setup),
+    tellSetup: (setup: Setup) => tellSetup(setup),
+    tellPlayback: (playback: Playback) => tellPlayback(playback),
+  };
+}
+
+test("what the backend sends replaces what is in the cache", () => {
+  const { backend, tellSetup } = byHand();
+  const client = createQueryClient();
+  connect(backend, client);
+  tellSetup({ state: "downloading", doneBytes: 1, totalBytes: 9 });
+  tellSetup({ state: "ready" });
+  expect(client.getQueryData(keys.setup)).toEqual({ state: "ready" });
+});
+
+test("a change that comes while the first question is under way is not undone by its answer", async () => {
+  const { backend, answer, tellSetup } = byHand();
+  const client = createQueryClient();
+  connect(backend, client);
+  const asked = client.ensureQueryData(setupQuery(backend));
+  await Promise.resolve();
+  tellSetup({ state: "ready" });
+  answer({ state: "downloading", doneBytes: 1, totalBytes: 9 });
+  expect(await asked).toEqual({ state: "ready" });
+  expect(client.getQueryData(keys.setup)).toEqual({ state: "ready" });
+});
+
+test("playback is kept with what was learned from the messages before", async () => {
+  const { backend, tellPlayback } = byHand();
+  const client = createQueryClient();
+  connect(backend, client);
+  await client.ensureQueryData(playbackQuery(backend));
+  tellPlayback({ state: "playing", sentence: 0, positionMs: 0, durationMs: 900, words: [] });
+  tellPlayback({ state: "preparing", sentence: 1 });
+  expect(client.getQueryData(playbackQuery(backend).queryKey)).toMatchObject({
+    playback: { state: "preparing", sentence: 1 },
+    durations: new Map([[0, 900]]),
+    behind: true,
+  });
+});
+
+test("nothing is heard after disconnecting", () => {
+  const { backend, tellSetup } = byHand();
+  const client = createQueryClient();
+  connect(backend, client)();
+  tellSetup({ state: "ready" });
+  expect(client.getQueryData(keys.setup)).toBeUndefined();
+});

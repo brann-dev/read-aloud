@@ -1,0 +1,7 @@
+# The C runtime inside the program on Windows, so that the app starts on a computer that
+# never had Visual C++'s runtime installed.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

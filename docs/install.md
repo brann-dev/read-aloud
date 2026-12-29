@@ -1,0 +1,38 @@
+# Installing a build that is not signed
+
+The installers are not signed with a certificate that Windows or macOS know: that costs
+money every year ([open-items.md](open-items.md), item 7). Each system therefore asks
+once whether you mean it. These are the steps to give to someone who is not technical.
+
+## Windows
+
+1. Open the file that ends in `-setup.exe`.
+2. A blue box says **Windows protected your PC**. Choose **More info**, then **Run anyway**.
+3. The installer asks nothing else that matters. It installs for you only and needs no
+   administrator.
+
+If there is no **Run anyway**, or the box says the app was blocked by **Smart App
+Control**, that computer refuses every unsigned program and nothing in the installer can
+change it. Smart App Control can be switched off in Windows Security, under App & browser
+control, but it cannot be switched on again without resetting Windows: do not ask
+someone to do that for this.
+
+## macOS (Apple Silicon: M1 and newer)
+
+1. Open the `.dmg` and drag **Read Aloud** to **Applications**.
+2. Open it. macOS says it cannot check it for malicious software. Choose **Done**.
+3. Open **System Settings**, **Privacy & Security**, and scroll down to the line about
+   Read Aloud. Choose **Open Anyway**, and confirm with your password or fingerprint.
+4. From then on it opens like any other app.
+
+Intel Macs are not supported.
+
+## Linux
+
+- **Debian, Ubuntu, Mint:** `sudo apt install ./read-aloud_VERSION_amd64.deb`
+- **Anything else:** make the `.AppImage` executable (`chmod +x`) and run it.
+
+## First start
+
+The app downloads its voices once (99 MB) and says how far it is. After that it needs no
+internet, and nothing you give it to read leaves the computer.

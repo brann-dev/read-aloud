@@ -1,0 +1,32 @@
+import { expect, test } from "vitest";
+
+import { layoutOf } from "./layout";
+
+const sentence = (text: string, paragraph: number) => ({ text, paragraph, estimatedMs: 1 });
+
+test("sentences are grouped into their paragraphs, and keep their place in the document", () => {
+  const sentences = [sentence("One.", 0), sentence("Two.", 0), sentence("Three.", 1)];
+  expect(layoutOf({ title: "A title of its own", sentences })).toEqual({
+    heading: [],
+    paragraphs: [
+      [
+        { index: 0, text: "One." },
+        { index: 1, text: "Two." },
+      ],
+      [{ index: 2, text: "Three." }],
+    ],
+  });
+});
+
+test("a title that is the first thing spoken is shown once", () => {
+  const sentences = [sentence("The Notebook", 0), sentence("It began.", 1)];
+  expect(layoutOf({ title: "The Notebook", sentences })).toEqual({
+    heading: [{ index: 0, text: "The Notebook" }],
+    paragraphs: [[{ index: 1, text: "It began." }]],
+  });
+});
+
+test("a first paragraph that only begins with the title stays whole", () => {
+  const sentences = [sentence("Hello.", 0), sentence("How are you?", 0)];
+  expect(layoutOf({ title: "Hello.", sentences }).heading).toEqual([]);
+});

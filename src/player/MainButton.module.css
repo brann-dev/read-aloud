@@ -1,0 +1,142 @@
+.round {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--green);
+  color: var(--on-green);
+  font-size: 1.625rem;
+  cursor: pointer;
+}
+
+.round:focus-visible {
+  border-radius: 50%;
+}
+
+.round:hover {
+  background: var(--green-pressed);
+}
+
+/* A sentence that is ready in a blink should not make the button blink: the ring comes in
+   after a moment, and goes at once. */
+.round[data-kind="preparing"] {
+  background: transparent;
+  color: var(--green);
+  transition:
+    background-color 0.15s 0.2s,
+    color 0.15s 0.2s;
+}
+
+.wide {
+  display: flex;
+  gap: 0.875rem;
+  align-items: center;
+  justify-content: center;
+  min-width: 10rem;
+  min-height: 3.5rem;
+  padding: 0 1.5rem;
+  border: 0;
+  border-radius: 1.75rem;
+  background: var(--green);
+  color: var(--on-green);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wide:focus-visible {
+  border-radius: 1.75rem;
+}
+
+.wide:hover {
+  background: var(--green-pressed);
+}
+
+.wide[data-kind="waiting"] {
+  padding-left: 0.875rem;
+  border: 1px solid var(--edge);
+  background: none;
+  color: var(--ink);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.ring {
+  fill: none;
+  stroke-width: 3;
+  transform: rotate(-90deg);
+}
+
+.wide .ring {
+  width: 2rem;
+  height: 2rem;
+  stroke-width: 5;
+}
+
+.round .ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation:
+    appear 0.15s 0.2s backwards,
+    turn 2.4s linear infinite;
+}
+
+.bed {
+  stroke: var(--rule);
+}
+
+.arc {
+  stroke: var(--green);
+}
+
+@keyframes turn {
+  from {
+    rotate: 0deg;
+  }
+
+  to {
+    rotate: 360deg;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 680px), (max-width: 960px) and (min-height: 30rem) {
+  .round {
+    width: 4rem;
+    height: 4rem;
+    font-size: 1.875rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .round .ring {
+    animation: appear 0.15s 0.2s backwards;
+  }
+}
+
+@media (forced-colors: active) {
+  .round,
+  .wide {
+    border: 2px solid ButtonText;
+  }
+
+  .bed {
+    stroke: GrayText;
+  }
+
+  .arc {
+    stroke: Highlight;
+  }
+}

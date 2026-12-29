@@ -9,9 +9,11 @@ export function Broken({ error, onRetry }: Props) {
   // Whatever kind it claims to be, on this page only its detail is of use.
   const problem = { kind: "other", detail: toProblem(error).detail } as const;
   return (
-    <main className="title-page" role="alert">
+    <main className="title-page">
       <h1>{words.appName}</h1>
-      <ProblemText problem={problem} />
+      <div role="alert">
+        <ProblemText problem={problem} />
+      </div>
       <button className="press" type="button" onClick={onRetry}>
         {words.tryAgain}
       </button>

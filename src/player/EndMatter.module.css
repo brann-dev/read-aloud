@@ -1,0 +1,25 @@
+.end {
+  margin-top: 3rem;
+  scroll-margin-block: 5rem 3rem;
+  text-align: center;
+}
+
+.end h2 {
+  font: italic 400 var(--t-title) / 1.2 var(--serif);
+}
+
+.end div {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+
+@media (max-width: 680px) {
+  .end div {
+    flex-direction: column-reverse;
+    gap: 0.75rem;
+    align-items: stretch;
+  }
+}

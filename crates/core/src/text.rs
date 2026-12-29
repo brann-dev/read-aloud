@@ -95,6 +95,18 @@ fn trim(text: &str, range: Range<usize>) -> Option<Range<usize>> {
     Some(start..start + trimmed.len())
 }
 
+/// A name for a pasted text: its first line, cut at a word when it is long.
+pub fn title(text: &str) -> String {
+    const LONGEST: usize = 60;
+    let line = text.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("");
+    if line.chars().count() <= LONGEST {
+        return line.trim_end_matches(['.', ':', ',', ';']).to_string();
+    }
+    let cut: String = line.chars().take(LONGEST).collect();
+    let cut = cut.rfind(char::is_whitespace).map_or(cut.as_str(), |space| &cut[..space]);
+    format!("{}\u{2026}", cut.trim_end_matches(|last: char| !last.is_alphanumeric()))
+}
+
 /// A guess at how long a sentence takes to say at normal speed, before it has been spoken:
 /// 57 ms a character, which is what a page of prose came to (docs/results/speech-engines.md).
 pub fn estimated_ms(sentence: &str) -> u32 {
@@ -169,5 +181,23 @@ mod tests {
     fn longer_sentences_are_guessed_to_take_longer() {
         assert_eq!(estimated_ms(""), 0);
         assert!(estimated_ms("A much longer sentence than that.") > estimated_ms("Short."));
+    }
+
+    #[test]
+    fn the_title_is_the_first_line_that_has_words() {
+        assert_eq!(
+            title("\n\n  The Lighthouse Keeper\u{2019}s Notebook \n\nThe lighthouse at the end."),
+            "The Lighthouse Keeper\u{2019}s Notebook"
+        );
+        assert_eq!(title("Short sentence. And more."), "Short sentence. And more");
+        assert_eq!(title(""), "");
+    }
+
+    #[test]
+    fn a_long_first_line_is_cut_at_a_word() {
+        let long = "When the harbour board finally voted to sell the tower, in the spring of 1987, the price was high.";
+        let cut = title(long);
+        assert_eq!(cut, "When the harbour board finally voted to sell the tower, in\u{2026}");
+        assert!(cut.chars().count() <= 61);
     }
 }

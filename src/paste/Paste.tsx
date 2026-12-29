@@ -27,17 +27,26 @@ export function Paste() {
   const [refused, setRefused] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
 
+  const readable = hasWords(text);
+  const showReason = refused || (text !== "" && !readable);
+  const problem = open.isError ? toProblem(open.error) : null;
+
+  // Whether there was anything to wait for: "The voices are ready" is news only then.
+  const [waited] = useState(setup.state !== "ready");
   useWindowTitle(words.appName);
-  useSetupAnnouncement(setup);
+  useAnnouncement(
+    showReason
+      ? words.paste.noWords
+      : problem !== null
+        ? words.problem(problem.kind, null)
+        : setupAnnouncement(setup, waited),
+  );
   useEffect(() => {
     // The last text is still there, selected: pasting or typing replaces it, and somebody
     // who came back by mistake has lost nothing.
     box.current?.focus();
     box.current?.select();
   }, []);
-
-  const readable = hasWords(text);
-  const noWords = !readable && (refused || text !== "");
 
   function listen(event: FormEvent): void {
     event.preventDefault();
@@ -84,10 +93,10 @@ export function Paste() {
               {words.paste.listen}
             </button>
             <p id="why-not" className={styles.reason}>
-              {(noWords || (refused && readable)) && words.paste.noWords}
+              {showReason && words.paste.noWords}
             </p>
           </div>
-          {open.isError && <ProblemText problem={toProblem(open.error)} />}
+          {problem !== null && <ProblemText problem={problem} />}
         </form>
       </main>
       <SetupLine setup={setup} onRetry={startSetup} />
@@ -95,12 +104,7 @@ export function Paste() {
   );
 }
 
-/** Says that the download has failed, or that it is done: not the megabytes in between. */
-function useSetupAnnouncement(setup: Setup): void {
-  const [waited] = useState(setup.state !== "ready");
-  useAnnouncement(setupAnnouncement(setup, waited));
-}
-
+/** That the download has failed, or that it is done: not the megabytes in between. */
 function setupAnnouncement(setup: Setup, waited: boolean): string {
   if (setup.state === "failed") return words.problem(setup.problem.kind, setup.totalBytes);
   return setup.state === "ready" && waited ? words.setup.done : "";

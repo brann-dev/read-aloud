@@ -12,12 +12,13 @@ readaloud-g2p-fallback.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "load-dynamic", "api-24"] }
-ndarray = "0.17"
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
 misaki-rs = { version = "=0.12.0", default-features = false, features = ["silver", "gb"] }
 sentencex = "0.1"
 sha2 = "0.10"
-ureq = "3"
+# Downloads over HTTPS, with rustls and its default back end (aws-lc: rustls marks ring as
+# deprecated since 0.23.48). No gzip: what is downloaded is already compact.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [lints]
 workspace = true

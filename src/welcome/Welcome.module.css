@@ -1,6 +1,5 @@
 .line {
   max-width: 24em;
-  margin-top: 1.5rem;
   font: 400 var(--t-line) / 1.4 var(--serif);
   text-wrap: balance;
 }
@@ -25,4 +24,5 @@
   margin-top: 1rem;
   color: var(--soft);
   font-size: var(--t-small);
+  text-wrap: balance;
 }

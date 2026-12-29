@@ -1,0 +1,43 @@
+# Every push: the tests, the linters and the typecheck, on Linux only. The installers for
+# the three systems are built by build.yml, when asked or for a version tag.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Rust, at the version the repository names
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt --component clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: What Tauri and the sound output are built against
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libasound2-dev patchelf
+      - run: npm ci
+      - name: The screens (typecheck, tests, build)
+        run: |
+          npm run check
+          npm run build
+      - run: cargo fmt --all --check
+      - name: Every package under an allowed licence
+        run: node scripts/check-licences.mjs
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace

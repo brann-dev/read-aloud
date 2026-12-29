@@ -39,6 +39,7 @@ export const words = {
     almostReady: (doneBytes: number, totalBytes: number) =>
       `Almost ready: ${megabytes(doneBytes)} of ${megabytes(totalBytes)} MB`,
     done: "The voices are ready.",
+    notYet: "The voices are not here yet.",
   },
 
   paste: {

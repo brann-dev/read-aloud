@@ -1,0 +1,171 @@
+.foot {
+  position: sticky;
+  z-index: 3;
+  bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--paper);
+}
+
+.foot[data-finished="true"] {
+  height: 1.5rem;
+}
+
+/* The text goes out softly over the line, not cut through. */
+.foot::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100%;
+  height: 1.5rem;
+  background: linear-gradient(transparent, var(--paper));
+  pointer-events: none;
+}
+
+.problem {
+  display: grid;
+  place-items: center;
+  padding: 1rem var(--gutter) 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 5rem;
+  padding: 0 var(--gutter);
+}
+
+.times {
+  display: flex;
+  align-items: baseline;
+  font-size: var(--t-small);
+}
+
+.wait {
+  margin: 0 1.5rem 0 auto;
+  font: italic 400 1.1875rem/1 var(--serif);
+  animation: appear 0.15s 0.2s backwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.transport {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.step {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font-size: 1.375rem;
+  cursor: pointer;
+}
+
+.step:focus-visible {
+  border-radius: 50%;
+}
+
+.step:hover {
+  background: var(--wash);
+}
+
+.step[aria-disabled="true"] {
+  background: none;
+  color: var(--faint);
+  cursor: default;
+}
+
+.settings {
+  display: flex;
+  gap: 0.75rem;
+  justify-self: end;
+}
+
+.goBack {
+  position: absolute;
+  bottom: calc(100% + 1rem);
+  left: 50%;
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  border: 1px solid var(--edge);
+  border-radius: 1.375rem;
+  background: var(--slip);
+  box-shadow: 0 0.375rem 1.25rem rgb(40 30 10 / 0.14);
+  translate: -50%;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.goBack:hover {
+  background: var(--wash);
+}
+
+.goBack:focus-visible {
+  border-radius: 1.375rem;
+}
+
+/* Three rows where the width is not enough for one. A phone on its side has the width, and no
+   height to give away: it keeps the one row. */
+@media (max-width: 680px), (max-width: 960px) and (min-height: 30rem) {
+  .row {
+    grid-template: 1.75rem 4.5rem 3rem / 1fr;
+    justify-items: center;
+    height: auto;
+    padding-top: 0.625rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .times {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    width: 100%;
+    max-width: var(--column);
+  }
+
+  .wait {
+    grid-area: 1 / 2;
+    margin: 0;
+  }
+
+  .transport {
+    gap: 1.75rem;
+  }
+
+  .step {
+    width: 3rem;
+    height: 3rem;
+    font-size: 1.5rem;
+  }
+
+  .settings {
+    justify-self: center;
+    width: 100%;
+    max-width: var(--column);
+  }
+}
+
+@media (max-width: 680px) {
+  .row {
+    grid-template-rows: 1.75rem 4.5rem auto;
+  }
+
+  .transport {
+    gap: 1.25rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .step[aria-disabled="true"] {
+    color: GrayText;
+  }
+}

@@ -1,0 +1,265 @@
+/* The tokens, the resets, and the few looks that more than one screen uses. Three rules of
+   the design hold everywhere: one column; the green wash means "this is being spoken" and
+   nothing else; one filled button to a screen. */
+
+:root {
+  color-scheme: light;
+
+  --paper: #f7f4ec;
+  --slip: #fdfbf6; /* a sheet of paper laid on the page */
+  --ink: #2a2621;
+  --soft: #665e51; /* small print; over 4.5:1 on paper and slip */
+  --faint: #a49c8c; /* controls that do nothing just now */
+  --rule: #ddd6c7; /* hairlines */
+  --edge: #8c8373; /* outlines of things to press; over 3:1 */
+  --green: #2c5949; /* the one accent: the cloth of a binding */
+  --green-pressed: #264c3e;
+  --on-green: #fbf9f3;
+  --wash: #e2e8d5; /* the sentence being spoken */
+  --wash-deep: #c3d4b8; /* the word being spoken */
+  --ready: #8fac90; /* fetched, not yet used */
+
+  --serif:
+    "Iowan Old Style", "Palatino Linotype", Palatino, P052, "URW Palladio L", "Book Antiqua",
+    Georgia, "Noto Serif", serif;
+  --sans:
+    -apple-system, "Segoe UI Variable Text", "Segoe UI", "Noto Sans", Cantarell, system-ui,
+    sans-serif;
+
+  --t-small: 0.9375rem;
+  --t-control: 1.0625rem;
+  --t-line: 1.625rem;
+  --t-title: 2.5rem;
+  --t-name: 4rem;
+
+  /* The four sizes of the text in the player. */
+  --t-read-small: 1.125rem;
+  --t-read-medium: 1.3125rem;
+  --t-read-large: 1.5625rem;
+  --t-read-largest: 1.875rem;
+  --title-ratio: 1.9;
+
+  --column: 38.5rem; /* about 66 characters of the reading face at its medium size */
+  --gutter: 2rem;
+}
+
+@media (max-width: 680px) {
+  :root {
+    --gutter: 1.5rem;
+    --t-title: 2rem;
+    --t-name: 3.25rem;
+    --t-line: 1.4375rem;
+    --t-read-medium: 1.25rem;
+    --t-read-large: 1.5rem;
+    --t-read-largest: 1.75rem;
+    --title-ratio: 1.6;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --paper: #201c18;
+    --slip: #2b2621;
+    --ink: #ded5c6;
+    --soft: #aba08e;
+    --faint: #6f675a;
+    --rule: #3b362e;
+    --edge: #7d7465;
+    --green: #a5c3a6;
+    --green-pressed: #b3cdb3;
+    --on-green: #1b211b;
+    --wash: #333a2f;
+    --wash-deep: #4c5c48;
+    --ready: #5d735c;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --paper: #fffef9;
+    --slip: #fff;
+    --ink: #000;
+    --soft: #2f2a22;
+    --faint: #6b6354;
+    --rule: #6b6354;
+    --edge: #2f2a22;
+    --green: #0c3b2b;
+    --green-pressed: #06281c;
+    --wash: #d3e3bf;
+    --wash-deep: #a6c99a;
+    --ready: #5f8a63;
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --paper: #000;
+    --slip: #0d0c0a;
+    --ink: #fff;
+    --soft: #e6dfd2;
+    --faint: #9a907e;
+    --rule: #9a907e;
+    --edge: #e6dfd2;
+    --green: #c9ecc9;
+    --green-pressed: #dcf5dc;
+    --wash: #2f4a2c;
+    --wash-deep: #4f7a4a;
+    --ready: #7fa67d;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-width: 20rem;
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 var(--t-control) / 1.5 var(--sans);
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1,
+h2 {
+  font-weight: 400;
+  text-wrap: balance;
+}
+
+button,
+textarea {
+  color: inherit;
+  font: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.icon {
+  display: block;
+  width: 1em;
+  height: 1em;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.for-screen-readers {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The one filled button of a screen. */
+.press {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.25rem;
+  padding: 0.5rem 1.75rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--green);
+  color: var(--on-green);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.press:hover {
+  background: var(--green-pressed);
+}
+
+.press[aria-disabled="true"] {
+  background: var(--slip);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  color: var(--soft);
+  cursor: default;
+}
+
+/* Every other button with words on it. */
+.quiet-button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.quiet-button:hover {
+  background: var(--wash);
+}
+
+/* A page with a few centred lines on it: the welcome, and the page for a fault. */
+.title-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-width: calc(var(--column) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: 4rem var(--gutter) 8rem;
+  text-align: center;
+}
+
+.title-page h1 {
+  margin-bottom: 1.5rem;
+  font: 400 var(--t-name) / 1.05 var(--serif);
+  letter-spacing: -0.01em;
+}
+
+.title-page .press {
+  min-width: 13rem;
+  margin-top: 3rem;
+}
+
+@media (max-width: 680px) {
+  .title-page {
+    padding-top: 2rem;
+  }
+
+  .title-page .press {
+    width: 100%;
+  }
+}
+
+@media (forced-colors: active) {
+  .press {
+    border: 2px solid ButtonText;
+  }
+
+  .press[aria-disabled="true"] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}
