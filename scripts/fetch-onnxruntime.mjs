@@ -61,12 +61,31 @@ if (existsSync(join(folder, wanted.as)) && existsSync(marker) && readFileSync(ma
 const name = `onnxruntime-${target}-${VERSION}`;
 const url = `https://github.com/microsoft/onnxruntime/releases/download/v${VERSION}/${name}.${wanted.archive}`;
 console.log(`Fetching ${url}`);
-const response = await fetch(url);
-if (!response.ok) {
-  console.error(`The download failed: ${response.status} ${response.statusText}`);
-  process.exit(1);
+
+// GitHub's release downloads answer 504 now and then (a build of 2026-12-29 failed on
+// one): a server's own trouble and a dropped connection are tried again, a refusal is not.
+async function download() {
+  const tries = 4;
+  for (let attempt = 1; ; attempt += 1) {
+    let failure;
+    try {
+      const response = await fetch(url);
+      if (response.ok) return Buffer.from(await response.arrayBuffer());
+      failure = `${response.status} ${response.statusText}`;
+      if (response.status < 500 && response.status !== 429) attempt = tries;
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+    if (attempt >= tries) {
+      console.error(`The download failed: ${failure}`);
+      process.exit(1);
+    }
+    console.log(`The download failed (${failure}); trying again in ${attempt * 10} seconds`);
+    await new Promise((resolve) => setTimeout(resolve, attempt * 10_000));
+  }
 }
-const bytes = Buffer.from(await response.arrayBuffer());
+
+const bytes = await download();
 const sha256 = createHash("sha256").update(bytes).digest("hex");
 if (sha256 !== wanted.sha256) {
   console.error(`The archive's SHA-256 is ${sha256}, expected ${wanted.sha256}. Nothing was unpacked.`);
