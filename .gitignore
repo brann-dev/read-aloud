@@ -9,3 +9,5 @@
 !/src-tauri/resources/samples/*.wav
 .DS_Store
 /audition/
+# Installers fetched from a Build run, to try or to pass on.
+/installers/
