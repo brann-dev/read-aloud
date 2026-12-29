@@ -6,10 +6,6 @@
   background: var(--paper);
 }
 
-.foot[data-finished="true"] {
-  height: 1.5rem;
-}
-
 /* The text goes out softly over the line, not cut through. */
 .foot::before {
   content: "";

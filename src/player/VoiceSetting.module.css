@@ -1,0 +1,5 @@
+.hint {
+  margin-bottom: 0.5rem;
+  color: var(--soft);
+  font-size: var(--t-small);
+}

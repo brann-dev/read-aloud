@@ -41,6 +41,15 @@ export function Times({ sentences, heard }: Props) {
       [line, playback],
     ),
   );
+  // At the end there is nothing left, and what was heard is the whole of it: rounded up as
+  // the length under the title is, where the running time is rounded down.
+  if (playback.state === "finished") {
+    return (
+      <p className={styles.times}>
+        <span>{words.player.timeSoFar(Math.ceil(line.totalMs / 1000) * 1000)}</span>
+      </p>
+    );
+  }
   return (
     <p className={styles.times}>
       <span>{words.player.timeSoFar(seconds * 1000)}</span>

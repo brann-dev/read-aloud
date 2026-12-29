@@ -102,6 +102,16 @@ export function stopSpeaking(backend: Backend, client: QueryClient): void {
   backend.pause().catch((error: unknown) => speechFailed(client, error, undefined));
 }
 
+/**
+ * Reads on from where the voice stood (from the beginning, after the end) unless it is
+ * reading already. For a voice that has just been chosen: the way to hear it is to hear it.
+ */
+export function speakIfSilent(backend: Backend, client: QueryClient): void {
+  const state = client.getQueryData<Heard>(keys.playback)?.playback.state;
+  if (state !== "idle" && state !== "paused" && state !== "finished") return;
+  backend.play().catch((error: unknown) => speechFailed(client, error, undefined));
+}
+
 /** Shows the choice at once. If the backend objects, asks it which voice is in use now. */
 export function useSetVoice() {
   const backend = useBackend();

@@ -89,6 +89,7 @@ export const words = {
     listenAgain: "Listen again",
 
     voice: "Voice",
+    voiceHint: "Choose one to hear it.",
     voiceKind: ({ accent, speaker }: Voice): string => voiceKinds[accent][speaker],
 
     textSize: "Text size",

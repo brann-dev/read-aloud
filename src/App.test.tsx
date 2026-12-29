@@ -243,6 +243,16 @@ describe("the player", () => {
     expect(app.play).toHaveBeenLastCalledWith(0);
   });
 
+  test("at the end the controls are still there, and Play starts it again", async () => {
+    const app = await openPlayer();
+    await app.playback({ state: "finished" });
+    expect(await screen.findByRole("button", { name: "Voice Heart" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Text size/ })).toBeTruthy();
+    expect(screen.queryByText(/ left$/)).toBeNull();
+    await settled(() => fireEvent.click(screen.getByRole("button", { name: "Play" })));
+    expect(app.play).toHaveBeenLastCalledWith(0);
+  });
+
   test("leaving it pauses the voice", async () => {
     const app = await openPlayer();
     await app.playback({ state: "playing", ...spoken(1) });
@@ -267,6 +277,32 @@ describe("the settings", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("heading", { name: "The Notebook" })).toBeTruthy();
     expect(document.activeElement).toBe(button);
+  });
+
+  test.each<[string, Playback]>([
+    ["before anything was read", { state: "idle" }],
+    ["while it is paused", { state: "paused", ...spoken(1) }],
+    ["after the end", { state: "finished" }],
+  ])("a voice chosen %s is heard at once", async (_case, playback) => {
+    const app = await openPlayer();
+    await app.playback(playback);
+    fireEvent.click(await screen.findByRole("button", { name: "Voice Heart" }));
+    expect(screen.getByText("Choose one to hear it.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /George/ }));
+    await waitFor(() => expect(app.play).toHaveBeenCalledOnce());
+    // From where it stood: the backend knows the place, and starts again after the end.
+    expect(app.play).toHaveBeenLastCalledWith();
+    expect(app.setVoice).toHaveBeenCalledWith("bm_george");
+  });
+
+  test("a voice chosen while it reads is left to the backend, which says the sentence again", async () => {
+    const app = await openPlayer();
+    await app.playback({ state: "playing", ...spoken(1) });
+    fireEvent.click(await screen.findByRole("button", { name: "Voice Heart" }));
+    fireEvent.click(screen.getByRole("radio", { name: /George/ }));
+    await waitFor(() => expect(app.setVoice).toHaveBeenCalledWith("bm_george"));
+    await settled(() => undefined);
+    expect(app.play).not.toHaveBeenCalled();
   });
 
   test.each([

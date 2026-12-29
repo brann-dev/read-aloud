@@ -35,19 +35,11 @@ export function Foot({ sentences, heard, control, transport, size, onSize, onGoB
   const waiting = control.kind === "waiting";
   const voicesReady = !waiting && control.kind !== "retry-setup";
 
-  // The play button has the focus when the page opens, when the voices are ready, and when
-  // listening starts again from the end.
+  // The play button has the focus when the page opens, when the voices are ready, and at
+  // the end, where it means "from the beginning".
   useEffect(() => {
     if (nothingHasFocus()) main.current?.focus({ preventScroll: true });
   }, [finished, waiting]);
-
-  if (finished) {
-    return (
-      <footer ref={ref} className={styles.foot} data-finished="true">
-        <Track sentences={sentences} heard={heard} />
-      </footer>
-    );
-  }
 
   function goBack(): void {
     onGoBack?.();
