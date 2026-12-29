@@ -33,8 +33,8 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
    SignPath Foundation once the project is public. For macOS there is none: Apple's
    programme is 99 dollars a year.
 8. **The repository is private.** Auto-update and free CI minutes need it public. A full
-   three-system build costs about 140 of a private repository's 2,000 monthly minutes
-   (macOS counts tenfold).
+   three-system build costs about 90 of a private repository's 2,000 monthly minutes
+   (macOS counts tenfold, Windows double); the Build workflow can build one system only.
 9. **Kokoro's training data** includes synthetic speech from commercial text-to-speech
    services, by its author's account. The weights are Apache-2.0; the owner should know.
 10. **Other engines worth a listen.** Kokoro-Turbo is three times faster with the same

@@ -9,7 +9,7 @@ word marked as they are spoken; pause, jump to any sentence, change the voice. T
 
 | Milestone | |
 | --- | --- |
-| 1. Paste text, hear it, from installers built by CI | built; the installers are in the Build workflow's run |
+| 1. Paste text, hear it, from installers built by CI | built; each installer is installed and tried by the Build workflow, and is in its run to download |
 | 2. Library, voice picker with samples, the whole first-run flow | not started |
 | 3. EPUB and web articles | not started |
 | 4. Listening on a phone | not started |
@@ -61,7 +61,7 @@ its own with its sound going to a file: for trying it without seeing or hearing 
 | `.github/workflows/` | `check.yml` on every push; `build.yml` builds the three installers when asked, or for a `v` tag. |
 
 More: [how it is put together](docs/architecture.md), [what it is built from](docs/dependencies.md),
-[what was measured](docs/results/speech-engines.md), [what is open](docs/open-items.md),
+what was measured ([the engines](docs/results/speech-engines.md), [the installers](docs/results/installers.md)), [what is open](docs/open-items.md),
 [the flows](docs/ux/flows.md) and [wireframes](docs/ux/wireframes/).
 
 Licence: Apache-2.0.
