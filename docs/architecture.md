@@ -8,6 +8,7 @@ crates/player         playing: sentences ahead, sound out, pause, jump, change o
 crates/core           text into sentences, the speech engine, word times, voice download
 crates/library        what was added to listen to, and the place in it (SQLite)
 crates/g2p-fallback   pronunciations for words no dictionary has
+crates/ingest         files and web pages in, chapters of plain paragraphs out
 crates/cli            `readaloud`: the core and the player without a window
 ```
 
@@ -61,6 +62,30 @@ otherwise.
   damaged one is renamed `library-damaged-1.sqlite` and a new one begun. Where the file
   cannot be used, a library in memory stands in, and the window is told why.
 - `read-aloud --check` always uses a library in memory.
+
+## From a file or a link to text
+
+`crates/ingest` knows nothing of the other crates. It takes a file, bytes with a name, a
+page's HTML or a link, and gives a `Document`: title, author, language, and chapters of
+headings and paragraphs, each a plain string ready for `core::text::Passage`. The content
+says what kind of file it is, the name only tells Markdown from plain text.
+
+- **What is not for listening is left out**, by the same rules in every format: pictures
+  and their captions, footnotes and their marks, code, formulas set apart, contents and
+  copyright pages where the book says what they are. An entry of a list ends as a sentence;
+  a table is read row by row. The rules are at the top of `html/blocks.rs`, and what is
+  particular to a format at the top of its own file.
+- **How things are spoken** (numbers, abbreviations) is not its business.
+- **Files are taken as hostile.** `limits.rs` holds the bounds. Nothing is written to disk,
+  no entity is expanded, HTML goes through `html/guard.rs` before the parser, a PDF through
+  `pdf/bounds.rs`. A panic in a parser becomes `IngestError::Damaged`, which needs the
+  release build to unwind: `panic = "abort"` would end the app instead.
+- **A link** is fetched with `Reach::Anywhere` when the person at this computer pasted it
+  and with `Reach::Public` when it came from elsewhere: that refuses this computer, the
+  home network and link-local addresses at the moment of connecting, redirects included.
+
+What it does well and badly on real documents: [results/ingest.md](results/ingest.md).
+`cargo run -p readaloud-ingest --example read -- FILE_OR_LINK` prints what would be read.
 
 ## The voices on disk
 

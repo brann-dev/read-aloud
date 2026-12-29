@@ -3,7 +3,7 @@
 The rule: open source only, MIT or Apache-2.0 where there is a choice, nothing under GPL,
 AGPL, LGPL or a non-commercial licence in what we ship as our own code.
 `node scripts/check-licences.mjs` holds every Rust and npm package to the list of allowed
-licences (609 packages on 2026-12-29), and CI runs it.
+licences (651 packages on 2026-12-29), and CI runs it.
 
 ## The model and other data
 
@@ -21,10 +21,18 @@ licences (609 packages on 2026-12-29), and CI runs it.
 | `ort` =2.0.0-rc.15 | Calls ONNX Runtime. A release candidate: there is no stable 2.0. | MIT OR Apache-2.0 | all three | sherpa-onnx: leaves out unknown words silently, no durations, slower Kokoro ([results](results/speech-engines.md)). |
 | `misaki-rs` =0.12.0, without its `espeak` feature | Text to Kokoro's phonemes: dictionaries, numbers, abbreviations, which reading of a word. | MIT | all three | espeak-ng (GPL-3.0), which Kokoro's own tools use. |
 | `sentencex` | Where sentences end ("Dr." is not an end). | MIT | all three | Cutting at full stops by hand. |
-| `ureq` 3 with rustls | The download of the voices. Blocking: one thread, no async runtime. | MIT OR Apache-2.0 | all three | reqwest, which brings tokio for one download. |
+| `ureq` 3 with rustls | The download of the voices, and the page behind a link. Blocking: one thread, no async runtime. | MIT OR Apache-2.0 | all three | reqwest, which brings tokio for one download. |
 | `sha2` | Checks every downloaded file. | MIT OR Apache-2.0 | all three | Taking the digest from the TLS library, which would tie the two together. |
 | `rodio` 0.23, playback only | Sound out of the speakers (WASAPI, CoreAudio, ALSA through `cpal`). | MIT OR Apache-2.0 | all three | The web view's audio element: on Linux it needs GStreamer plugins. |
 | `rusqlite` 0.44 with `bundled` (SQLite 3 compiled in; the C source is public domain) | The library: texts, chapters, the place in each. | MIT | all three | sqlx, which brings an async runtime. A JSON file, which is written whole at every saved place. A key-value store in pure Rust (redb), which has no SQL to search and sort with. |
+| `dom_smoothie` 0.20 on `dom_query` 0.30 | Finds the article on a web page: a port of the Readability behind Firefox's reader view. The parser under it (`html5ever`) reads e-books too, and is the one Tauri brings. | MIT | all three | Scoring written here: Readability's rules took years of odd pages. `legible` gave the same words on the trial pages, with a second HTML parser and `regex`. `article_scraper` is GPL-3.0. |
+| `quick-xml` 0.43 | The XML in e-books and Word files, as a row of tags: expands no entity a file declares. Tauri brings it. | MIT | all three | `roxmltree`: builds a tree and does expand them. |
+| `zip` 9, deflate only | The archive that an e-book or a Word file is. Read in memory, with bounds of ours. | MIT | all three | `epub` is GPL-3.0; `rbook`, `docx-rust` and `docx-lite` do not say what is front matter, a note or a tracked deletion, which is most of the work. |
+| `pulldown-cmark` 0.13 | Markdown. | MIT | all three | `comrak`: three times the size, for writing HTML. |
+| `hayro-interpret` 0.10, with its fonts and without its character maps | The letters on a PDF's page and where each stands; lines, columns and paragraphs are put together here. The crate forbids `unsafe` in itself. Its stand-ins for the 14 standard fonts are PDFium's (BSD-3-Clause, 240 KB). | MIT OR Apache-2.0 | all three | `pdf-extract`, `pdf_oxide`, `unpdf`, `pdf-inspector`, `oxidize-pdf`: all give text, but with the labels of drawings, notes and page heads in it, and without the places needed to take them out. PDFium: a library file of its own for each system. MuPDF is AGPL-3.0. |
+| `flate2`, `zlib-rs` | Measures what a PDF's parts unpack to before they are. Already here through Tauri. | MIT OR Apache-2.0; Zlib | all three | |
+| `encoding_rs` | Files and pages that are not UTF-8. | (Apache-2.0 OR MIT) AND BSD-3-Clause | all three | Guessing the encoding as well (`chardetng`): what is not marked is taken for Windows-1252, and the voices read English. |
+| `unicode-normalization`, `url`, `percent-encoding` | Accents in one piece; addresses. Already here through others. | MIT OR Apache-2.0 (the first also Unicode-3.0) | all three | |
 | `tauri` 2 | The window, on the system's web view. | Apache-2.0 OR MIT | all three | The brief's choice. |
 | `serde`, `serde_json`, `thiserror` | JSON, error types. | MIT OR Apache-2.0 | all three | |
 

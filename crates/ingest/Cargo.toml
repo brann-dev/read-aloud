@@ -1,0 +1,32 @@
+[package]
+name = "readaloud-ingest"
+description = "Files and web pages in, text fit for reading aloud out."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+encoding_rs = "0.8"
+unicode-normalization = "0.1"
+pulldown-cmark = { version = "0.13", default-features = false }
+# The HTML parser Tauri already brings (html5ever), and Mozilla's Readability on top of it.
+dom_query = { version = "0.30", default-features = false }
+dom_smoothie = "0.20"
+quick-xml = "0.43"
+# Reading only, and only the two ways of packing that e-books and Word files use.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# Reads PDF pages: the letters and where each stands. With its stand-ins for the fonts that a
+# PDF may leave out: without them such a file has no letters at all.
+hayro-interpret = { version = "0.10", default-features = false, features = ["embed-fonts"] }
+# Looks how large a PDF's parts unpack to before the PDF reader unpacks them; `zip` uses it too.
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+# As in `readaloud-core`: rustls, blocking, no gzip (so a small answer cannot unpack to a large one).
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+url = "2"
+percent-encoding = "2"
+
+[lints]
+workspace = true
