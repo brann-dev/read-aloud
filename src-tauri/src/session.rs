@@ -508,8 +508,8 @@ impl Session {
             source: source.map(str::to_string),
             origin: None,
         };
-        let estimated_ms = opened::estimated_ms(&text);
-        let chapters = vec![Chapter { title: None, text, headings, estimated_ms }];
+        let mut chapters = vec![Chapter { title: None, text, headings, estimated_ms: 0 }];
+        opened::estimate(&mut chapters);
         let contents = Contents { chapters, ..Contents::default() };
         self.shelf.change(|library| library.add(&arrival, &contents)).map(Entry::from)
     }
@@ -584,9 +584,19 @@ impl Session {
     pub fn open(&self, id: DocumentId) -> Result<Document, Problem> {
         // First, since it may be this very document that is opened once more.
         self.reader.keep_place();
-        let document = self.shelf.look(|library| library.document(id))?;
-        self.shelf.change(|library| library.note_opened(id))?;
-        self.reader.open(document, &self.player).ok_or_else(|| no_chapter(id))
+        let opened = self.opened(id)?;
+        self.note_opened(&opened)?;
+        self.reader.open(opened, &self.player).ok_or_else(|| no_chapter(id))
+    }
+
+    /// It is the first in the list now. A document that an older version of the app has read in has that
+    /// one's guesses at its length beside it: they are made anew, so that the list says what the
+    /// player says.
+    fn note_opened(&self, opened: &Opened) -> Result<(), Problem> {
+        self.shelf.change(|library| {
+            library.note_lengths(opened.id, &opened.chapter_lengths())?;
+            library.note_opened(opened.id)
+        })
     }
 
     /// The document with the sentences of `chapter`, or of the one the listener is at.
@@ -600,7 +610,7 @@ impl Session {
     /// list then. Nothing that is read or open here changes.
     pub fn open_elsewhere(&self, id: DocumentId) -> Result<Opened, Problem> {
         let opened = self.opened(id)?;
-        self.shelf.change(|library| library.note_opened(id))?;
+        self.note_opened(&opened)?;
         Ok(opened)
     }
 

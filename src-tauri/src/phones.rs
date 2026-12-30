@@ -13,7 +13,7 @@ mod door;
 mod home;
 mod linger;
 mod news;
-mod pieces;
+pub(crate) mod pieces;
 mod remembered;
 mod secret;
 mod serve;
