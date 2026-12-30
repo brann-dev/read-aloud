@@ -335,9 +335,11 @@ describe("at the foot of the library", () => {
     vi.useFakeTimers({ toFake: ["performance"] });
     const saving = saver();
     await startSaving(saving, [running(10)]);
-    const begun = said().length;
+    // Only what is said of the saving: "Ready to play" comes when the start is over, at any moment.
+    const ofIt = () => said().filter((text) => text.startsWith("Middlemarch"));
+    const begun = ofIt().length;
     for (const share of [100, 200, 240]) await saving.tell([running(share)]);
-    expect(said()).toHaveLength(begun);
+    expect(ofIt()).toHaveLength(begun);
     vi.advanceTimersByTime(61_000);
     await saving.tell([running(260)]);
     expect(status()).toBe("Middlemarch: a quarter of it is saved. About 2 h left.");

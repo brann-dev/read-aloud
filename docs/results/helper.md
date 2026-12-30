@@ -108,7 +108,7 @@ a whole page at once it speaks faster and faster.
 
 ## On the three systems
 
-Built and tried by the Helper workflow on GitHub's machines, 2026-12-30. They have no card that could speak, so
+Built and tried on GitHub's machines, 2026-12-30. They have no card that could speak, so
 the processor spoke one sentence of 11 words with each engine. A speech recogniser heard every word of it, on all
 three.
 

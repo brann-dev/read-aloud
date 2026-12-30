@@ -91,8 +91,9 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
 23. **A disk that is too full for an MP3 is noticed when it is.** The sheet says how much room is needed and not
     how much there is. What is downloaded is held against that beforehand (`models::fetch_all`, with `fs4`), so it is
     there to be asked.
-31. **The app replacing itself was tried on Linux only**, with an AppImage and a made-up key. For
-    Windows and macOS it was read in the plugin's source. With two versions, the older installed:
+31. **The app replacing itself was tried on Linux only**, with an AppImage: from the released 0.1.0 to
+    the released 0.2.0 ([results](results/installers.md)). For Windows and macOS it was read in the
+    plugin's source. With two versions, the older installed:
     - Windows: does **Restart to update** show the progress bar and open the new version, without
       the blue box and without asking for an administrator? Is the reading at the place it was at?
       Is the entry in Settings, Apps the new version, and only one?

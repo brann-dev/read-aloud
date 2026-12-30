@@ -8,6 +8,9 @@
 #
 # Before it packs anything, each system downloads the voices and speaks a sentence with
 # the command-line tool: an installer is not built from an engine that does not speak there.
+# That holds for the voices that ask for a graphics card too (crates/helper, with a library
+# built from audio.cpp by scripts/build-voices.mjs): these computers have no card, so the
+# processor speaks one sentence with each engine.
 name: Build
 
 on:
@@ -27,6 +30,10 @@ permissions:
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  # The Vulkan SDK that the voice library is built with on Linux and Windows.
+  VULKAN: 1.4.370.0
 
 jobs:
   # Which systems to build for: all three, or the one that was asked for.
@@ -61,7 +68,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.systems) }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # Windows took 47 minutes when the voice library had to be built as well (2026-12-30).
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
@@ -84,6 +92,56 @@ jobs:
       - run: npm ci
       - name: ONNX Runtime for this system
         run: node scripts/fetch-onnxruntime.mjs
+
+      # The library depends on these files and on nothing else, so it is built once for each of
+      # their states: 4 to 14 minutes, and a second from the cache.
+      - name: The voice library (kept between runs)
+        id: library
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src-tauri/resources/voice-library
+          key: voice-library-${{ matrix.name }}-${{ env.VULKAN }}-${{ hashFiles('scripts/build-voices.mjs', 'scripts/voice-library/*') }}
+      # Khronos' headers and the compiler for the cards' programs.
+      - name: Vulkan SDK (Linux)
+        if: runner.os == 'Linux' && steps.library.outputs.cache-hit != 'true'
+        run: |
+          file="$RUNNER_TEMP/vulkan.tar.xz"
+          curl -sSfL --retry 4 -o "$file" "https://sdk.lunarg.com/sdk/download/$VULKAN/linux/vulkansdk-linux-x86_64-$VULKAN.tar.xz"
+          echo "bb620dd5874ca198e07aebaff9a5824af6dc15074927dc93c43dc525bf42fdc4  $file" | sha256sum --check
+          mkdir "$RUNNER_TEMP/vulkan"
+          tar -xJf "$file" -C "$RUNNER_TEMP/vulkan" --strip-components=1 "$VULKAN/x86_64"
+          echo "VULKAN_SDK=$RUNNER_TEMP/vulkan/x86_64" >> "$GITHUB_ENV"
+          # The SDK has no libvulkan.so to link with: that is the system's, on every computer as well.
+          sudo apt-get install -y -q libvulkan-dev
+      - name: Vulkan SDK (Windows)
+        if: runner.os == 'Windows' && steps.library.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $file = Join-Path $env:RUNNER_TEMP 'vulkan.exe'
+          curl.exe -sSfL --retry 4 -o $file "https://sdk.lunarg.com/sdk/download/$env:VULKAN/windows/vulkansdk-windows-X64-$env:VULKAN.exe"
+          $found = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+          if ($found -ne '05b984f7279c82b5e4cee9db326ade1f759230fa07a37f5f1f486f158f3a4102') { throw "The Vulkan SDK's SHA-256 is $found" }
+          $to = 'C:\VulkanSDK\' + $env:VULKAN
+          $install = Start-Process -FilePath $file -ArgumentList '--root', $to, '--accept-licenses', '--default-answer', '--confirm-command', 'install' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "The Vulkan SDK's installer ended with $($install.ExitCode)" }
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=$to"
+      - name: Ninja (macOS)
+        if: runner.os == 'macOS' && steps.library.outputs.cache-hit != 'true'
+        run: command -v ninja || brew install ninja
+      - name: Build the voice library
+        if: steps.library.outputs.cache-hit != 'true'
+        run: |
+          cmake --version
+          node scripts/build-voices.mjs
+      # At once, so that a test that fails later does not cost the library as well.
+      - name: Keep the voice library
+        if: steps.library.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src-tauri/resources/voice-library
+          key: ${{ steps.library.outputs.cache-primary-key }}
+      - name: What is in the voice library
+        run: ls -l src-tauri/resources/voice-library && cat src-tauri/resources/voice-library/VERSION
 
       - name: The voices (kept between runs)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -109,6 +167,49 @@ jobs:
           esac
           cargo run --release -p readaloud-cli -- speak --out page.wav --file scripts/page.txt
 
+      - name: The program that speaks with a graphics card, and the tool that tries it
+        run: |
+          cargo build --release -p readaloud-helper --features engine
+          cargo build --release -p readaloud-voices --example speak
+          target/release/read-aloud-voices --version
+          mkdir -p voice-files
+          target/release/examples/speak --helper target/release/read-aloud-voices \
+            --library src-tauri/resources/voice-library --voices voice-files cards | tee cards.txt
+          # Whatever is there or not, the answer is a list and no error.
+          grep -q 'cards: Ok(\[' cards.txt
+      # By the processor, which is many times slower than the speech: one sentence is over soon. The
+      # Mac's runner has a card too, but one of a virtual machine, which lacks what every real one
+      # since the M1 has: there both engines end with "unsupported op". Qwen with its smaller file
+      # (2 GB; the app fetches the one of 2.7 GB, which the same code opens): the Mac's runner has
+      # 7 GB of memory.
+      - name: Speak a sentence with each of its engines
+        timeout-minutes: 30
+        run: |
+          # For Qwen a recording to speak like, and its words: one of the app's own samples.
+          cp src-tauri/resources/samples/bm_george.wav george.wav
+          echo "Hello, I'm George. This is how I sound when I read to you." > george.txt
+          failed=0
+          say() {
+            local out="$1.wav"
+            shift
+            echo "== $out"
+            target/release/examples/speak --helper target/release/read-aloud-voices \
+              --library src-tauri/resources/voice-library --voices voice-files --card none --out "$out" \
+              --text "The keeper climbed the stairs at dusk, and lit the lamp." "$@" &&
+              node scripts/check-wav.mjs "$out" 2 8 || failed=1
+          }
+          say ming --fetch ming --engine ming --file ming-3.0-tts-0.5b-q8_0.gguf --voice UK_George
+          say qwen --fetch qwen-small --engine qwen --file qwen3-tts-12hz-0.6b-base-q8_0.gguf --voice george.wav
+          rm -rf voice-files
+          exit $failed
+      - name: The program where the installer takes it from
+        run: |
+          triple="$(rustc -vV | sed -n 's/^host: //p')"
+          end=""; [ "$RUNNER_OS" = Windows ] && end=".exe"
+          mkdir -p src-tauri/binaries
+          cp "target/release/read-aloud-voices$end" "src-tauri/binaries/read-aloud-voices-$triple$end"
+          ls -l src-tauri/binaries
+
       # In two steps, so that what is compiled never sees the key: the program, and then the
       # installer with the signature. `createUpdaterArtifacts` is what makes Tauri sign, and
       # stops a build that has no key, so it is in a file of its own.
@@ -129,12 +230,13 @@ jobs:
             done
             return 1
           }
+          # tauri.voices.conf.json: the program that speaks with a graphics card, and its library.
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            bundle --config src-tauri/tauri.updates.conf.json
+            bundle --config src-tauri/tauri.voices.conf.json --config src-tauri/tauri.updates.conf.json
           else
             echo "::warning::There is no secret TAURI_SIGNING_PRIVATE_KEY here: the installers are made, and no installed app will replace itself with them."
             unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-            bundle
+            bundle --config src-tauri/tauri.voices.conf.json
           fi
 
       - name: What the Windows files need from the system
@@ -146,6 +248,8 @@ jobs:
           & $dumpbin /dependents src-tauri\resources\onnxruntime\onnxruntime.dll
           & $dumpbin /dependents target\release\readaloud.exe
           & $dumpbin /dependents target\release\read-aloud.exe
+          & $dumpbin /dependents target\release\read-aloud-voices.exe
+          Get-ChildItem src-tauri\resources\voice-library\*.dll | ForEach-Object { & $dumpbin /nologo /dependents $_.FullName }
 
       - name: What the macOS app is signed as
         if: runner.os == 'macOS'
@@ -155,7 +259,11 @@ jobs:
           codesign --display --verbose=2 "$app" 2>&1 | head -20
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign --display --verbose=2 "$app/Contents/Resources/resources/onnxruntime/libonnxruntime.dylib" 2>&1 | head -12
-          /usr/bin/find "$app" -maxdepth 4 | head -40
+          for file in "$app/Contents/MacOS/read-aloud-voices" "$app"/Contents/Resources/resources/voice-library/*.dylib; do
+            codesign --display --verbose=2 "$file" 2>&1 | grep -E 'Identifier|Signature|flags'
+            vtool -show-build "$file" | grep -E 'minos|sdk'
+          done
+          /usr/bin/find "$app" -maxdepth 4 | head -60
 
       - name: The installers under names without a space in them
         run: |
@@ -190,6 +298,12 @@ jobs:
           cp target/release/bundle/appimage/*.AppImage "$RUNNER_TEMP/read-aloud.AppImage"
           sudo apt-get install -y --no-install-recommends xvfb "$RUNNER_TEMP/read-aloud.deb"
           xvfb-run -a read-aloud --check "$RUNNER_TEMP/found-package.txt"
+          # The program that speaks with a graphics card, as the package left it, opens its library.
+          library="$(dirname "$(dpkg -L read-aloud | grep 'voice-library/VERSION$')")"
+          mkdir -p "$RUNNER_TEMP/voice-files"
+          target/release/examples/speak --helper "$(command -v read-aloud-voices)" --library "$library" \
+            --voices "$RUNNER_TEMP/voice-files" cards | tee "$RUNNER_TEMP/cards-package.txt"
+          grep -q 'cards: Ok(\[' "$RUNNER_TEMP/cards-package.txt"
           chmod +x "$RUNNER_TEMP/read-aloud.AppImage"
           APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a "$RUNNER_TEMP/read-aloud.AppImage" --check "$RUNNER_TEMP/found-appimage.txt"
       - name: Install it and let the app try itself (macOS)
@@ -201,6 +315,12 @@ jobs:
           cp -R "/Volumes/read-aloud-check/Read Aloud.app" "$HOME/Applications/"
           hdiutil detach /Volumes/read-aloud-check
           "$HOME/Applications/Read Aloud.app/Contents/MacOS/read-aloud" --check "$RUNNER_TEMP/found.txt"
+          # The program that speaks with a graphics card, as the app has it, opens its library.
+          mkdir -p "$RUNNER_TEMP/voice-files"
+          target/release/examples/speak --helper "$HOME/Applications/Read Aloud.app/Contents/MacOS/read-aloud-voices" \
+            --library "$HOME/Applications/Read Aloud.app/Contents/Resources/resources/voice-library" \
+            --voices "$RUNNER_TEMP/voice-files" cards | tee "$RUNNER_TEMP/cards.txt"
+          grep -q 'cards: Ok(\[' "$RUNNER_TEMP/cards.txt"
       - name: Install it and let the app try itself (Windows)
         if: runner.os == 'Windows'
         timeout-minutes: 20
@@ -238,6 +358,12 @@ jobs:
           if ($elsewhere.Count -gt 0) { throw "The app took Microsoft's runtime from outside its own folder" }
           if ($taken.Count -lt $names.Count) { Write-Output "::warning::Only $($taken.Count) of the $($names.Count) runtime files were seen in the app before it closed" }
           if ($check.ExitCode -ne 0) { throw "The app's check ended with $($check.ExitCode)" }
+          # The program that speaks with a graphics card, as the installer left it, opens its library.
+          $voices = Join-Path $env:RUNNER_TEMP 'voice-files'
+          New-Item -ItemType Directory -Force $voices | Out-Null
+          $cards = & target\release\examples\speak.exe --helper (Join-Path $folder 'read-aloud-voices.exe') --library (Join-Path $folder 'resources\voice-library') --voices $voices cards
+          $cards | Write-Output
+          if (-not ($cards -match 'cards: Ok\(\[')) { throw "The installed program that speaks with a graphics card did not answer" }
 
   release:
     name: Draft release

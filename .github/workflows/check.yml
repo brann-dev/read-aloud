@@ -45,3 +45,7 @@ jobs:
         run: node scripts/notices.mjs --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # The program that speaks with a graphics card has a part that only its real build has
+      # (build.yml makes that one, with the library it loads).
+      - run: cargo clippy -p readaloud-helper --all-targets --features engine -- -D warnings
+      - run: cargo test -p readaloud-helper --features engine

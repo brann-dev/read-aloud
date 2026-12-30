@@ -1,23 +1,21 @@
 # Installers: what was measured
 
-Built by the Build workflow on GitHub's machines, 2026-12-30, version 0.1.0 at commit
-`0a80c01` (all five milestones: with saving as MP3, updates and the licences). Each
-was then installed there as a person would and the app it left tried itself
+Built by the Build workflow on GitHub's machines, 2026-12-30, version 0.2.0 at commit
+`88ae4f2`. Each was then installed there as a person would and the app it left tried itself
 (`read-aloud --check`, [src-tauri/src/check.rs](../../src-tauri/src/check.rs)).
 
 | System | Installer | Size | The installed app's own check |
 | --- | --- | --- | --- |
-| Windows x64 | NSIS `-setup.exe`, run silently | 27.6 MiB | page after 0.2 s; voices downloaded and open after 7.7 s; no sound device there, and the app said so |
-| macOS, Apple silicon | `.dmg`, the app copied out of it | 39.4 MiB | page after 1.4 s; voices after 10.4 s; a sentence played to its end in 2.6 s |
-| Linux x64 | `.deb`, installed with apt | 40.8 MiB | page after 0.7 s; voices after 7.8 s; no sound device there, and the app said so |
-| Linux x64 | `.AppImage` | 112.3 MiB | the same, with the voices already there |
+| Windows x64 | NSIS `-setup.exe`, run silently | 31.4 MiB | page after 0.2 s; voices downloaded and open after 6.6 s; no sound device there, and the app said so |
+| macOS, Apple silicon | `.dmg`, the app copied out of it | 43.8 MiB | page after 2.0 s; voices after 9.1 s; a sentence played to its end in 3.1 s |
+| Linux x64 | `.deb`, installed with apt | 45.4 MiB | page after 0.7 s; voices after 6.3 s; no sound device there, and the app said so |
+| Linux x64 | `.AppImage` | 116.7 MiB | the same, with the voices already there |
 
 - **The AppImage built on Ubuntu 22.04 ran on Arch Linux.** The owner ran the first one
   (milestone 1) there by hand and listened. This one was started out of sight
-  (`scripts/dev/hidden-app.sh`): it saved a text as an MP3 file that ffmpeg reads without a
-  complaint, and a sentence of 117 words was heard 1.7 s after Play. The one before it
-  (`77a6550`) was started on a folder as the first one leaves it, the voices there and a
-  voice chosen: no welcome again, and the chosen voice kept. Nobody has listened to either.
+  (`scripts/dev/hidden-app.sh`) on an empty folder: it fetched the voices, read the story that
+  comes with it with the word marked, and showed the three sets of voices in Settings. Nobody has
+  listened to it.
 - **macOS**: the app and the ONNX Runtime library in it are signed ad hoc, and `codesign
   --verify --deep --strict` accepts the bundle.
 - **Nobody has installed one by hand yet** on Windows or macOS, and nobody has heard one
@@ -49,7 +47,12 @@ The Build workflow signed the file for each system with the real key (run 526599
 `scripts/latest-json.mjs`, run by hand on what it built, held all three against the key in
 `tauri.conf.json` and wrote a `latest.json` for 0.1.0.
 
-**Release 0.1.0** (2026-12-30): the tag's build ended in a draft with the five files, `latest.json`
-and LAME's source; the three files it names fit their signatures and the key. Published, the
-AppImage from it, started out of sight, asked by itself and said "You have the newest version."
-The sizes above are within a kilobyte of the release's.
+**Release 0.2.0** (2026-12-30): the tag's build ended in a draft with the five files, `latest.json`
+and LAME's source; the three files it names fit their signatures and the key.
+
+**From the released 0.1.0 to the released 0.2.0** (Arch Linux, the AppImage, out of sight): 0.1.0 had
+a voice chosen and a story left off in its middle. It had looked for a newer version that day already
+and did not look again by itself; after **Check for updates** in Settings it said within 25 s that
+0.2.0 was ready. After **Restart to update** its file was the release's, byte for byte, and 0.2.0
+opened the library at the same sentence, in the same voice, and read on. On Windows and on a Mac
+nobody has seen it ([open-items.md](../open-items.md), item 31).
