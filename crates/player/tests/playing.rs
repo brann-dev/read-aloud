@@ -13,13 +13,15 @@ use std::time::{Duration, Instant};
 
 use readaloud_core::speech::{SpeechEngine, SpeechError, Speed, Utterance, Voice, WordTiming};
 use readaloud_core::wav::Sound;
-use readaloud_player::{Line, Output, OutputError, Player, Problem, Report, Silent, Status, TextId};
+use readaloud_player::{
+    Line, Output, OutputError, Player, Problem, Report, Silent, Sleep, SleepTimer, Status, TextId,
+};
 
 #[derive(Default)]
 struct Fake {
     /// Every sentence it was asked for, with the voice.
     asked: Mutex<Vec<(String, String)>>,
-    /// While this is true it is still thinking, and answers nobody.
+    /// While this is true it is still thinking, and answers nobody but who asks for "quick".
     thinking: Mutex<bool>,
     answered: Condvar,
 }
@@ -43,7 +45,8 @@ impl SpeechEngine for Fake {
     }
     fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
         self.asked.lock().unwrap().push((text.to_string(), voice.to_string()));
-        drop(self.answered.wait_while(self.thinking.lock().unwrap(), |thinking| *thinking).unwrap());
+        let waits = |thinking: &mut bool| *thinking && text != "quick";
+        drop(self.answered.wait_while(self.thinking.lock().unwrap(), waits).unwrap());
         if text.starts_with("fail") {
             return Err(SpeechError::Model("it would not speak".to_string()));
         }
@@ -65,6 +68,14 @@ struct Speakers {
     closed: AtomicUsize,
     /// Sounds given to them, since the start.
     given: AtomicUsize,
+    /// How loud they were told to be, each time.
+    volumes: Mutex<Vec<f32>>,
+}
+
+impl Speakers {
+    fn volume(&self) -> f32 {
+        self.volumes.lock().unwrap().last().copied().unwrap_or(1.0)
+    }
 }
 
 /// A silent output that counts.
@@ -90,6 +101,9 @@ impl Output for Counted {
     fn resume(&mut self) {
         self.silent.resume();
     }
+    fn set_volume(&mut self, volume: f32) {
+        self.speakers.volumes.lock().unwrap().push(volume);
+    }
     fn clear(&mut self) {
         self.silent.clear();
     }
@@ -110,6 +124,8 @@ struct Stage {
     heard: Receiver<Status>,
     /// Which recording sounds, each time that changes.
     samples: Receiver<Option<String>>,
+    /// Each word on the sleep timer.
+    sleeps: Receiver<Option<SleepTimer>>,
     speakers: Arc<Speakers>,
     /// The time by which the output goes, where the test moves it.
     clock: Option<Arc<Mutex<Instant>>>,
@@ -133,6 +149,7 @@ fn held_stage(sentences: &[&str]) -> Stage {
 fn set_up(sentences: &[&str], clock: Option<Arc<Mutex<Instant>>>) -> Stage {
     let (tell, heard) = channel();
     let (tell_sample, samples) = channel();
+    let (tell_sleep, sleeps) = channel();
     let speakers = Arc::new(Speakers::default());
     let open = {
         let (speakers, clock) = (speakers.clone(), clock.clone());
@@ -158,16 +175,19 @@ fn set_up(sentences: &[&str], clock: Option<Arc<Mutex<Instant>>>) -> Stage {
         Report::Sample(name) => {
             let _ = tell_sample.send(name.map(str::to_string));
         }
+        Report::Sleep(timer) => {
+            let _ = tell_sleep.send(timer);
+        }
     });
     let engine = Arc::new(Fake::default());
     player.set_engine(engine.clone());
-    let stage = Stage { player, engine, heard, samples, speakers, clock, current };
+    let stage = Stage { player, engine, heard, samples, sleeps, speakers, clock, current };
     stage.load(sentences, 0);
     stage
 }
 
 fn line(text: &str) -> Line {
-    Line { text: text.to_string(), pause_after_ms: 0 }
+    Line { text: text.to_string(), pause_after_ms: 0, chapter: 0 }
 }
 
 impl Stage {
@@ -175,6 +195,15 @@ impl Stage {
         // Held while it loads, so that a report that comes at once finds the new number.
         let mut current = self.current.lock().unwrap();
         *current = Some(self.player.load(sentences.iter().map(|text| line(text)).collect(), start));
+    }
+
+    /// A text in chapters.
+    fn load_chapters(&self, chapters: &[&[&str]]) {
+        let mut current = self.current.lock().unwrap();
+        let lines = chapters.iter().enumerate().flat_map(|(chapter, sentences)| {
+            sentences.iter().map(move |text| Line { chapter, ..line(text) })
+        });
+        *current = Some(self.player.load(lines.collect(), 0));
     }
 
     /// Every status up to and including the first that `wanted` accepts.
@@ -243,6 +272,30 @@ impl Stage {
         self.samples.recv_timeout(PATIENCE).expect("it is said which recording sounds")
     }
 
+    /// What was said next about the sleep timer: the minutes left, or that it is off.
+    fn next_sleep(&self) -> Option<SleepTimer> {
+        self.sleeps.recv_timeout(PATIENCE).expect("it is said how the sleep timer stands")
+    }
+
+    /// Until the reading has paused by itself, at a sentence nothing was heard of.
+    fn until_asleep(&self) -> (Vec<Status>, usize) {
+        let mut seen = self.until("the sleep", |status| matches!(status, Status::Paused(_)));
+        let Some(Status::Paused(paused)) = seen.pop() else { unreachable!() };
+        assert_eq!((paused.position_ms, paused.duration_ms), (0, 0));
+        (seen, paused.sentence)
+    }
+
+    /// Nothing is given to the speakers any more: these sounds are all.
+    fn assert_given(&self, count: usize) {
+        self.wait_for_sounds(count);
+        std::thread::sleep(Duration::from_millis(60));
+        assert_eq!(self.speakers.given.load(Ordering::SeqCst), count);
+    }
+
+    fn wait_for_volume(&self, volume: f32) {
+        self.wait("the loudness", |stage| (stage.speakers.volume() - volume).abs() < 0.001);
+    }
+
     fn wait_until_given_back(&self) {
         self.wait("the speakers to be given back", |stage| {
             stage.speakers.closed.load(Ordering::SeqCst) == stage.opened()
@@ -298,7 +351,7 @@ fn a_playing_sentence_carries_its_length_and_its_words() {
 fn the_silence_after_a_sentence_is_part_of_its_length() {
     let stage = stage(&[]);
     let mut current = stage.current.lock().unwrap();
-    *current = Some(stage.player.load(vec![Line { text: "abcd".to_string(), pause_after_ms: 300 }], 0));
+    *current = Some(stage.player.load(vec![Line { pause_after_ms: 300, ..line("abcd") }], 0));
     drop(current);
     stage.player.play(None);
     let seen = stage.until_playing(0);
@@ -456,7 +509,7 @@ fn the_silence_after_a_sentence_is_shorter_at_a_higher_speed() {
     let stage = stage(&[]);
     stage.player.set_speed(speed(2.0));
     let mut current = stage.current.lock().unwrap();
-    *current = Some(stage.player.load(vec![Line { text: "ab".to_string(), pause_after_ms: 300 }], 0));
+    *current = Some(stage.player.load(vec![Line { pause_after_ms: 300, ..line("ab") }], 0));
     drop(current);
     stage.player.play(None);
     let seen = stage.until_playing(0);
@@ -772,4 +825,251 @@ fn the_speakers_are_given_back_after_a_recording_and_not_during_it() {
     stage.forward(2000);
     stage.wait_until_given_back();
     assert_eq!([stage.next_sample(), stage.next_sample()], [sampled("heart"), None]);
+}
+
+const fn after(seconds: u64) -> Option<Sleep> {
+    Some(Sleep::After(Duration::from_secs(seconds)))
+}
+
+/// How a timer stands that was set to so many seconds.
+fn left(seconds: u64, minutes: u32) -> Option<SleepTimer> {
+    after(seconds).map(|set| SleepTimer { set, minutes_left: Some(minutes) })
+}
+
+const CHAPTER: Option<SleepTimer> = Some(SleepTimer { set: Sleep::EndOfChapter, minutes_left: None });
+
+#[test]
+fn it_goes_to_sleep_at_the_end_of_the_sentence_in_which_the_time_runs_out() {
+    let stage = held_stage(&["aaaa", "bbbb", "cccc", "dddd"]);
+    stage.player.set_sleep(after(6));
+    assert_eq!(stage.next_sleep(), left(6, 1));
+    stage.player.play(None);
+    // The time is over in the second: the third is not even given to the speakers.
+    stage.wait_for_sounds(2);
+    stage.forward(4000);
+    stage.until_playing(1);
+    stage.forward(3999);
+    stage.assert_given(2);
+    assert!(matches!(stage.player.status(), Status::Playing(_)), "the sentence is said to its end");
+    stage.forward(1);
+    assert_eq!(stage.until_asleep(), (vec![], 2));
+    assert_eq!(stage.next_sleep(), None, "the timer has done its work");
+
+    stage.player.play(None);
+    stage.until_playing(2);
+    stage.wait_for_sounds(4);
+    stage.forward(8000);
+    assert_eq!(played(&stage.until_finished()), [3]);
+    assert_eq!(stage.asked().len(), 4, "nothing was spoken twice");
+}
+
+#[test]
+fn the_timer_counts_what_is_heard_and_nothing_else() {
+    let stage = held_stage(&["aaaaaaaaaa", "bbbbbbbbbb", "cc"]);
+    stage.player.set_sleep(after(12));
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(3000);
+    stage.pause();
+    stage.forward(600_000);
+    // Three seconds have been heard, and after the jump the whole of the second is.
+    stage.player.play(Some(1));
+    stage.until_playing(1);
+    stage.forward(8000);
+    assert_eq!(stage.pause().sentence, 1);
+    stage.player.play(None);
+    stage.until_playing(1);
+    stage.forward(2000);
+    assert_eq!(stage.until_asleep(), (vec![], 2));
+}
+
+#[test]
+fn every_minute_of_the_timer_is_told_once() {
+    let stage = held_stage(&["a".repeat(200).as_str(), "b"]);
+    stage.player.set_sleep(after(150));
+    assert_eq!(stage.next_sleep(), left(150, 3));
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(29_999);
+    std::thread::sleep(Duration::from_millis(60));
+    assert!(stage.sleeps.try_recv().is_err(), "nothing has changed that is shown");
+    stage.forward(1);
+    assert_eq!(stage.next_sleep(), left(150, 2));
+    stage.forward(60_000);
+    assert_eq!(stage.next_sleep(), left(150, 1));
+    stage.forward(110_000);
+    stage.until_asleep();
+    assert_eq!(stage.next_sleep(), None);
+
+    stage.player.set_sleep(after(60));
+    assert_eq!(stage.next_sleep(), left(60, 1));
+    stage.player.set_sleep(None);
+    assert_eq!(stage.next_sleep(), None);
+}
+
+#[test]
+fn it_pauses_where_the_chapter_ends_and_goes_on_into_the_next_when_it_is_played() {
+    let stage = held_stage(&[]);
+    stage.load_chapters(&[&["aa", "bb"], &["cc", "dd"]]);
+    stage.player.set_sleep(Some(Sleep::EndOfChapter));
+    assert_eq!(stage.next_sleep(), CHAPTER);
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    stage.forward(2000);
+    stage.until_playing(1);
+    stage.assert_given(2);
+    stage.forward(2000);
+    assert_eq!(stage.until_asleep(), (vec![], 2));
+    assert_eq!(stage.next_sleep(), None);
+
+    stage.player.play(None);
+    stage.until_playing(2);
+    stage.wait_for_sounds(4);
+    stage.forward(4000);
+    stage.until_finished();
+}
+
+#[test]
+fn the_end_of_the_chapter_can_still_be_chosen_in_its_last_sentence() {
+    let stage = held_stage(&[]);
+    stage.load_chapters(&[&["aa"], &["bb"]]);
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    stage.until_playing(0);
+    stage.forward(1000);
+    stage.player.set_sleep(Some(Sleep::EndOfChapter));
+    assert_eq!(stage.next_sleep(), CHAPTER);
+    stage.forward(1000);
+    assert_eq!(stage.until_asleep(), (vec![], 1), "the next chapter is not said to have begun");
+    stage.player.play(None);
+    stage.until_playing(1);
+}
+
+#[test]
+fn a_chapter_ends_also_where_its_last_sentence_cannot_be_spoken() {
+    let stage = held_stage(&[]);
+    stage.load_chapters(&[&["aa", "fail"], &["bb"]]);
+    stage.player.set_sleep(Some(Sleep::EndOfChapter));
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(2000);
+    let (_, sentence) = stage.until_asleep();
+    assert_eq!(sentence, 2);
+}
+
+#[test]
+fn it_goes_to_sleep_without_waiting_for_a_sentence_that_is_not_ready() {
+    for sleep in [Some(Sleep::EndOfChapter), after(3)] {
+        let stage = held_stage(&[]);
+        stage.load_chapters(&[&["quick"], &["bb"]]);
+        stage.engine.think(true);
+        stage.player.set_sleep(sleep);
+        stage.player.play(None);
+        stage.until_playing(0);
+        stage.forward(5000);
+        assert_eq!(stage.until_asleep(), (vec![], 1), "{sleep:?}");
+        stage.engine.think(false);
+    }
+}
+
+#[test]
+fn at_the_end_of_the_text_only_a_timer_that_has_time_left_stays_on() {
+    let stage = held_stage(&["aa"]);
+    for (sleep, told) in [(Some(Sleep::EndOfChapter), CHAPTER), (after(1), left(1, 1))] {
+        stage.player.set_sleep(sleep);
+        assert_eq!(stage.next_sleep(), told);
+        stage.player.play(None);
+        stage.until_playing(0);
+        stage.forward(2000);
+        stage.until_finished();
+        assert_eq!(stage.next_sleep(), None);
+    }
+
+    stage.player.set_sleep(after(90));
+    assert_eq!(stage.next_sleep(), left(90, 2));
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(2000);
+    stage.until_finished();
+    stage.load(&["b".repeat(28).as_str(), "c"], 0);
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(28_000);
+    assert_eq!(stage.next_sleep(), left(90, 1), "it goes on in the next text where it was");
+}
+
+#[test]
+fn the_reading_goes_on_when_the_timer_is_turned_off_in_time() {
+    let stage = held_stage(&["aaaa", "bbbb"]);
+    stage.player.set_sleep(after(3));
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.wait("the second to be spoken", |stage| stage.asked().len() == 2);
+    stage.assert_given(1);
+    stage.player.set_sleep(None);
+    stage.wait_for_sounds(2);
+    stage.forward(4000);
+    assert_eq!(played(&stage.until_playing(1)), [1]);
+    assert_eq!(stage.asked().len(), 2, "what was held back was kept");
+}
+
+#[test]
+fn whoever_goes_elsewhere_when_the_time_is_over_hears_a_sentence_there() {
+    let stage = held_stage(&["aaaa", "bb", "cc", "dd"]);
+    stage.player.set_sleep(after(3));
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(3500);
+    stage.player.play(Some(2));
+    stage.until_playing(2);
+    stage.forward(2000);
+    assert_eq!(stage.until_asleep(), (vec![], 3));
+}
+
+#[test]
+fn the_voice_gets_quieter_in_the_last_minute_and_is_as_loud_as_ever_afterwards() {
+    let stage = held_stage(&["a".repeat(100).as_str(), "bb", "cc"]);
+    stage.player.set_sleep(after(90));
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(30_000);
+    std::thread::sleep(Duration::from_millis(60));
+    assert_eq!(stage.speakers.volume(), 1.0);
+    let quieter = |decibels: f32| 10_f32.powf(-decibels / 20.0);
+    stage.forward(20_000);
+    stage.wait_for_volume(quieter(10.0));
+    stage.forward(40_000);
+    stage.wait_for_volume(quieter(30.0));
+
+    // A recording is as loud as it is, and the timer is still there after it.
+    stage.sample("heart").unwrap();
+    assert_eq!(stage.speakers.volume(), 1.0);
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.wait_for_volume(quieter(30.0));
+
+    stage.forward(100_000);
+    stage.until_asleep();
+    let quiet = stage.speakers.volumes.lock().unwrap().len();
+    stage.player.play(None);
+    stage.until_playing(1);
+    assert_eq!(stage.speakers.volumes.lock().unwrap()[quiet..], [1.0]);
+}
+
+#[test]
+fn the_voice_comes_back_without_a_jump_when_the_timer_is_turned_off() {
+    let stage = held_stage(&["a".repeat(100).as_str()]);
+    stage.player.set_sleep(after(60));
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(60_000);
+    stage.wait("the voice to be quiet", |stage| stage.speakers.volume() < 0.04);
+    stage.player.set_sleep(None);
+    stage.wait_for_volume(1.0);
+    let volumes = stage.speakers.volumes.lock().unwrap();
+    let quietest = volumes.iter().position(|&volume| volume < 0.04).unwrap();
+    assert!(
+        volumes[quietest..].is_sorted_by(|before, after| before < after && *after < before * 1.3),
+        "{volumes:?}"
+    );
 }

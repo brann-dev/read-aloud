@@ -20,7 +20,8 @@ use readaloud_library::{Arrival, Chapter, Contents, DocumentId, Kind, LibraryErr
 use readaloud_player::{Output, OutputError, Player, Report, Speakers};
 
 use crate::contract::{
-    Document, Entry, Event, Library, Place, Playback, Problem, ProblemKind, Reading, Setup, Tell, Voice,
+    Document, Entry, Event, Library, Place, Playback, Problem, ProblemKind, Reading, Setup, SleepChoice,
+    SleepTimer, Tell, Voice,
 };
 use crate::intake::Intake;
 use crate::lock;
@@ -60,6 +61,8 @@ pub struct Session {
     intake: Intake,
     /// The player's listener has it too.
     reader: Arc<Reader>,
+    /// The player's last word on it. It is not kept for the next start.
+    sleep_timer: Arc<Mutex<SleepTimer>>,
     player: Player,
 }
 
@@ -79,12 +82,19 @@ impl Session {
         let settings = Settings::read(&places.settings);
         let shelf = Arc::new(Shelf::open(&places.library, tell.clone())?);
         let reader = Arc::new(Reader::new(tell.clone(), shelf.clone()));
+        let sleep_timer = Arc::new(Mutex::new(SleepTimer::from(None)));
         let hearing = reader.clone();
+        let noting = sleep_timer.clone();
         let telling = tell.clone();
         let player =
             Player::start(speakers, settings.voice.clone(), move |report: Report<'_>| match report {
                 Report::Status(text, status) => hearing.hear(text, status),
                 Report::Sample(voice) => telling(Event::Sample(voice.map(str::to_string))),
+                Report::Sleep(timer) => {
+                    let timer = SleepTimer::from(timer);
+                    *lock(&noting) = timer;
+                    telling(Event::SleepTimer(timer));
+                }
             });
         player.set_speed(settings.speed);
 
@@ -107,6 +117,7 @@ impl Session {
             intake: Intake::start(shelf.clone()),
             shelf,
             reader,
+            sleep_timer,
             player,
         });
         if on_disk {
@@ -357,6 +368,20 @@ impl Session {
 
     pub fn playback(&self) -> Playback {
         self.reader.playback()
+    }
+
+    pub fn sleep_timer(&self) -> SleepTimer {
+        *lock(&self.sleep_timer)
+    }
+
+    /// Has the reading pause by itself after so many minutes of listening or where the chapter
+    /// ends. `choice` is one of [`SleepChoice::ALL`]; another is refused.
+    pub fn set_sleep_timer(&self, choice: SleepChoice) -> Result<(), Problem> {
+        if !SleepChoice::ALL.contains(&choice) {
+            return Err(Problem::other(format!("the sleep timer cannot be set to {choice:?}")));
+        }
+        self.player.set_sleep(choice.sleep());
+        Ok(())
     }
 
     /// To be called when the app closes. Every sentence that was begun is kept already; this

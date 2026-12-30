@@ -105,6 +105,10 @@ export function createFakeBackend(options: FakeOptions): Backend {
     pause: async () => player.pause(),
     playback: async () => player.state(),
     onPlayback: player.onChange,
+
+    sleepTimer: async () => player.sleep.state(),
+    setSleepTimer: async (choice) => player.sleep.set(choice),
+    onSleepTimer: player.sleep.onChange,
   };
 }
 

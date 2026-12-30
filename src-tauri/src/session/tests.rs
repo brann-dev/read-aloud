@@ -1,5 +1,5 @@
 use super::*;
-use crate::contract::{EntryState, Progress};
+use crate::contract::{EntryState, Progress, Spoken};
 use crate::testing::{Folder, Stage, stage, stage_without_voices};
 use readaloud_core::loudness::{loudness, peak};
 use readaloud_core::speech::LOUDEST;
@@ -449,4 +449,81 @@ fn a_voice_that_there_is_not_has_no_sample_and_cannot_be_chosen() {
         assert!(stage.session.set_voice(voice).is_err(), "{voice}");
     }
     assert_eq!(stage.session.voice(), "af_heart");
+}
+
+/// Waits until the window is told how the sleep timer stands, and says what came before.
+fn until_timer(stage: &Stage, choice: SleepChoice, minutes_left: Option<u32>) -> Vec<Event> {
+    let timer = SleepTimer { choice, minutes_left };
+    let seen = stage.until(&format!("{timer:?}"), |event| *event == Event::SleepTimer(timer));
+    assert_eq!(stage.session.sleep_timer(), timer);
+    seen
+}
+
+#[test]
+fn the_reading_pauses_when_the_time_is_over_and_the_place_is_the_next_sentence() {
+    let folder = Folder::new("sleep-minutes");
+    let id = {
+        let stage = stage(&folder);
+        // A letter takes a second: 13 minutes 20, and then sentences of five seconds.
+        let long = format!("{}. Abcd. Efgh. Ijkl.", "a".repeat(799));
+        let id = add_book(&stage, "Book", &[&long]);
+        stage.session.open(id).unwrap();
+        assert_eq!(stage.session.sleep_timer(), SleepTimer { choice: SleepChoice::Off, minutes_left: None });
+        stage.session.set_sleep_timer(SleepChoice::Minutes(15)).unwrap();
+        until_timer(&stage, SleepChoice::Minutes(15), Some(15));
+
+        stage.session.play(None);
+        stage.until_playing(0, 0);
+        stage.forward(120_000);
+        until_timer(&stage, SleepChoice::Minutes(15), Some(13));
+        stage.session.pause();
+        stage.forward(3_600_000);
+        stage.session.play(Some(place(0, 0)));
+        // With two minutes gone, the 13:20 of it are over 20 seconds after the timer is.
+        stage.until_playing(0, 0);
+        stage.forward(800_000);
+        let seen = until_timer(&stage, SleepChoice::Off, None);
+        let paused = seen.iter().rev().find_map(|event| match event {
+            Event::Playback(playback) => Some(playback.clone()),
+            _ => None,
+        });
+        let spoken = Spoken { place: place(0, 1), position_ms: 0, duration_ms: 0, words: Vec::new() };
+        assert_eq!(paused, Some(Playback::Paused(spoken)));
+        id
+    };
+    let stage = stage(&folder);
+    assert_eq!(stage.session.view(id, None).unwrap().sentence, 1);
+    assert_eq!(stage.session.sleep_timer().choice, SleepChoice::Off, "it is not for the next evening");
+}
+
+#[test]
+fn the_reading_pauses_at_the_end_of_the_chapter_and_goes_on_from_there_in_the_morning() {
+    let folder = Folder::new("sleep-chapter");
+    let stage = stage(&folder);
+    let id = add_book(&stage, "Book", &["One. Two.", "", "Three. Four."]);
+    stage.session.open(id).unwrap();
+    stage.session.set_sleep_timer(SleepChoice::EndOfChapter).unwrap();
+    stage.session.play(None);
+    until_timer(&stage, SleepChoice::EndOfChapter, None);
+    stage.until_playing(0, 0);
+    stage.end_sentence(2);
+    stage.until_playing(0, 1);
+    stage.end_sentence(2);
+    let seen = until_timer(&stage, SleepChoice::Off, None);
+    assert!(!seen.iter().any(|event| matches!(event, Event::Playback(Playback::Playing(_)))), "{seen:?}");
+    assert!(matches!(stage.session.playback(), Playback::Paused(_)));
+    assert_eq!(stage.session.view(id, None).unwrap().chapter, 2);
+
+    stage.session.play(None);
+    stage.until_playing(2, 0);
+}
+
+#[test]
+fn the_sleep_timer_takes_only_what_the_window_offers() {
+    let folder = Folder::new("sleep-refused");
+    let stage = stage(&folder);
+    for minutes in [0, 7, u32::MAX] {
+        assert!(stage.session.set_sleep_timer(SleepChoice::Minutes(minutes)).is_err());
+    }
+    assert_eq!(stage.session.sleep_timer().choice, SleepChoice::Off);
 }

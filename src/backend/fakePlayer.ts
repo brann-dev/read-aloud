@@ -1,5 +1,6 @@
 /** The player of the made-up backend: made-up words, by the computer's clock. */
 import type { createLibrary } from "./fakeLibrary";
+import { createSleepTimer } from "./fakeSleep";
 import { observable } from "./fakeState";
 import { sayWords } from "./fakeText";
 import type {
@@ -31,6 +32,7 @@ export function createPlayer({ slow, noSpeakers }: PlayerOptions, library: Shelf
   const playback = observable<Playback>({ state: "idle", ...START });
   /** The voice whose sample sounds. */
   const sample = observable<string | null>(null);
+  const sleep = createSleepTimer(() => playback.get().state === "playing");
   let sampleEnds: ReturnType<typeof setTimeout> | undefined;
   let chapters: readonly { sentences: readonly Sentence[] }[] = [];
   let voice = "af_heart";
@@ -77,9 +79,13 @@ export function createPlayer({ slow, noSpeakers }: PlayerOptions, library: Shelf
     while (sentenceAt(place) === undefined && place.chapter < chapters.length) {
       place = { chapter: place.chapter + 1, sentence: 0 };
     }
-    if (sentenceAt(place) === undefined) say({ state: "finished" });
+    const atTheEnd = sentenceAt(place) === undefined;
+    const sleeps = sleep.isDue(atTheEnd || place.chapter !== chapter);
+    if (atTheEnd) say({ state: "finished" });
+    else if (sleeps) say({ state: "paused", ...notReady(place) });
     else if (slow) prepare(place);
     else speak(ready(place));
+    if (sleeps) sleep.set("off");
   }
 
   function play(place?: Place): void {
@@ -177,6 +183,7 @@ export function createPlayer({ slow, noSpeakers }: PlayerOptions, library: Shelf
     },
     play,
     pause,
+    sleep,
   };
 }
 

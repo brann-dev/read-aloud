@@ -77,6 +77,9 @@ impl Output for Hand {
     fn resume(&mut self) {
         self.silent.resume();
     }
+    fn set_volume(&mut self, volume: f32) {
+        self.silent.set_volume(volume);
+    }
     fn clear(&mut self) {
         self.silent.clear();
     }

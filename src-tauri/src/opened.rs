@@ -99,7 +99,7 @@ impl Opened {
     /// What the player is to say.
     pub fn lines(&self) -> Vec<Line> {
         let mut lines = Vec::with_capacity(self.chapters.iter().map(|chapter| chapter.sentences.len()).sum());
-        for chapter in &self.chapters {
+        for (number, chapter) in self.chapters.iter().enumerate() {
             // Not after the last chapter, where nothing follows that would take it off.
             if let Some(Line { pause_after_ms, .. }) = lines.last_mut()
                 && !chapter.sentences.is_empty()
@@ -109,6 +109,7 @@ impl Opened {
             lines.extend(chapter.sentences.iter().map(|sentence| Line {
                 text: sentence.said.text.clone(),
                 pause_after_ms: sentence.pause_after_ms,
+                chapter: number,
             }));
         }
         lines
@@ -222,15 +223,16 @@ mod tests {
     #[test]
     fn the_player_gets_every_chapter_with_a_longer_silence_between_them() {
         let opened = opened(&["One. Two.\n\nThree.", "Four."], None);
-        let lines: Vec<_> = opened.lines().into_iter().map(|line| (line.text, line.pause_after_ms)).collect();
-        let line = |text: &str, pause| (text.to_string(), pause);
+        let lines = opened.lines();
+        let line =
+            |text: &str, pause_after_ms, chapter| Line { text: text.to_string(), pause_after_ms, chapter };
         assert_eq!(
             lines,
             [
-                line("One.", 0),
-                line("Two.", PARAGRAPH_PAUSE_MS),
-                line("Three.", CHAPTER_PAUSE_MS),
-                line("Four.", 0)
+                line("One.", 0, 0),
+                line("Two.", PARAGRAPH_PAUSE_MS, 0),
+                line("Three.", CHAPTER_PAUSE_MS, 0),
+                line("Four.", 0, 1)
             ]
         );
     }

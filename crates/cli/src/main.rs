@@ -155,7 +155,11 @@ fn play(arguments: &[String]) -> Result<(), String> {
     let Options { voice, speed, passage, .. } = options(arguments)?;
     let engine = Arc::new(engine()?);
     let lines: Vec<Line> = (passage.sentences().iter())
-        .map(|sentence| Line { text: passage.sentence_text(sentence).to_string(), pause_after_ms: 0 })
+        .map(|sentence| Line {
+            text: passage.sentence_text(sentence).to_string(),
+            pause_after_ms: 0,
+            chapter: 0,
+        })
         .collect();
     let texts: Vec<String> = lines.iter().map(|line| line.text.clone()).collect();
 

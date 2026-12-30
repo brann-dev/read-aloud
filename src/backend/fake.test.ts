@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { createFakeBackend, fakeOptions } from "./fake";
-import type { Backend, Document, Entry, Playback, Setup } from "./types";
+import type { Backend, Document, Entry, Playback, Setup, SleepTimer } from "./types";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -163,6 +163,43 @@ test("looking at another document leaves the one that is read alone", async () =
   expect(await backend.view(other.id)).toMatchObject({ title: "Something else", sentence: 0 });
   expect(playbacks).toHaveLength(before);
   expect(await backend.reading()).toEqual({ id, title: "One. Two", chapter: 0 });
+});
+
+test("the sleep timer counts minutes of listening, and pauses at the end of a sentence", async () => {
+  const { backend, playbacks } = backendOf("ready");
+  const told: SleepTimer[] = [];
+  backend.onSleepTimer((timer) => told.push(timer));
+  expect(await backend.sleepTimer()).toEqual({ choice: "off", minutesLeft: null });
+  await openText(backend, "One sentence that is said again and again. ".repeat(1000));
+  await backend.setSleepTimer(15);
+  await backend.play();
+  await vi.advanceTimersByTimeAsync(4.5 * 60_000);
+  await backend.pause();
+  await vi.advanceTimersByTimeAsync(60 * 60_000);
+  expect(await backend.sleepTimer()).toEqual({ choice: 15, minutesLeft: 11 });
+  await backend.play();
+  await vi.advanceTimersByTimeAsync(11 * 60_000);
+  expect(told.map(({ minutesLeft }) => minutesLeft)).toEqual([
+    ...[15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+    null,
+  ]);
+  expect(playbacks.at(-1)).toMatchObject({ state: "paused", positionMs: 0, durationMs: 0 });
+  expect(told.at(-1)).toEqual({ choice: "off", minutesLeft: null });
+});
+
+test("the sleep timer can pause at the end of the chapter, and play goes on into the next", async () => {
+  const { backend, playbacks } = backendOf("library");
+  const { id } = (await entryNamed(backend, "The Lighthouse")) ?? { id: 0 };
+  await backend.open(id);
+  await backend.setSleepTimer("end-of-chapter");
+  await backend.play();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(playbacks.at(-1)).toMatchObject({ state: "paused", chapter: 2, sentence: 0 });
+  expect(await backend.reading()).toMatchObject({ chapter: 2 });
+  expect(await backend.sleepTimer()).toMatchObject({ choice: "off" });
+  await backend.play();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(playbacks.at(-1)).toEqual({ state: "finished" });
 });
 
 test("the place is kept, and shown as how much is left", async () => {

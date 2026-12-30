@@ -6,9 +6,10 @@
 //! sentence, and when each of its words is said.
 //!
 //! It also plays recordings of the voices, through the same output and never at the same
-//! time ([`Player::sample`]).
+//! time ([`Player::sample`]), and can be told to pause by itself ([`Player::set_sleep`]).
 
 pub mod output;
+mod sleep;
 mod speakers;
 
 use std::collections::VecDeque;
@@ -23,6 +24,8 @@ use readaloud_core::speech::{SpeechEngine, Speed, Utterance, WordTiming};
 use readaloud_core::wav::Sound;
 
 pub use output::{Output, OutputError, Silent};
+use sleep::Countdown;
+pub use sleep::{Sleep, SleepTimer};
 pub use speakers::Speakers;
 
 /// How often the player looks at the output. A sentence is noticed to have begun at most
@@ -38,6 +41,9 @@ const REST_AFTER: Duration = Duration::from_secs(30);
 /// After this many sentences in a row that could not be spoken, something is wrong with
 /// more than a sentence, and the player stops and says so.
 const FAILURES_IN_A_ROW: usize = 3;
+/// How much louder the voice gets with every look when it is to be louder again. From the
+/// quietest to its full loudness it takes a quarter of a second: at once, it would crack.
+const LOUDER_BY: f32 = 1.25;
 
 /// Which of the texts it was given the player speaks of. What it reports about one text can
 /// arrive after another was loaded, and this tells them apart.
@@ -49,6 +55,8 @@ pub struct TextId(u64);
 pub struct Line {
     pub text: String,
     pub pause_after_ms: u32,
+    /// Which chapter of the text it is in, by any number that is another one for the next.
+    pub chapter: usize,
 }
 
 /// A sentence that is being heard, or was when the player was paused.
@@ -87,6 +95,9 @@ pub enum Report<'a> {
     Status(TextId, &'a Status),
     /// The recording that sounds now, by the name it was given, or that none does any more.
     Sample(Option<&'a str>),
+    /// The sleep timer, each time another minute of it has begun and when it is set, or that
+    /// it is off: also by itself, when it has done its work.
+    Sleep(Option<SleepTimer>),
 }
 
 /// Why playing stopped by itself, or did not begin.
@@ -109,6 +120,7 @@ enum Command {
     Pause,
     Sample { name: String, sound: Sound, begun: Sender<Result<(), Problem>> },
     StopSample,
+    Sleep(Option<Sleep>),
     RestAfter(Duration),
     Quit,
 }
@@ -191,6 +203,13 @@ impl Player {
         self.send(Command::StopSample);
     }
 
+    /// Has the reading pause by itself, or not any more. In the last minute of a timer the
+    /// voice gets quieter. It stays set through a pause, a jump and another text, until it has
+    /// done its work: the reading is then paused at the sentence that would have come next.
+    pub fn set_sleep(&self, sleep: Option<Sleep>) {
+        self.send(Command::Sleep(sleep));
+    }
+
     /// How long without sound until the speakers are given back, where half a minute is
     /// not what is wanted.
     pub fn rest_after(&self, quiet: Duration) {
@@ -237,6 +256,8 @@ struct Worker<O, L> {
     /// is at has been spoken, which the recording must not: it is ended when sound of the
     /// text is wanted next.
     given_up: Option<Narration>,
+    /// The next sentence, spoken, until it is given to the output. Before a sleep it is not.
+    next: Option<(usize, Utterance)>,
     /// The narration has handed over its last sentence.
     exhausted: bool,
     /// The sentence being heard, or the next one when none is.
@@ -246,6 +267,13 @@ struct Worker<O, L> {
     /// The recording that sounds. The output then has nothing else in it.
     sample: Option<String>,
     failures: usize,
+    sleep: Option<Countdown>,
+    /// The last word on the sleep timer that the listener was told.
+    sleep_told: Option<SleepTimer>,
+    /// The chapter of the sentence that is heard, or that was when the next one is waited for.
+    chapter: usize,
+    /// How loud the output was last told to be.
+    volume: f32,
     rest_after: Duration,
     /// Since when no sound has been wanted while the speakers were held.
     quiet_since: Option<Instant>,
@@ -272,11 +300,16 @@ where
             sounding: VecDeque::new(),
             narration: None,
             given_up: None,
+            next: None,
             exhausted: false,
             at: 0,
             wanted: false,
             sample: None,
             failures: 0,
+            sleep: None,
+            sleep_told: None,
+            chapter: 0,
+            volume: 1.0,
             rest_after: REST_AFTER,
             quiet_since: None,
         }
@@ -297,6 +330,7 @@ where
             self.look();
             self.look_at_sample();
             self.rest();
+            self.tell_sleep();
         }
     }
 
@@ -358,6 +392,10 @@ where
                 let _ = begun.send(self.play_sample(name, sound));
             }
             Command::StopSample => self.stop_sample(),
+            Command::Sleep(sleep) => {
+                let position_ms = self.position_ms();
+                self.sleep = sleep.map(|sleep| Countdown::new(sleep, position_ms));
+            }
         }
     }
 
@@ -382,16 +420,15 @@ where
         self.have_output()?;
         // What was in the output is lost with this, and what is ready behind it comes after
         // it: the text begins again at the sentence it was at.
-        self.sounding.clear();
-        self.given_up = self.narration.take().or(self.given_up.take());
-        self.exhausted = false;
+        self.give_up_narration();
+        self.forget_sounds();
+        self.sample = Some(name);
+        self.set_volume();
         if let Some(output) = self.output.as_mut() {
-            output.clear();
             output.resume();
             output.append(sound.samples, sound.sample_rate);
         }
-        (self.listener)(Report::Sample(Some(&name)));
-        self.sample = Some(name);
+        (self.listener)(Report::Sample(self.sample.as_deref()));
         Ok(())
     }
 
@@ -432,6 +469,7 @@ where
         self.given_up = None;
         self.wanted = true;
         self.failures = 0;
+        self.chapter = self.chapter_of(self.at);
         // It was paused when the listener paused, and stays so through a jump or a new text.
         if let Some(output) = self.output.as_mut() {
             output.resume();
@@ -463,13 +501,26 @@ where
         while self.sounding.len() > waiting {
             let Some(finished) = self.sounding.pop_front() else { break };
             self.at = finished.sentence + 1;
+            if let Some(sleep) = self.sleep.as_mut() {
+                sleep.sentence_ended(finished.duration_ms);
+            }
             if let Some(next) = self.sounding.front() {
                 self.at = next.sentence;
+                // It was given to the output before anybody knew. What is heard of it until
+                // now is the silence it begins with.
+                if self.sleeps_before(next.sentence, 0) {
+                    self.give_up_narration();
+                    self.forget_sounds();
+                    return self.fall_asleep();
+                }
                 let over = self.sounding.len() > waiting;
                 let position_ms = if over { next.duration_ms } else { position_ms };
                 self.set(Status::Playing(Spoken { position_ms, ..next.clone() }));
             }
         }
+
+        // Before anything is given to it, which would begin as loud as the last one was.
+        self.set_volume();
 
         if self.narration.is_none() && !self.exhausted {
             let first = self.sounding.back().map_or(self.at, |last| last.sentence + 1);
@@ -483,6 +534,15 @@ where
             ));
         }
         while self.sounding.len() < SOUNDS_IN_OUTPUT {
+            if let Some((sentence, utterance)) = self.next.take() {
+                let before_ms = self.sounding.iter().map(|sound| u64::from(sound.duration_ms)).sum();
+                if self.sleeps_before(sentence, before_ms) {
+                    self.next = Some((sentence, utterance));
+                    break;
+                }
+                self.give(sentence, utterance);
+                continue;
+            }
             let Some(narration) = &self.narration else { break };
             match narration.next(Duration::ZERO) {
                 Next::NotYet => break,
@@ -494,9 +554,7 @@ where
                     Ok(utterance) if utterance.samples.is_empty() => {}
                     Ok(utterance) => {
                         self.failures = 0;
-                        let pause_ms =
-                            self.lines.get(prepared.sentence).map_or(0, |line| line.pause_after_ms);
-                        self.give(prepared.sentence, utterance, pause_ms);
+                        self.next = Some((prepared.sentence, utterance));
                     }
                     Err(error) => {
                         self.failures += 1;
@@ -510,13 +568,78 @@ where
         }
 
         if self.sounding.is_empty() {
-            if self.exhausted {
+            if let Some((sentence, _)) = self.next {
+                // Only a sleep keeps it from being given.
+                self.at = sentence;
+                self.fall_asleep();
+            } else if self.exhausted {
                 self.wanted = false;
                 self.set(Status::Finished);
+                self.sleep = self.sleep.take().filter(Countdown::outlasts_the_text);
+            } else if self.at < self.lines.len() && self.sleeps_before(self.at, 0) {
+                // The time was over in the last sentence, and the next one is not ready.
+                self.fall_asleep();
             } else {
                 self.set(Status::Preparing { sentence: self.at });
             }
         }
+    }
+
+    /// Whether the reading is to pause where this sentence would begin, which is when
+    /// `before_ms` more have been heard than when the sentence began that is heard now.
+    fn sleeps_before(&self, sentence: usize, before_ms: u64) -> bool {
+        self.sleep.as_ref().is_some_and(|sleep| {
+            sleep.is_over_after(before_ms)
+                || (sleep.ends_with_chapter() && self.chapter_of(sentence) != self.chapter)
+        })
+    }
+
+    /// The timer has done its work: a pause at the sentence that comes next.
+    fn fall_asleep(&mut self) {
+        self.sleep = None;
+        self.wanted = false;
+        self.set(Status::Paused(self.nothing_heard_yet()));
+    }
+
+    /// Tells how many minutes are left when that has changed.
+    fn tell_sleep(&mut self) {
+        let position_ms = self.position_ms();
+        let timer = self.sleep.as_ref().map(|sleep| sleep.timer(position_ms));
+        if timer != self.sleep_told {
+            self.sleep_told = timer;
+            (self.listener)(Report::Sleep(timer));
+        }
+    }
+
+    /// Makes the output as loud as it is to be now: a recording is as loud as it is, and the
+    /// text by the sleep timer.
+    fn set_volume(&mut self) {
+        let position_ms = self.position_ms();
+        let wanted = match &self.sleep {
+            Some(sleep) if self.sample.is_none() => sleep.volume(position_ms),
+            _ => 1.0,
+        };
+        // Nobody hears a jump where nothing sounds.
+        let volume = if self.sounding.is_empty() { wanted } else { wanted.min(self.volume * LOUDER_BY) };
+        if let Some(output) = self.output.as_mut()
+            && volume != self.volume
+        {
+            output.set_volume(volume);
+            self.volume = volume;
+        }
+    }
+
+    /// How far into the sentence being heard the voice is, and 0 when none is heard.
+    fn position_ms(&mut self) -> u32 {
+        match (self.output.as_mut(), self.sounding.front()) {
+            // Between two sounds the output may still tell of the one before.
+            (Some(output), Some(heard)) => position_ms(output.as_mut()).min(heard.duration_ms),
+            _ => 0,
+        }
+    }
+
+    fn chapter_of(&self, sentence: usize) -> usize {
+        self.lines.get(sentence).map_or(self.chapter, |line| line.chapter)
     }
 
     /// Opens the speakers when there are none, or when those there were have gone.
@@ -528,6 +651,7 @@ where
         if self.output.is_none() {
             let output = (self.open)().map_err(|error| Problem::NoSpeakers(error.to_string()))?;
             self.output = Some(output);
+            self.volume = 1.0;
         }
         Ok(())
     }
@@ -548,8 +672,9 @@ where
     }
 
     /// Gives one spoken sentence to the output, with the silence that follows it.
-    fn give(&mut self, sentence: usize, utterance: Utterance, pause_ms: u32) {
+    fn give(&mut self, sentence: usize, utterance: Utterance) {
         let Some(output) = self.output.as_mut() else { return };
+        let pause_ms = self.lines.get(sentence).map_or(0, |line| line.pause_after_ms);
         let Utterance { mut samples, sample_rate, words, .. } = utterance;
         let silence = u64::from(self.speed.shorten(pause_ms)) * u64::from(sample_rate) / 1000;
         samples.resize(samples.len() + usize::try_from(silence).unwrap_or(0), 0.0);
@@ -569,14 +694,24 @@ where
     /// Throws away what was made ready, in the output and behind it. `at` stays. A recording
     /// is not of the text, and goes on.
     fn forget_sounds(&mut self) {
+        let position_ms = self.position_ms();
+        if let Some(sleep) = self.sleep.as_mut() {
+            sleep.sentence_left(position_ms);
+        }
         if let Some(output) = self.output.as_mut()
             && self.sample.is_none()
         {
             output.clear();
         }
         self.sounding.clear();
+        self.next = None;
         self.narration = None;
         self.exhausted = false;
+    }
+
+    /// Before the sounds are forgotten where that must not wait.
+    fn give_up_narration(&mut self) {
+        self.given_up = self.narration.take().or(self.given_up.take());
     }
 
     fn nothing_heard_yet(&self) -> Spoken {
@@ -593,6 +728,9 @@ where
     }
 
     fn set(&mut self, status: Status) {
+        if let Status::Playing(heard) = &status {
+            self.chapter = self.chapter_of(heard.sentence);
+        }
         if status == self.status {
             return;
         }

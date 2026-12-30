@@ -27,7 +27,9 @@ use tauri::ipc::{Invoke, Request};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, State};
 
 use check::PageSeen;
-use contract::{Document, Entry, Event, Library, Place, Playback, Problem, Reading, Setup, Voice};
+use contract::{
+    Document, Entry, Event, Library, Place, Playback, Problem, Reading, Setup, SleepChoice, SleepTimer, Voice,
+};
 use session::{Places, Session};
 use shelf::LibraryPlace;
 
@@ -155,6 +157,16 @@ fn playback(session: Held<'_>) -> Playback {
     session.playback()
 }
 
+#[tauri::command]
+fn sleep_timer(session: Held<'_>) -> SleepTimer {
+    session.sleep_timer()
+}
+
+#[tauri::command]
+fn set_sleep_timer(session: Held<'_>, choice: SleepChoice) -> Result<(), Problem> {
+    session.set_sleep_timer(choice)
+}
+
 /// A lock that another thread panicked while holding still holds what it held, and what is
 /// kept in the app's locks is valid at every moment: carry on with it.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -218,7 +230,9 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         reading,
         play,
         pause,
-        playback
+        playback,
+        sleep_timer,
+        set_sleep_timer
     ]
 }
 
@@ -235,6 +249,7 @@ pub fn run() -> Result<(), tauri::Error> {
                     Event::Reading(reading) => handle.emit("reading", reading),
                     Event::Playback(playback) => handle.emit("playback", playback),
                     Event::Sample(voice) => handle.emit("sample", voice),
+                    Event::SleepTimer(timer) => handle.emit("sleep-timer", timer),
                 };
             });
             let session = Session::start(places(app.handle(), report.is_some())?, tell)?;

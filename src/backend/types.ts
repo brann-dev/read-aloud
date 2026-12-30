@@ -20,6 +20,23 @@ export type Voice = {
 export const SPEEDS = [0.8, 1, 1.2, 1.5, 1.75, 2] as const;
 export type Speed = (typeof SPEEDS)[number];
 
+/**
+ * What the sleep timer can be set to: minutes of listening, or the end of the chapter that is
+ * being read.
+ */
+export const SLEEP_CHOICES = ["off", 15, 30, 45, 60, "end-of-chapter"] as const;
+export type SleepChoice = (typeof SLEEP_CHOICES)[number];
+
+export type SleepTimer = {
+  /** What it was set to, and "off" again once the reading has paused because of it. */
+  choice: SleepChoice;
+  /**
+   * How many minutes are left, with the one that has begun counted whole: 1 in the last, in
+   * which the voice gets quieter. Null unless `choice` is a number.
+   */
+  minutesLeft: number | null;
+};
+
 /** Something went wrong. The screens choose the words from `kind`; `detail` is for a report. */
 export type Problem = {
   kind:
@@ -251,44 +268,59 @@ export interface Backend {
   pause(): Promise<void>;
   playback(): Promise<Playback>;
   onPlayback(listener: (playback: Playback) => void): Unsubscribe;
+
+  /** It is off at every start. */
+  sleepTimer(): Promise<SleepTimer>;
+  /**
+   * When the minutes are over the reading pauses at the end of the sentence that is being said,
+   * and with "end-of-chapter" where the chapter ends. It is then `paused` at the sentence that
+   * comes next, and the timer is off. Only listening counts: it stays as it is through a pause,
+   * a sample and a change of document. Choosing the same minutes again begins them anew. What
+   * it was set to comes through `onSleepTimer`.
+   */
+  setSleepTimer(choice: SleepChoice): Promise<void>;
+  /** When it was set, when another minute has begun, and when it is off again. */
+  onSleepTimer(listener: (timer: SleepTimer) => void): Unsubscribe;
 }
 
 /**
  * How the Tauri backend is reached. Commands take and return the types above as JSON. One
  * that is refused rejects with a `Problem`.
  *
- * | Backend     | Command       | Arguments                              |
- * | ----------- | ------------- | -------------------------------------- |
- * | setup       | `setup`       |                                        |
- * | startSetup  | `start_setup` |                                        |
- * | voices      | `voices`      |                                        |
- * | voice       | `voice`       |                                        |
- * | setVoice    | `set_voice`   | `{ id }`                               |
- * | sample      | `sample`      | `{ id }`                               |
- * | stopSample  | `stop_sample` |                                        |
- * | speed       | `speed`       |                                        |
- * | setSpeed    | `set_speed`   | `{ speed }`                            |
- * | library     | `library`     |                                        |
- * | addText     | `add_text`    | `{ text }` or `{ text, title }`        |
- * | addStory    | `add_story`   |                                        |
- * | addFile     | `add_file`    | the bytes, and a header `name` (below) |
- * | addLink     | `add_link`    | `{ url }`                              |
- * | retry       | `retry`       | `{ id }`                               |
- * | rename      | `rename`      | `{ id, title }`                        |
- * | remove      | `remove`      | `{ id }`                               |
- * | open        | `open`        | `{ id }`                               |
- * | view        | `view`        | `{ id }` or `{ id, chapter }`          |
- * | reading     | `reading`     |                                        |
- * | play        | `play`        | `{ place }` or `{}`                    |
- * | pause       | `pause`       |                                        |
- * | playback    | `playback`    |                                        |
+ * | Backend       | Command           | Arguments                              |
+ * | ------------- | ----------------- | -------------------------------------- |
+ * | setup         | `setup`           |                                        |
+ * | startSetup    | `start_setup`     |                                        |
+ * | voices        | `voices`          |                                        |
+ * | voice         | `voice`           |                                        |
+ * | setVoice      | `set_voice`       | `{ id }`                               |
+ * | sample        | `sample`          | `{ id }`                               |
+ * | stopSample    | `stop_sample`     |                                        |
+ * | speed         | `speed`           |                                        |
+ * | setSpeed      | `set_speed`       | `{ speed }`                            |
+ * | library       | `library`         |                                        |
+ * | addText       | `add_text`        | `{ text }` or `{ text, title }`        |
+ * | addStory      | `add_story`       |                                        |
+ * | addFile       | `add_file`        | the bytes, and a header `name` (below) |
+ * | addLink       | `add_link`        | `{ url }`                              |
+ * | retry         | `retry`           | `{ id }`                               |
+ * | rename        | `rename`          | `{ id, title }`                        |
+ * | remove        | `remove`          | `{ id }`                               |
+ * | open          | `open`            | `{ id }`                               |
+ * | view          | `view`            | `{ id }` or `{ id, chapter }`          |
+ * | reading       | `reading`         |                                        |
+ * | play          | `play`            | `{ place }` or `{}`                    |
+ * | pause         | `pause`           |                                        |
+ * | playback      | `playback`        |                                        |
+ * | sleepTimer    | `sleep_timer`     |                                        |
+ * | setSleepTimer | `set_sleep_timer` | `{ choice }`                           |
  *
  * A file is sent as the raw body of the call, since as JSON every byte would be a number
  * written out, and a body that comes as JSON is refused. Its name goes in the header,
  * percent-encoded because a header can only hold ASCII.
  *
  * Events: `setup` carries a `Setup`, `library` a `Library`, `reading` a `Reading` or null,
- * `playback` a `Playback`, `sample` a voice's id or null.
+ * `playback` a `Playback`, `sample` a voice's id or null, `sleep-timer` a `SleepTimer`.
  */
 export const TAURI_EVENTS = {
   setup: "setup",
@@ -296,4 +328,5 @@ export const TAURI_EVENTS = {
   reading: "reading",
   playback: "playback",
   sample: "sample",
+  sleepTimer: "sleep-timer",
 } as const;
