@@ -532,13 +532,13 @@ fn what_is_too_large_or_not_what_it_should_be_is_refused() {
         phone.address
     )
     .unwrap();
-    let chunk = format!("4000\r\n{}\r\n", " ".repeat(0x4000));
-    for _ in 0..8 {
-        // It may be closed by now.
-        let _ = chunked.write_all(chunk.as_bytes());
-    }
+    // As much as there may be, and one byte more. Nothing after that: what a server leaves
+    // unread when it closes can take its last answer with it.
+    let most = format!("4000\r\n{}\r\n", " ".repeat(0x4000)).repeat(4);
+    chunked.write_all(most.as_bytes()).unwrap();
+    chunked.write_all(b"1\r\n \r\n").unwrap();
     assert_eq!(read_head(&mut BufReader::new(chunked)).status, 413);
-    let header = "x".repeat(20_000);
+    let header = "x".repeat(16 * 1024);
     assert_eq!(phone.get("/", &[("X-Large", &header)]).status, 431);
 }
 

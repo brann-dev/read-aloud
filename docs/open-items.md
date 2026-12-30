@@ -60,3 +60,7 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     With a VPN that takes all traffic the picture has the VPN's address, which no phone reaches.
 18. **Speech that is kept outlives the document.** Removing a document leaves its sentences in the
     cache folder until others need the room.
+19. **It is on in every network.** Once turned on, "Listen on my phone" also answers in a café's or
+    a hotel's Wi-Fi when the computer is taken there: the screens to anybody, and everything else
+    only to phones that were let in. Tying it to the network it was turned on in needs a way to
+    know a network again, which is another one on each system.

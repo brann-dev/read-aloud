@@ -64,16 +64,12 @@ pub fn save_json(path: &Path, value: &impl Serialize) -> Result<(), SaveError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("readaloud-settings-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder.join("deeper").join("settings.json")
-    }
+    use crate::testing::Folder;
 
     #[test]
     fn what_is_saved_is_read_back() {
-        let path = scratch("round");
+        let folder = Folder::new("settings-round");
+        let path = folder.path().join("deeper").join("settings.json");
         let settings = Settings { voice: "bf_emma".to_string(), speed: Speed::try_from(1.2).unwrap() };
         settings.save(&path).expect("saved");
         assert_eq!(Settings::read(&path), settings);
@@ -81,7 +77,8 @@ mod tests {
 
     #[test]
     fn a_missing_or_broken_file_gives_the_defaults() {
-        let path = scratch("broken");
+        let folder = Folder::new("settings-broken");
+        let path = folder.path().join("deeper").join("settings.json");
         assert_eq!(Settings::read(&path), Settings::default());
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "{ not json").unwrap();
