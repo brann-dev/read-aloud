@@ -138,10 +138,10 @@ fn mings() -> Vec<OneVoice> {
         voice((id, name), accent, None, speaker, gain, VoiceSource::BuiltIn(built_in.to_string()))
     };
     vec![
-        of("mg_george", "George", British, Man, 0.0, "UK_George"),
-        of("mg_emma", "Emma", American, Woman, 0.0, "US_Emma"),
-        of("mg_charlotte", "Charlotte", British, Woman, 0.0, "UK_Charlotte"),
-        of("mg_james", "James", American, Man, 0.0, "US_James"),
+        of("mg_george", "George", British, Man, 3.2, "UK_George"),
+        of("mg_emma", "Emma", American, Woman, 2.8, "US_Emma"),
+        of("mg_charlotte", "Charlotte", British, Woman, 3.5, "UK_Charlotte"),
+        of("mg_james", "James", American, Man, 5.3, "US_James"),
     ]
 }
 
@@ -166,15 +166,15 @@ fn qwens() -> Vec<OneVoice> {
         voice((id, name), accent, origin, speaker, gain, from)
     };
     vec![
-        of("qw_arthur", "Arthur", British, None, Man, 0.0, recording!("arthur")),
-        of("qw_laurel", "Laurel", American, None, Woman, 0.0, recording!("laurel")),
-        of("qw_tom", "Tom", British, None, Man, 0.0, recording!("tom")),
-        of("qw_nora", "Nora", British, Some(Ireland), Woman, 0.0, recording!("nora")),
-        of("qw_beatrice", "Beatrice", British, None, Woman, 0.0, recording!("beatrice")),
-        of("qw_angus", "Angus", British, Some(Scotland), Man, 0.0, recording!("angus")),
-        of("qw_maeve", "Maeve", British, Some(Ireland), Woman, 0.0, recording!("maeve")),
-        of("qw_alfie", "Alfie", British, None, Man, 0.0, recording!("alfie")),
-        of("qw_bram", "Bram", British, None, Man, 0.0, recording!("bram")),
+        of("qw_arthur", "Arthur", British, None, Man, -0.4, recording!("arthur")),
+        of("qw_laurel", "Laurel", American, None, Woman, 1.8, recording!("laurel")),
+        of("qw_tom", "Tom", British, None, Man, 2.7, recording!("tom")),
+        of("qw_nora", "Nora", British, Some(Ireland), Woman, 3.2, recording!("nora")),
+        of("qw_beatrice", "Beatrice", British, None, Woman, -1.5, recording!("beatrice")),
+        of("qw_angus", "Angus", British, Some(Scotland), Man, 7.3, recording!("angus")),
+        of("qw_maeve", "Maeve", British, Some(Ireland), Woman, 4.0, recording!("maeve")),
+        of("qw_alfie", "Alfie", British, None, Man, 1.0, recording!("alfie")),
+        of("qw_bram", "Bram", British, None, Man, -1.3, recording!("bram")),
     ]
 }
 
