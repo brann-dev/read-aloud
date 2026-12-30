@@ -5,6 +5,7 @@
 //!     readaloud speak [--voice ID] [--speed N] [--out FILE.wav] [--words] [--loudness DB] TEXT
 //!     readaloud speak [...] --file TEXT_FILE
 //!     readaloud play [--voice ID] [--speed N] (TEXT | --file TEXT_FILE)     through the speakers
+//!     readaloud wait [--voice ID] [--speed N] (TEXT | --file TEXT_FILE)     how long until it speaks
 //!
 //! The voices are kept in `vendor/models` of this repository, or in the folder named by
 //! READALOUD_MODELS. ONNX Runtime is the library that `scripts/fetch-onnxruntime.mjs`
@@ -15,7 +16,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::Instant;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
 
 use readaloud_core::loudness::{loudness, peak};
 use readaloud_core::models::{self, Go};
@@ -24,7 +26,7 @@ use readaloud_core::speech::kokoro::{Fallbacks, Kokoro, KokoroFiles};
 use readaloud_core::speech::{SpeechEngine, Speed, Utterance};
 use readaloud_core::text::Passage;
 use readaloud_core::wav::{self, Sound};
-use readaloud_player::{Line, Output, Player, Report, Speakers, Status};
+use readaloud_player::{Line, Output, Player, Report, Silent, Speakers, Status};
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -33,6 +35,7 @@ fn main() -> ExitCode {
         Some("voices") => voices(),
         Some("speak") => speak(&arguments[1..]),
         Some("play") => play(&arguments[1..]),
+        Some("wait") => wait(&arguments[1..]),
         _ => Err(USAGE.to_string()),
     };
     match result {
@@ -47,7 +50,8 @@ fn main() -> ExitCode {
 const USAGE: &str = "usage: readaloud fetch | voices
        readaloud speak [--voice ID] [--speed N] [--out FILE.wav] [--words] [--loudness DB]
                        (TEXT | --file FILE)
-       readaloud play [--voice ID] [--speed N] (TEXT | --file FILE)";
+       readaloud play [--voice ID] [--speed N] (TEXT | --file FILE)
+       readaloud wait [--voice ID] [--speed N] (TEXT | --file FILE)";
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
@@ -163,16 +167,10 @@ fn options(arguments: &[String]) -> Result<Options, String> {
 fn play(arguments: &[String]) -> Result<(), String> {
     let Options { voice, speed, passage, .. } = options(arguments)?;
     let engine = Arc::new(engine()?);
-    let lines: Vec<Line> = (passage.sentences().iter())
-        .map(|sentence| Line {
-            text: passage.sentence_text(sentence).to_string(),
-            pause_after_ms: 0,
-            chapter: 0,
-        })
-        .collect();
+    let lines = lines(&passage);
     let texts: Vec<String> = lines.iter().map(|line| line.text.clone()).collect();
 
-    let (tell, heard) = std::sync::mpsc::channel();
+    let (tell, heard) = channel();
     let open = || Speakers::open().map(|speakers| Box::new(speakers) as Box<dyn Output>);
     let player = Player::start(open, voice, move |report: Report<'_>| {
         if let Report::Status(_, status) = report {
@@ -197,6 +195,98 @@ fn play(arguments: &[String]) -> Result<(), String> {
             Status::Idle | Status::Paused(_) => {}
         }
     }
+    Ok(())
+}
+
+fn lines(passage: &Passage) -> Vec<Line> {
+    let line =
+        |sentence| Line { text: passage.sentence_text(sentence).to_string(), pause_after_ms: 0, chapter: 0 };
+    passage.sentences().iter().map(line).collect()
+}
+
+/// How often each wait is measured. The one in the middle is given.
+const TRIES: usize = 5;
+/// The time between two presses of somebody who skips quickly.
+const PRESS_EVERY: Duration = Duration::from_millis(250);
+
+/// Says how long somebody would wait from Play to the first sound, for each sentence, and after
+/// three quick skips over the longest of them. Nothing is heard.
+fn wait(arguments: &[String]) -> Result<(), String> {
+    let Options { voice, speed, passage, .. } = options(arguments)?;
+    let (tell, heard) = channel();
+    let open = || Ok(Box::new(Silent::new(1.0)) as Box<dyn Output>);
+    let player = Player::start(open, voice, move |report: Report<'_>| {
+        if let Report::Status(_, status) = report {
+            let _ = tell.send((Instant::now(), status.clone()));
+        }
+    });
+    player.set_engine(Arc::new(engine()?));
+    player.set_speed(speed);
+
+    let lines = lines(&passage);
+    let words = |line: &Line| line.text.split_whitespace().count();
+    println!("words  from Play to the first sound");
+    for line in &lines {
+        let waited = in_the_middle(|| {
+            player.load(vec![line.clone()], 0);
+            let asked = Instant::now();
+            player.play(None);
+            let begun = until_heard(&heard, 0)?;
+            stop(&player, &heard)?;
+            Ok(begun - asked)
+        })?;
+        println!("{:5}  {:.2} s", words(line), waited.as_secs_f64());
+    }
+
+    let Some(longest) = (0..lines.len()).max_by_key(|&line| words(&lines[line])) else { return Ok(()) };
+    if longest > 0 && longest + 1 < lines.len() {
+        let waited = in_the_middle(|| {
+            player.load(lines.clone(), longest);
+            player.play(None);
+            for step in [longest - 1, longest] {
+                std::thread::sleep(PRESS_EVERY);
+                player.play(Some(step));
+            }
+            std::thread::sleep(PRESS_EVERY);
+            let asked = Instant::now();
+            player.play(Some(longest + 1));
+            let begun = until_heard(&heard, longest + 1)?;
+            stop(&player, &heard)?;
+            Ok(begun - asked)
+        })?;
+        println!(
+            "after three quick skips over the one of {} words, to one of {}: {:.2} s",
+            words(&lines[longest]),
+            words(&lines[longest + 1]),
+            waited.as_secs_f64()
+        );
+    }
+    Ok(())
+}
+
+fn in_the_middle(measure: impl Fn() -> Result<Duration, String>) -> Result<Duration, String> {
+    let mut tries = (0..TRIES).map(|_| measure()).collect::<Result<Vec<_>, _>>()?;
+    tries.sort_unstable();
+    tries.get(TRIES / 2).copied().ok_or_else(|| "nothing was measured".to_string())
+}
+
+fn until_heard(heard: &Receiver<(Instant, Status)>, sentence: usize) -> Result<Instant, String> {
+    for (at, status) in heard {
+        match status {
+            Status::Playing(spoken) if spoken.sentence == sentence => return Ok(at),
+            Status::Failed { problem, .. } => return Err(problem.to_string()),
+            _ => {}
+        }
+    }
+    Err("the player has ended".to_string())
+}
+
+/// Takes the text away, and waits until nothing is said about it any more and the engine has
+/// nothing left to do for it.
+fn stop(player: &Player, heard: &Receiver<(Instant, Status)>) -> Result<(), String> {
+    player.load(Vec::new(), 0);
+    heard.iter().find(|(_, status)| *status == Status::Idle).ok_or("the player has ended")?;
+    std::thread::sleep(PRESS_EVERY);
     Ok(())
 }
 
