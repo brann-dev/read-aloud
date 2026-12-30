@@ -4,7 +4,7 @@ use readaloud_core::levels::BETTER;
 use readaloud_core::speech::kokoro;
 use sha2::{Digest as _, Sha256};
 
-use crate::contract::{Playback, Quality as Told, SavingState as Saved, Setup};
+use crate::contract::{Place, Playback, Quality as Told, SavingState as Saved, Setup};
 use crate::testing::{Fake, Folder, Shop, Stage, level, stage_with};
 
 use super::*;
@@ -78,6 +78,15 @@ impl Desk {
         self.until(id, |event| matches!(event, Event::Quality(quality) if quality.using == id))
     }
 
+    /// Until this engine has spoken again, and a sentence of it plays. The window is told of it only
+    /// where something has changed, and in either order with the level.
+    fn until_reading_with(&self, engine: &Arc<Fake>, said: usize, sentence: usize) {
+        self.wait("it to read on", |desk| {
+            engine.said().len() > said
+                && matches!(desk.session.playback(), Playback::Playing(spoken) if spoken.place == Place { chapter: 0, sentence })
+        });
+    }
+
     fn read(&self, text: &str) {
         let id = self.session.add_text(text.to_string(), None).unwrap().id;
         self.session.open(id).unwrap();
@@ -129,7 +138,7 @@ fn one_that_is_chosen_is_fetched_and_reads_on_at_the_same_sentence_and_at_the_ne
         let seen = desk.until_using(BETTER);
         assert_eq!(told(&seen).last().unwrap().next, None);
         assert_eq!(desk.shop.asked.lock().unwrap().len(), 1);
-        let seen = desk.until_playing(0, 1);
+        desk.until_reading_with(&desk.better, 0, 1);
         assert!(!seen.iter().any(|event| matches!(event, Event::Playback(Playback::Paused(_)))), "{seen:?}");
         assert_eq!(desk.session.speech_id(), "fine");
         assert_eq!(desk.better.said().first().map(String::as_str), Some("Two."));
@@ -173,14 +182,16 @@ fn an_engine_that_does_not_speak_any_more_is_let_go() {
     desk.read(&"Some words. ".repeat(20));
     desk.until_playing(0, 0);
     for _ in 0..2 {
+        let said = desk.better.said().len();
         desk.session.choose_quality(BETTER).unwrap();
         desk.until_using(BETTER);
-        desk.until_playing(0, 0);
+        desk.until_reading_with(&desk.better, said, 0);
         desk.session.try_quality();
         assert!(Arc::strong_count(&desk.better) > nobody_has_it);
+        let said = desk.standard.said().len();
         desk.session.choose_quality(STANDARD).unwrap();
         desk.until_using(STANDARD);
-        desk.until_playing(0, 0);
+        desk.until_reading_with(&desk.standard, said, 0);
         // It is hundreds of megabytes.
         desk.wait("it to be let go", |_| Arc::strong_count(&desk.better) == nobody_has_it);
     }
@@ -252,7 +263,7 @@ fn removing_the_one_that_speaks_gives_its_room_back_and_the_standard_one_reads_o
     desk.session.remove_quality(BETTER).unwrap();
     assert!(!has(&folder, "better/voice.bin"));
     assert_eq!((desk.session.quality().using, desk.state()), (STANDARD, LevelState::Absent));
-    desk.until_playing(0, 0);
+    desk.until_reading_with(&desk.standard, 0, 0);
     assert_eq!(desk.standard.said().first().map(String::as_str), Some("One."));
     drop(desk);
     assert_eq!(self::desk(&folder).session.quality().using, STANDARD);
@@ -371,6 +382,7 @@ fn a_document_is_saved_in_the_level_it_was_begun_in_and_carried_on_in_it() {
         assert_eq!((replaced.voices, replaced.levels), (vec!["af_heart".to_string()], vec![STANDARD]));
         desk.better.think(true);
         desk.session.begin_saving(id).unwrap();
+        desk.wait("a sentence to be begun", |_| !desk.better.said().is_empty());
         desk.session.close();
     }
     let desk = desk(&folder);

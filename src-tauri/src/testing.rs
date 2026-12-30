@@ -11,7 +11,10 @@ use std::time::{Duration, Instant};
 
 use readaloud_core::levels::{Cost, Level, STANDARD};
 use readaloud_core::models::Asset;
-use readaloud_core::speech::{SpeechEngine, SpeechError, Speed, Utterance, Voice, WordTiming, kokoro};
+use readaloud_core::speech::{
+    Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, WordTiming, kokoro,
+    speak_unless_stopped,
+};
 use readaloud_player::{Output, OutputError, Silent};
 
 use crate::contract::{Event, Place, Playback, Tell};
@@ -27,9 +30,9 @@ const PATIENCE: Duration = Duration::from_secs(20);
 pub struct Fake {
     /// What it calls itself, where that is not "fake".
     name: Option<&'static str>,
-    /// While this is true it is still thinking, and answers nobody.
+    /// While this is true it is still thinking, and answers nobody. It leaves off when it is told to.
     thinking: Mutex<bool>,
-    answered: Condvar,
+    answered: Arc<Condvar>,
     said: Mutex<Vec<String>>,
 }
 
@@ -59,16 +62,52 @@ impl SpeechEngine for Fake {
     fn voices(&self) -> &[Voice] {
         &[]
     }
-    fn speak(&self, text: &str, _voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
-        self.said.lock().unwrap().push(text.to_string());
-        drop(self.answered.wait_while(self.thinking.lock().unwrap(), |thinking| *thinking).unwrap());
+    fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
+        speak_unless_stopped(self, text, voice, speed, &Stop::default())
+    }
+    fn begin<'a>(
+        &'a self,
+        text: &str,
+        _voice: &str,
+        speed: Speed,
+    ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
+        Ok(Box::new(Sentence { fake: self, text: Some(text.to_string()), speed }))
+    }
+}
+
+struct Sentence<'a> {
+    fake: &'a Fake,
+    text: Option<String>,
+    speed: Speed,
+}
+
+impl Speaking for Sentence<'_> {
+    fn next(&mut self, _patience: Duration, stop: &Stop) -> Result<Option<Piece>, SpeechError> {
+        let Self { fake, speed, .. } = *self;
+        let Some(text) = self.text.take() else { return Ok(None) };
+        fake.said.lock().unwrap().push(text.clone());
+        let answered = fake.answered.clone();
+        stop.during(
+            move || answered.notify_all(),
+            || {
+                let mut thinking = fake.thinking.lock().unwrap();
+                while *thinking && !stop.is_asked() {
+                    // Not for ever: it may be stopped just before it waits.
+                    thinking = fake.answered.wait_timeout(thinking, Duration::from_millis(5)).unwrap().0;
+                }
+            },
+        );
+        if stop.is_asked() {
+            return Err(SpeechError::Stopped);
+        }
         let length = speed.shorten(u32::try_from(text.len()).unwrap() * 1000);
-        Ok(Utterance {
+        let utterance = Utterance {
             samples: vec![0.1; length as usize],
             sample_rate: 1000,
             words: vec![WordTiming { text: 0..text.len(), start_ms: 0, end_ms: length }],
             skipped: Vec::new(),
-        })
+        };
+        Ok(Some(Piece { utterance, rest_ms: None }))
     }
 }
 
