@@ -554,3 +554,89 @@ fn the_licences_begin_with_what_the_lgpl_asks_for() {
     assert!(first.contains("GNU Lesser General Public License, version 3"));
     assert!(text.contains("END OF TERMS AND CONDITIONS"));
 }
+
+fn own(word: &str, said: &str) -> OwnWord {
+    OwnWord { word: word.to_string(), said: said.to_string() }
+}
+
+#[test]
+fn a_word_is_said_as_the_person_wants_it_also_at_the_next_start() {
+    let folder = Folder::new("words");
+    {
+        let stage = stage(&folder);
+        assert_eq!(stage.session.own_words().unwrap(), []);
+        stage.session.set_own_word(" Saoirse ", "SUR-sha", None).unwrap();
+        stage.session.set_own_word("Nguyn", "win", None).unwrap();
+        stage.session.set_own_word("Nguyen", "win", Some("Nguyn")).unwrap();
+        let words = [own("Nguyen", "win"), own("Saoirse", "SUR-sha")];
+        stage.until("the list", |event| matches!(event, Event::OwnWords(list) if *list == words));
+        assert_eq!(stage.session.own_words().unwrap(), words);
+    }
+    let stage = stage(&folder);
+    assert_eq!(stage.session.manner("Mr. Nguyen spoke."), "Nguyen\twin\n");
+    assert_eq!(stage.session.manner("Nobody spoke."), "");
+    stage.session.forget_own_word("Nguyen").unwrap();
+    assert_eq!(stage.session.manner("Mr. Nguyen spoke."), "");
+    assert_eq!(stage.session.own_words().unwrap(), [own("Saoirse", "SUR-sha")]);
+}
+
+#[test]
+fn what_is_no_word_or_cannot_be_said_is_refused_with_the_reason() {
+    let folder = Folder::new("words-refused");
+    let stage = stage(&folder);
+    for (word, said, kind) in [
+        ("", "win", ProblemKind::NoWord),
+        ("?!", "win", ProblemKind::NoWord),
+        ("Nguyen", " ", ProblemKind::NoSpelling),
+        ("Nguyen", "\u{30a6}\u{30a3}\u{30f3}", ProblemKind::NoSpelling),
+        ("Nguyen", &"win ".repeat(40), ProblemKind::Other),
+    ] {
+        assert_eq!(stage.session.set_own_word(word, said, None).unwrap_err().kind, kind, "{word} {said}");
+    }
+    assert_eq!(stage.session.hear_spelled("123").unwrap_err().kind, ProblemKind::NoSpelling);
+    assert_eq!(stage.session.own_words().unwrap(), []);
+}
+
+#[test]
+fn a_sentence_that_is_heard_is_said_again_when_a_word_in_it_is_said_otherwise() {
+    let folder = Folder::new("words-now");
+    let stage = stage(&folder);
+    let id = stage.session.add_text("Ruth came. One. Two.".to_string(), None).unwrap().id;
+    stage.session.open(id).unwrap();
+    stage.session.play(None);
+    stage.until_playing(0, 0);
+    stage.wait("what comes next", |stage| stage.engine.said().len() == 3);
+    stage.forward(3000);
+    stage.session.set_own_word("Nobody", "no-body", None).unwrap();
+    stage.session.set_own_word("Ruth", "rooth", None).unwrap();
+    stage.wait("the sentence again", |stage| stage.engine.said().len() == 6);
+    assert_eq!(stage.engine.said(), ["Ruth came.", "One.", "Two.", "Ruth came.", "One.", "Two."]);
+    let seen = stage.until_playing(0, 0);
+    let Some(Event::Playback(Playback::Playing(heard))) = seen.last() else { unreachable!() };
+    assert_eq!(heard.position_ms, 0);
+}
+
+#[test]
+fn a_spelling_is_heard_before_it_is_kept_and_what_is_read_pauses_for_it() {
+    let folder = Folder::new("words-hear");
+    let stage = stage(&folder);
+    let id = stage.session.add_text("One. Two.".to_string(), None).unwrap().id;
+    stage.session.open(id).unwrap();
+    stage.session.play(None);
+    stage.until_playing(0, 0);
+    stage.session.hear_spelled("SUR-sha").unwrap();
+    let seen = stage.until("it to sound", |event| *event == Event::Sample(Some("SUR-sha".to_string())));
+    assert!(seen.iter().any(|event| matches!(event, Event::Playback(Playback::Paused(_)))));
+    assert_eq!(stage.session.own_words().unwrap(), []);
+    stage.session.stop_sample();
+    stage.until("it to end", |event| *event == Event::Sample(None));
+}
+
+#[test]
+fn nothing_can_be_heard_before_the_voices_are_there_and_a_word_can_be_kept() {
+    let folder = Folder::new("words-early");
+    let stage = stage_without_voices(&folder);
+    assert_eq!(stage.session.hear_spelled("win").unwrap_err().kind, ProblemKind::Other);
+    stage.session.set_own_word("Nguyen", "win", None).unwrap();
+    assert_eq!(stage.session.own_words().unwrap(), [own("Nguyen", "win")]);
+}

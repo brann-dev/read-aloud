@@ -15,9 +15,6 @@ const FOLDER = "src-tauri/resources/samples";
 // samples are heard one right after another.
 const LOUDNESS = "-21";
 const line = (name) => `Hello, I'm ${name}. This is how I sound when I read to you.`;
-// The names that no dictionary has, and that the guess from their spelling gets wrong: the
-// sounds are given with them.
-const SAID = { Nicole: "[Nicole](/nɪkˈOl/)", Fenrir: "[Fenrir](/fˈɛnɹɪɹ/)" };
 
 // As in crates/core/src/levels.rs.
 const LEVELS = ["standard", "better"];
@@ -41,7 +38,7 @@ for (const level of levels) {
   for (const [id, name] of voices) {
     const file = `${FOLDER}/${level === "standard" ? id : `${level}-${id}`}.wav`;
     const how = ["--level", level, "--voice", id, "--loudness", LOUDNESS];
-    readaloud("speak", ...how, "--out", file, line(SAID[name] ?? name));
+    readaloud("speak", ...how, "--out", file, line(name));
     // Speech, and about four seconds of it.
     execFileSync("node", ["scripts/check-wav.mjs", file, "3", "6"], { stdio: "inherit" });
   }

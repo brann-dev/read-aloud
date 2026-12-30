@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How words are said · Read Aloud (desk)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Written by tools/build.py. Each state is a template; state.js shows the one in ?state=NAME. -->
+
+<svg width="0" height="0" class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 4.6v14.8a.9.9 0 0 0 1.4.8l11-7.4a.95.95 0 0 0 0-1.6l-11-7.4a.9.9 0 0 0-1.4.8z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4.4" height="15" rx="1" fill="currentColor"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 28 24"><path d="M12.5 5 5.5 12l7 7M6 12h17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-next" viewBox="0 0 28 24"><path d="M15.5 5l7 7-7 7M22 12H5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-again" viewBox="0 0 24 24"><path d="M5.2 9.5A7.5 7.5 0 1 1 4.5 13M5 4.5v5h5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19.5 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 6.8v6.4M12 16.9v.1" fill="none" stroke="var(--on-alert)" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-paper" viewBox="0 0 24 24"><path d="M6 3h8.5L19 7.5V21H6zM14 3v5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pointer" viewBox="0 0 24 24"><path d="M5 3l14 8.5-6.3 1.3L9.5 19z" fill="var(--ink)" stroke="var(--page)" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+</svg>
+
+<template data-state="empty" data-title="Nothing written yet">
+  <div class="desk pane-page">
+    <nav class="library" aria-label="Library">
+      <header class="library-head"><span class="wordmark">Read <mark>Aloud</mark></span><button class="btn add" data-go="add.html?state=sheet"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg>Add</button><p class="hint">or drop a file anywhere</p></header>
+      <div class="library-scroll"><ul class="rows" role="list">
+        <li class="row is-open">
+          <button class="row-main" aria-current="true">
+            <span class="line"><span class="row-title">The Lighthouse Keeper’s Notebook</span><span class="row-length">6 min</span></span>
+            <span class="line"><span class="row-from">Pasted text</span><span class="row-status">2 min left</span></span>
+          </button>
+          <span class="rule" style="--done:0.670"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">How to Sharpen a Chef’s Knife</span><span class="row-length">11 min</span></span>
+            <span class="line"><span class="row-from">seriouseats.com</span><span class="row-status">Not started</span></span>
+          </button>
+          <span class="rule" style="--done:0.000"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Middlemarch</span><span class="row-length">31 h 20 min</span></span>
+            <span class="line"><span class="row-from">EPUB, George Eliot</span><span class="row-status">Chapter 4 of 86</span></span>
+          </button>
+          <span class="rule" style="--done:0.034"></span>
+        </li>
+        <li class="row is-finished">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Tenancy agreement 2026</span><span class="row-length">24 min</span></span>
+            <span class="line"><span class="row-from">PDF</span><span class="row-status">Finished</span></span>
+          </button>
+          <span class="rule" style="--done:1.000"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Notes for Saturday</span><span class="row-length">3 min</span></span>
+            <span class="line"><span class="row-from">Word</span><span class="row-status">Not started</span></span>
+          </button>
+          <span class="rule" style="--done:0.000"></span>
+        </li>
+      </ul></div>
+    </nav>
+    <main class="page" aria-label="Settings">
+      <header class="page-head"><span class="grow"></span><button class="btn quiet-btn"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg>Close</button></header>
+      <div class="scroll"><div class="settings-in">
+          <h1>Settings</h1>
+          <h2>Voice</h2>
+          <p class="not-drawn">The voices, as they are now.</p>
+          <h2>How words are said</h2>
+          <p class="small">When a name or a word is said wrong, write it here the way it sounds.</p>
+          <button class="btn" data-go="words.html?state=add"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg>Add a word</button>
+          <h2>Text size</h2>
+          <p class="not-drawn">And the rest, as it is now.</p>
+        </div></div>
+    </main>
+    <section class="bar mode-playing" aria-label="Player">
+      <div class="strip" role="slider" tabindex="0" aria-label="Place in the text" aria-valuemin="0" aria-valuemax="100" aria-valuenow="36" aria-valuetext="2:10 · 3 min 50 left" style="--at:36.1%;--upto:60%"><span class="ticks" aria-hidden="true"><i style="left:22.00%"></i><i style="left:60.00%"></i></span><span class="ready"></span><span class="gone"></span><span class="head"></span></div>
+      <button class="now" aria-label="The Lighthouse Keeper’s Notebook, Pasted text. Show the text">
+        <span class="now-title">The Lighthouse Keeper’s Notebook</span><span class="now-sub">Pasted text</span>
+      </button>
+      <div class="transport">
+        <button class="step"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-prev"/></svg><span>Back a sentence</span></button>
+        <div class="centre">
+          <button class="play" aria-label="Pause" aria-describedby="slot"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pause"/></svg></button>
+          <p class="time" id="slot">2:10 · 3 min 50 left</p>
+        </div>
+        <button class="step"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-next"/></svg><span>Skip a sentence</span></button>
+      </div>
+      <div class="options">
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go=""><span class="opt-value">1×</span><span class="opt-name">Speed</span></button>
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go="player.html?state=voice"><span class="opt-value">Heart</span><span class="opt-name">Voice</span></button>
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go="player.html?state=sleep"><span class="opt-value">Off</span><span class="opt-name">Sleep timer</span></button>
+      </div>
+      
+    </section>
+  </div>
+</template>
+<template data-state="add" data-title="Add a word">
+  <div class="desk pane-page">
+    <nav class="library" aria-label="Library">
+      <header class="library-head"><span class="wordmark">Read <mark>Aloud</mark></span><button class="btn add" data-go="add.html?state=sheet"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg>Add</button><p class="hint">or drop a file anywhere</p></header>
+      <div class="library-scroll"><ul class="rows" role="list">
+        <li class="row is-open">
+          <button class="row-main" aria-current="true">
+            <span class="line"><span class="row-title">The Lighthouse Keeper’s Notebook</span><span class="row-length">6 min</span></span>
+            <span class="line"><span class="row-from">Pasted text</span><span class="row-status">2 min left</span></span>
+          </button>
+          <span class="rule" style="--done:0.670"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">How to Sharpen a Chef’s Knife</span><span class="row-length">11 min</span></span>
+            <span class="line"><span class="row-from">seriouseats.com</span><span class="row-status">Not started</span></span>
+          </button>
+          <span class="rule" style="--done:0.000"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Middlemarch</span><span class="row-length">31 h 20 min</span></span>
+            <span class="line"><span class="row-from">EPUB, George Eliot</span><span class="row-status">Chapter 4 of 86</span></span>
+          </button>
+          <span class="rule" style="--done:0.034"></span>
+        </li>
+        <li class="row is-finished">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Tenancy agreement 2026</span><span class="row-length">24 min</span></span>
+            <span class="line"><span class="row-from">PDF</span><span class="row-status">Finished</span></span>
+          </button>
+          <span class="rule" style="--done:1.000"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Notes for Saturday</span><span class="row-length">3 min</span></span>
+            <span class="line"><span class="row-from">Word</span><span class="row-status">Not started</span></span>
+          </button>
+          <span class="rule" style="--done:0.000"></span>
+        </li>
+      </ul></div>
+    </nav>
+    <main class="page" aria-label="Settings">
+      <header class="page-head"><span class="grow"></span><button class="btn quiet-btn"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg>Close</button></header>
+      <div class="scroll"><div class="settings-in">
+          <h1>Settings</h1>
+          <h2>Voice</h2>
+          <p class="not-drawn">The voices, as they are now.</p>
+          <h2>How words are said</h2>
+          <p class="small">When a name or a word is said wrong, write it here the way it sounds.</p>
+        <div class="own-form">
+          <div><label class="field"><span>Word or name</span><input type="text" value="Saoirse"></label><p class="small">With a capital it counts only where it is written with one.</p></div>
+          <div><label class="field"><span>Said like</span><input type="text" value="SUR-sha" data-focus></label><p class="small">Write it the way it sounds, as you would for a friend: “win”. For a longer one, put hyphens between its parts and the loud part in capitals: “SUR-sha”.</p></div>
+          <div class="own-acts"><button class="btn"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg>Hear it</button><span class="grow"></span>
+            <button class="btn" data-go="words.html?state=list">Cancel</button>
+            <button class="btn main" data-go="words.html?state=list">Save</button></div>
+        </div>
+          
+          <h2>Text size</h2>
+          <p class="not-drawn">And the rest, as it is now.</p>
+        </div></div>
+    </main>
+    <section class="bar mode-playing" aria-label="Player">
+      <div class="strip" role="slider" tabindex="0" aria-label="Place in the text" aria-valuemin="0" aria-valuemax="100" aria-valuenow="36" aria-valuetext="2:10 · 3 min 50 left" style="--at:36.1%;--upto:60%"><span class="ticks" aria-hidden="true"><i style="left:22.00%"></i><i style="left:60.00%"></i></span><span class="ready"></span><span class="gone"></span><span class="head"></span></div>
+      <button class="now" aria-label="The Lighthouse Keeper’s Notebook, Pasted text. Show the text">
+        <span class="now-title">The Lighthouse Keeper’s Notebook</span><span class="now-sub">Pasted text</span>
+      </button>
+      <div class="transport">
+        <button class="step"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-prev"/></svg><span>Back a sentence</span></button>
+        <div class="centre">
+          <button class="play" aria-label="Pause" aria-describedby="slot"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pause"/></svg></button>
+          <p class="time" id="slot">2:10 · 3 min 50 left</p>
+        </div>
+        <button class="step"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-next"/></svg><span>Skip a sentence</span></button>
+      </div>
+      <div class="options">
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go=""><span class="opt-value">1×</span><span class="opt-name">Speed</span></button>
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go="player.html?state=voice"><span class="opt-value">Heart</span><span class="opt-name">Voice</span></button>
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go="player.html?state=sleep"><span class="opt-value">Off</span><span class="opt-name">Sleep timer</span></button>
+      </div>
+      
+    </section>
+  </div>
+</template>
+<template data-state="refused" data-title="Not a way to say it">
+  <div class="desk pane-page">
+    <nav class="library" aria-label="Library">
+      <header class="library-head"><span class="wordmark">Read <mark>Aloud</mark></span><button class="btn add" data-go="add.html?state=sheet"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg>Add</button><p class="hint">or drop a file anywhere</p></header>
+      <div class="library-scroll"><ul class="rows" role="list">
+        <li class="row is-open">
+          <button class="row-main" aria-current="true">
+            <span class="line"><span class="row-title">The Lighthouse Keeper’s Notebook</span><span class="row-length">6 min</span></span>
+            <span class="line"><span class="row-from">Pasted text</span><span class="row-status">2 min left</span></span>
+          </button>
+          <span class="rule" style="--done:0.670"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">How to Sharpen a Chef’s Knife</span><span class="row-length">11 min</span></span>
+            <span class="line"><span class="row-from">seriouseats.com</span><span class="row-status">Not started</span></span>
+          </button>
+          <span class="rule" style="--done:0.000"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Middlemarch</span><span class="row-length">31 h 20 min</span></span>
+            <span class="line"><span class="row-from">EPUB, George Eliot</span><span class="row-status">Chapter 4 of 86</span></span>
+          </button>
+          <span class="rule" style="--done:0.034"></span>
+        </li>
+        <li class="row is-finished">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Tenancy agreement 2026</span><span class="row-length">24 min</span></span>
+            <span class="line"><span class="row-from">PDF</span><span class="row-status">Finished</span></span>
+          </button>
+          <span class="rule" style="--done:1.000"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Notes for Saturday</span><span class="row-length">3 min</span></span>
+            <span class="line"><span class="row-from">Word</span><span class="row-status">Not started</span></span>
+          </button>
+          <span class="rule" style="--done:0.000"></span>
+        </li>
+      </ul></div>
+    </nav>
+    <main class="page" aria-label="Settings">
+      <header class="page-head"><span class="grow"></span><button class="btn quiet-btn"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg>Close</button></header>
+      <div class="scroll"><div class="settings-in">
+          <h1>Settings</h1>
+          <h2>Voice</h2>
+          <p class="not-drawn">The voices, as they are now.</p>
+          <h2>How words are said</h2>
+          <p class="small">When a name or a word is said wrong, write it here the way it sounds.</p>
+        <div class="own-form">
+          <div><label class="field"><span>Word or name</span><input type="text" value="Saoirse"></label><p class="small">With a capital it counts only where it is written with one.</p></div>
+          <div><label class="field"><span>Said like</span><input type="text" value="ˈsɪərʃə" data-focus></label><p class="wrong"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alert"/></svg><span>Write how it sounds with the letters a to z, such as “win”.</span></p><p class="small">Write it the way it sounds, as you would for a friend: “win”. For a longer one, put hyphens between its parts and the loud part in capitals: “SUR-sha”.</p></div>
+          <div class="own-acts"><button class="btn"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg>Hear it</button><span class="grow"></span>
+            <button class="btn" data-go="words.html?state=list">Cancel</button>
+            <button class="btn main" data-go="words.html?state=list">Save</button></div>
+        </div>
+          
+          <h2>Text size</h2>
+          <p class="not-drawn">And the rest, as it is now.</p>
+        </div></div>
+    </main>
+    <section class="bar mode-playing" aria-label="Player">
+      <div class="strip" role="slider" tabindex="0" aria-label="Place in the text" aria-valuemin="0" aria-valuemax="100" aria-valuenow="36" aria-valuetext="2:10 · 3 min 50 left" style="--at:36.1%;--upto:60%"><span class="ticks" aria-hidden="true"><i style="left:22.00%"></i><i style="left:60.00%"></i></span><span class="ready"></span><span class="gone"></span><span class="head"></span></div>
+      <button class="now" aria-label="The Lighthouse Keeper’s Notebook, Pasted text. Show the text">
+        <span class="now-title">The Lighthouse Keeper’s Notebook</span><span class="now-sub">Pasted text</span>
+      </button>
+      <div class="transport">
+        <button class="step"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-prev"/></svg><span>Back a sentence</span></button>
+        <div class="centre">
+          <button class="play" aria-label="Pause" aria-describedby="slot"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pause"/></svg></button>
+          <p class="time" id="slot">2:10 · 3 min 50 left</p>
+        </div>
+        <button class="step"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-next"/></svg><span>Skip a sentence</span></button>
+      </div>
+      <div class="options">
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go=""><span class="opt-value">1×</span><span class="opt-name">Speed</span></button>
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go="player.html?state=voice"><span class="opt-value">Heart</span><span class="opt-name">Voice</span></button>
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go="player.html?state=sleep"><span class="opt-value">Off</span><span class="opt-name">Sleep timer</span></button>
+      </div>
+      
+    </section>
+  </div>
+</template>
+<template data-state="list" data-title="The list">
+  <div class="desk pane-page">
+    <nav class="library" aria-label="Library">
+      <header class="library-head"><span class="wordmark">Read <mark>Aloud</mark></span><button class="btn add" data-go="add.html?state=sheet"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg>Add</button><p class="hint">or drop a file anywhere</p></header>
+      <div class="library-scroll"><ul class="rows" role="list">
+        <li class="row is-open">
+          <button class="row-main" aria-current="true">
+            <span class="line"><span class="row-title">The Lighthouse Keeper’s Notebook</span><span class="row-length">6 min</span></span>
+            <span class="line"><span class="row-from">Pasted text</span><span class="row-status">2 min left</span></span>
+          </button>
+          <span class="rule" style="--done:0.670"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">How to Sharpen a Chef’s Knife</span><span class="row-length">11 min</span></span>
+            <span class="line"><span class="row-from">seriouseats.com</span><span class="row-status">Not started</span></span>
+          </button>
+          <span class="rule" style="--done:0.000"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Middlemarch</span><span class="row-length">31 h 20 min</span></span>
+            <span class="line"><span class="row-from">EPUB, George Eliot</span><span class="row-status">Chapter 4 of 86</span></span>
+          </button>
+          <span class="rule" style="--done:0.034"></span>
+        </li>
+        <li class="row is-finished">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Tenancy agreement 2026</span><span class="row-length">24 min</span></span>
+            <span class="line"><span class="row-from">PDF</span><span class="row-status">Finished</span></span>
+          </button>
+          <span class="rule" style="--done:1.000"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Notes for Saturday</span><span class="row-length">3 min</span></span>
+            <span class="line"><span class="row-from">Word</span><span class="row-status">Not started</span></span>
+          </button>
+          <span class="rule" style="--done:0.000"></span>
+        </li>
+      </ul></div>
+    </nav>
+    <main class="page" aria-label="Settings">
+      <header class="page-head"><span class="grow"></span><button class="btn quiet-btn"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg>Close</button></header>
+      <div class="scroll"><div class="settings-in">
+          <h1>Settings</h1>
+          <h2>Voice</h2>
+          <p class="not-drawn">The voices, as they are now.</p>
+          <h2>How words are said</h2>
+          <p class="small">When a name or a word is said wrong, write it here the way it sounds.</p><ul class="own-words" role="list">
+          <li><button class="hear" aria-label="Hear how Nguyen is said"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg></button>
+            <span class="own-word">Nguyen</span><span class="own-said">“win”</span>
+            <button class="btn small" data-go="words.html?state=change">Change</button><button class="btn small">Remove</button></li>
+          <li><button class="hear" aria-label="Hear how Saoirse is said"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg></button>
+            <span class="own-word">Saoirse</span><span class="own-said">“SUR-sha”</span>
+            <button class="btn small" data-go="words.html?state=change">Change</button><button class="btn small">Remove</button></li>
+          <li><button class="hear" aria-label="Hear how SQL is said"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg></button>
+            <span class="own-word">SQL</span><span class="own-said">“ess cue ell”</span>
+            <button class="btn small" data-go="words.html?state=change">Change</button><button class="btn small">Remove</button></li>
+        </ul>
+          <button class="btn" data-go="words.html?state=add"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg>Add a word</button>
+          <h2>Text size</h2>
+          <p class="not-drawn">And the rest, as it is now.</p>
+        </div></div>
+    </main>
+    <section class="bar mode-playing" aria-label="Player">
+      <div class="strip" role="slider" tabindex="0" aria-label="Place in the text" aria-valuemin="0" aria-valuemax="100" aria-valuenow="36" aria-valuetext="2:10 · 3 min 50 left" style="--at:36.1%;--upto:60%"><span class="ticks" aria-hidden="true"><i style="left:22.00%"></i><i style="left:60.00%"></i></span><span class="ready"></span><span class="gone"></span><span class="head"></span></div>
+      <button class="now" aria-label="The Lighthouse Keeper’s Notebook, Pasted text. Show the text">
+        <span class="now-title">The Lighthouse Keeper’s Notebook</span><span class="now-sub">Pasted text</span>
+      </button>
+      <div class="transport">
+        <button class="step"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-prev"/></svg><span>Back a sentence</span></button>
+        <div class="centre">
+          <button class="play" aria-label="Pause" aria-describedby="slot"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pause"/></svg></button>
+          <p class="time" id="slot">2:10 · 3 min 50 left</p>
+        </div>
+        <button class="step"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-next"/></svg><span>Skip a sentence</span></button>
+      </div>
+      <div class="options">
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go=""><span class="opt-value">1×</span><span class="opt-name">Speed</span></button>
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go="player.html?state=voice"><span class="opt-value">Heart</span><span class="opt-name">Voice</span></button>
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go="player.html?state=sleep"><span class="opt-value">Off</span><span class="opt-name">Sleep timer</span></button>
+      </div>
+      
+    </section>
+  </div>
+</template>
+<template data-state="change" data-title="Change one, and hear it">
+  <div class="desk pane-page">
+    <nav class="library" aria-label="Library">
+      <header class="library-head"><span class="wordmark">Read <mark>Aloud</mark></span><button class="btn add" data-go="add.html?state=sheet"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg>Add</button><p class="hint">or drop a file anywhere</p></header>
+      <div class="library-scroll"><ul class="rows" role="list">
+        <li class="row is-open">
+          <button class="row-main" aria-current="true">
+            <span class="line"><span class="row-title">The Lighthouse Keeper’s Notebook</span><span class="row-length">6 min</span></span>
+            <span class="line"><span class="row-from">Pasted text</span><span class="row-status">2 min left</span></span>
+          </button>
+          <span class="rule" style="--done:0.670"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">How to Sharpen a Chef’s Knife</span><span class="row-length">11 min</span></span>
+            <span class="line"><span class="row-from">seriouseats.com</span><span class="row-status">Not started</span></span>
+          </button>
+          <span class="rule" style="--done:0.000"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Middlemarch</span><span class="row-length">31 h 20 min</span></span>
+            <span class="line"><span class="row-from">EPUB, George Eliot</span><span class="row-status">Chapter 4 of 86</span></span>
+          </button>
+          <span class="rule" style="--done:0.034"></span>
+        </li>
+        <li class="row is-finished">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Tenancy agreement 2026</span><span class="row-length">24 min</span></span>
+            <span class="line"><span class="row-from">PDF</span><span class="row-status">Finished</span></span>
+          </button>
+          <span class="rule" style="--done:1.000"></span>
+        </li>
+        <li class="row ">
+          <button class="row-main">
+            <span class="line"><span class="row-title">Notes for Saturday</span><span class="row-length">3 min</span></span>
+            <span class="line"><span class="row-from">Word</span><span class="row-status">Not started</span></span>
+          </button>
+          <span class="rule" style="--done:0.000"></span>
+        </li>
+      </ul></div>
+    </nav>
+    <main class="page" aria-label="Settings">
+      <header class="page-head"><span class="grow"></span><button class="btn quiet-btn"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg>Close</button></header>
+      <div class="scroll"><div class="settings-in">
+          <h1>Settings</h1>
+          <h2>Voice</h2>
+          <p class="not-drawn">The voices, as they are now.</p>
+          <h2>How words are said</h2>
+          <p class="small">When a name or a word is said wrong, write it here the way it sounds.</p><ul class="own-words" role="list">
+          <li><button class="hear" aria-label="Stop"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span></button>
+            <span class="own-word">Nguyen</span><span class="own-said">“win”</span>
+            <button class="btn small" data-go="words.html?state=change">Change</button><button class="btn small">Remove</button></li>
+        </ul>
+        <div class="own-form">
+          <div><label class="field"><span>Word or name</span><input type="text" value="Saoirse" data-focus></label><p class="small">With a capital it counts only where it is written with one.</p></div>
+          <div><label class="field"><span>Said like</span><input type="text" value="SUR-sha"></label><p class="small">Write it the way it sounds, as you would for a friend: “win”. For a longer one, put hyphens between its parts and the loud part in capitals: “SUR-sha”.</p></div>
+          <div class="own-acts"><button class="btn"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg>Hear it</button><span class="grow"></span>
+            <button class="btn" data-go="words.html?state=list">Cancel</button>
+            <button class="btn main" data-go="words.html?state=list">Save</button></div>
+        </div><ul class="own-words" role="list">
+          <li><button class="hear" aria-label="Hear how SQL is said"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg></button>
+            <span class="own-word">SQL</span><span class="own-said">“ess cue ell”</span>
+            <button class="btn small" data-go="words.html?state=change">Change</button><button class="btn small">Remove</button></li>
+        </ul>
+          <button class="btn" data-go="words.html?state=add"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg>Add a word</button>
+          <h2>Text size</h2>
+          <p class="not-drawn">And the rest, as it is now.</p>
+        </div></div>
+    </main>
+    <section class="bar mode-playing" aria-label="Player">
+      <div class="strip" role="slider" tabindex="0" aria-label="Place in the text" aria-valuemin="0" aria-valuemax="100" aria-valuenow="36" aria-valuetext="2:10 · 3 min 50 left" style="--at:36.1%;--upto:60%"><span class="ticks" aria-hidden="true"><i style="left:22.00%"></i><i style="left:60.00%"></i></span><span class="ready"></span><span class="gone"></span><span class="head"></span></div>
+      <button class="now" aria-label="The Lighthouse Keeper’s Notebook, Pasted text. Show the text">
+        <span class="now-title">The Lighthouse Keeper’s Notebook</span><span class="now-sub">Pasted text</span>
+      </button>
+      <div class="transport">
+        <button class="step"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-prev"/></svg><span>Back a sentence</span></button>
+        <div class="centre">
+          <button class="play" aria-label="Pause" aria-describedby="slot"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pause"/></svg></button>
+          <p class="time" id="slot">2:10 · 3 min 50 left</p>
+        </div>
+        <button class="step"><svg class="icon " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-next"/></svg><span>Skip a sentence</span></button>
+      </div>
+      <div class="options">
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go=""><span class="opt-value">1×</span><span class="opt-name">Speed</span></button>
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go="player.html?state=voice"><span class="opt-value">Heart</span><span class="opt-name">Voice</span></button>
+        <button class="opt" aria-haspopup="dialog" aria-expanded="false" data-go="player.html?state=sleep"><span class="opt-value">Off</span><span class="opt-name">Sleep timer</span></button>
+      </div>
+      
+    </section>
+  </div>
+</template>
+<script src="state.js"></script>
+</body>
+</html>

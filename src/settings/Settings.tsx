@@ -12,12 +12,13 @@ import { useWindowTitle } from "../ui/useWindowTitle";
 import { CheckForUpdates } from "../updates/CheckForUpdates";
 import { words } from "../words";
 import { APPEARANCES, appearance, chooseAppearance } from "./appearance";
+import { OwnWordsPart } from "./OwnWordsPart";
 import styles from "./Settings.module.css";
 import { TextSizes } from "./TextSizes";
 import { VoiceQuality } from "./VoiceQuality";
 
 export function Settings() {
-  const { quality, updates } = useBackend();
+  const { ownWords, quality, updates } = useBackend();
   const look = appearance.use();
   const looks = APPEARANCES.map((id) => ({ id, name: words.settings.appearances[id] }));
   useWindowTitle(words.windowTitle(words.settings.title));
@@ -40,6 +41,11 @@ export function Settings() {
           {quality !== null && (
             <Part title={words.quality.title}>
               <VoiceQuality chooser={quality} />
+            </Part>
+          )}
+          {ownWords !== null && (
+            <Part title={words.ownWords.title}>
+              <OwnWordsPart ownWords={ownWords} />
             </Part>
           )}
           <Part title={words.settings.textSize}>

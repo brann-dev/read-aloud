@@ -268,7 +268,7 @@ const STATES = {
     await quality(page, "Get Better");
     await page.press("Get Better");
     await page.see("Try again to get Better");
-    await page.show("Try again to get Better");
+    await page.reveal("Try again to get Better");
   }],
   "quality-behind": ["desk,better-behind", async (page) => {
     await page.press("Play");
@@ -278,6 +278,23 @@ const STATES = {
     await page.go("#/settings");
     await page.see(/American woman/);
     await page.scrollDown();
+  }],
+  "settings-words": ["desk,words", async (page) => {
+    await ownWords(page);
+    await page.press("Hear how Saoirse is said");
+  }],
+  "settings-words-add": ["desk", async (page) => {
+    await ownWords(page);
+    await page.press("Add a word");
+  }],
+  "settings-words-change": ["desk,words", async (page) => {
+    await ownWords(page);
+    await page.press("Change Saoirse");
+  }],
+  "settings-words-wrong": ["desk", async (page) => {
+    await ownWords(page);
+    await page.press("Add a word");
+    await page.press("Save");
   }],
   licences: ["desk", async (page) => {
     await page.go("#/settings");
@@ -323,13 +340,19 @@ async function saveMiddlemarch(page) {
 async function quality(page, button) {
   await page.go("#/settings");
   await page.see(/This computer/);
-  await page.show(button);
+  await page.reveal(button);
 }
 
 async function about(page) {
   await page.go("#/settings");
   await page.see(/American woman/);
   await page.scrollDown();
+}
+
+/** The words that a person has written down as they sound. */
+async function ownWords(page) {
+  await page.go("#/settings");
+  await page.show("How words are said");
 }
 
 /** Presses "Check for updates", and waits for an answer. */
@@ -466,7 +489,13 @@ async function openPage(fake, theme, [width, height]) {
         setInterval(hold, 50);
       }`),
     /** With what stands above it and under it. */
-    show: (name) => run(`named(${literal(name)}).scrollIntoView({ block: "center" })`),
+    reveal: (name) => run(`named(${literal(name)}).scrollIntoView({ block: "center" })`),
+    /** Brings the heading that says this to the top. */
+    show: async (heading) => {
+      const it = `[...document.querySelectorAll("h1, h2, h3")].find((one) => one.textContent === ${JSON.stringify(heading)})`;
+      await until(`${it} !== undefined`);
+      await run(`${it}.scrollIntoView({ block: "start" })`);
+    },
     scrollDown: () =>
       run(`for (const one of document.querySelectorAll("main, main *")) one.scrollTop = 1e6`),
     pause: sleep,

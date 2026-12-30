@@ -18,7 +18,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use readaloud_core::kept::{Keeping, Kept};
-use readaloud_core::speech::Stop;
+use readaloud_core::speech::{OwnWords, Stop};
 use readaloud_core::turns::{Patient, Turns};
 use readaloud_export::{self as export, Export, ExportError, Go};
 use readaloud_library::{DocumentId, LibraryError, Saving, SavingFailure, SavingFailureKind, SavingState};
@@ -57,6 +57,8 @@ pub struct Parts {
     pub shelf: Arc<Shelf>,
     pub turns: Arc<Turns>,
     pub store: Arc<SpeechStore>,
+    /// How the person wants some words said.
+    pub own_words: Arc<OwnWords>,
     pub tell: Tell,
     /// Has the engine of every level.
     pub quality: Arc<Quality>,
@@ -256,6 +258,12 @@ impl Savings {
         self.shared.want(saving)
     }
 
+    /// Some words are said otherwise now. What is under way begins again, and the chapters it finds
+    /// to have such a word in them are made again. What was spoken already and has none is kept.
+    pub fn say_anew(&self) {
+        lock(&self.shared.state).list.iter_mut().for_each(Listed::end);
+    }
+
     /// Takes it off the list. The files stay.
     pub fn dismiss(&self, id: DocumentId) {
         // One that cannot be crossed out comes back at the next start.
@@ -340,7 +348,7 @@ impl Shared {
         let (document, author) =
             self.parts.shelf.look(|library| Ok((library.document(id)?, library.entry(id)?.author)))?;
         let title = title.map_or_else(|| document.title.clone(), str::to_string);
-        Ok(Book::new(document, title, author))
+        Ok(Book::new(document, title, author, &self.parts.own_words))
     }
 
     fn reading(&self, voice: &str, level: &str) -> export::Reading {
@@ -453,8 +461,7 @@ impl Shared {
             Ended::Failed(SavingFailure { kind: SavingFailureKind::Other, detail: error.to_string() })
         })?;
         let engine = Arc::new(Patient::new(engine, self.parts.turns.clone()));
-        let kept = self.parts.store.get();
-        let speaker = Speaker::new(Keeping::new(engine, kept.clone()), &kept, &saving.voice, &job.stop);
+        let speaker = Speaker::new(Keeping::new(engine, self.parts.store.get()), &saving.voice, &job.stop);
         let mut begun = 0;
         let mut told: Option<(usize, Instant)> = None;
         let finished = export.run(|chapter| book.sound(chapter, &speaker), &mut |progress| {

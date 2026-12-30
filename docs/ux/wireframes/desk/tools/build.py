@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Writes first-run.html, add.html, player.html, save.html, quality.html and index.html of the "desk"
-direction.
+"""Writes first-run.html, add.html, player.html, save.html, quality.html, words.html and index.html of the
+"desk" direction.
 
 The pages share one frame (library column, page, player bar), so the frame is
 written once here. Each state is a <template> in its page; state.js shows the one named
@@ -611,6 +611,66 @@ def quality_page():
             ("remove", "Remove it", remove), ("behind", "It does not keep up", behind)]
 
 
+def words_page():
+    """The part of Settings in which a person says how a word is said. Only that part is drawn."""
+    lib = library(lighthouse(open_=True) + rest())
+    player = bar(title=LIGHT, sub="Pasted text", pos=36.1, ready=60, ticks=PARAGRAPHS, time="2:10 · 3 min 50 left")
+
+    def word(name, said, sounds=False):
+        hear = "Stop" if sounds else f"Hear how {name} is said"
+        return f"""
+          <li><button class="hear" aria-label="{hear}">{BARS if sounds else icon("play")}</button>
+            <span class="own-word">{name}</span><span class="own-said">“{said}”</span>
+            <button class="btn small" data-go="words.html?state=change">Change</button><button class="btn small">Remove</button></li>"""
+
+    def form(name="", said="", problem="", capital=False, focus="word"):
+        def field(label, value, key, under):
+            at = " data-focus" if focus == key else ""
+            return f"""
+          <div><label class="field"><span>{label}</span><input type="text" value="{value}"{at}></label>{under}</div>"""
+        note = '<p class="small">With a capital it counts only where it is written with one.</p>' if capital else ""
+        how = ('<p class="small">Write it the way it sounds, as you would for a friend: “win”. For a longer one, put hyphens '
+               'between its parts and the loud part in capitals: “SUR-sha”.</p>')
+        wrong = f'<p class="wrong">{icon("alert")}<span>{problem}</span></p>' if problem else ""
+        return f"""
+        <div class="own-form">{field("Word or name", name, "word", note)}{field("Said like", said, "said", wrong + how)}
+          <div class="own-acts"><button class="btn">{icon("play")}Hear it</button><span class="grow"></span>
+            <button class="btn" data-go="words.html?state=list">Cancel</button>
+            <button class="btn main" data-go="words.html?state=list">Save</button></div>
+        </div>"""
+
+    def shown(body, add=True):
+        button = f'<button class="btn" data-go="words.html?state=add">{icon("plus")}Add a word</button>' if add else ""
+        page = f"""
+    <main class="page" aria-label="Settings">
+      <header class="page-head"><span class="grow"></span><button class="btn quiet-btn">{icon("close")}Close</button></header>
+      <div class="scroll"><div class="settings-in">
+          <h1>Settings</h1>
+          <h2>Voice</h2>
+          <p class="not-drawn">The voices, as they are now.</p>
+          <h2>How words are said</h2>
+          <p class="small">When a name or a word is said wrong, write it here the way it sounds.</p>{body}
+          {button}
+          <h2>Text size</h2>
+          <p class="not-drawn">And the rest, as it is now.</p>
+        </div></div>
+    </main>"""
+        return desk("page", lib, page, player)
+
+    def listed(*rows_):
+        return f'<ul class="own-words" role="list">{"".join(rows_)}\n        </ul>'
+
+    three = [word("Nguyen", "win"), word("Saoirse", "SUR-sha"), word("SQL", "ess cue ell")]
+    return [("empty", "Nothing written yet", shown("")),
+            ("add", "Add a word", shown(form("Saoirse", "SUR-sha", capital=True, focus="said"), add=False)),
+            ("refused", "Not a way to say it", shown(form("Saoirse", "ˈsɪərʃə", capital=True, focus="said",
+             problem="Write how it sounds with the letters a to z, such as “win”."), add=False)),
+            ("list", "The list", shown(listed(*three))),
+            ("change", "Change one, and hear it", shown(listed(
+                word("Nguyen", "win", sounds=True)) + form("Saoirse", "SUR-sha", capital=True)
+                + listed(word("SQL", "ess cue ell"))))]
+
+
 def page_html(title, states):
     templates = "\n".join(f'<template data-state="{k}" data-title="{t}">{body}\n</template>' for k, t, body in states)
     return f"""<!DOCTYPE html>
@@ -661,6 +721,11 @@ WHAT = {
     "both": "Two rows to choose from, like the voices.",
     "remove": "What it gives back, what it costs, and what reads on.",
     "behind": "A line in the player with the way back, and a cross for whoever would rather wait.",
+    "empty": "Under the voices and their quality: one line, one button.",
+    "add": "As one writes it down for a friend. It can be heard before it is kept.",
+    "refused": "What to write instead. What was typed stays.",
+    "list": "Each with a button to hear it.",
+    "change": "The form takes the word's place in the list.",
 }
 
 
@@ -695,7 +760,8 @@ def index(pages):
 def main():
     pages = [("first-run.html", "First run", first_run()), ("add.html", "Library and Add", add_page()),
              ("player.html", "Player", player_page()), ("save.html", "Save as MP3", save_page()),
-             ("quality.html", "Voice quality", quality_page())]
+             ("quality.html", "Voice quality", quality_page()),
+             ("words.html", "How words are said", words_page())]
     for file, title, states in pages:
         (OUT / file).write_text(page_html(title, states), encoding="utf-8")
     (OUT / "index.html").write_text(index(pages), encoding="utf-8")

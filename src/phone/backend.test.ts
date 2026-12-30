@@ -86,8 +86,6 @@ async function phone(answers: Record<string, unknown> = {}) {
   const open = (): EventSource => {
     const source = new FakeSource();
     sources.push(source);
-    // How everything stands comes at once, while the page still asks for other things.
-    queueMicrotask(() => source.tell("quality", "standard"));
     return source as unknown as EventSource;
   };
   const onLost = vi.fn();
@@ -126,23 +124,24 @@ test("the library is the computer's, and each call is the command of the contrac
   expect(backend.updates).toBeNull();
 });
 
-test("another voice quality at the computer is taken up, and the same one said again is not", async () => {
-  const { backend, asked, all, sources } = await phone();
+test("another voice quality at the computer is taken up, also when the phone was not told", async () => {
+  const { backend, asked, all, sources } = await phone({ view: opened(1) });
   await backend.open(1);
   await settle();
   asked.length = 0;
   all["pieces"] = PIECES.map((piece) => ({ ...piece, id: `${piece.id}2` }));
-  sources[0]?.tell("quality", "better");
+  sources[0]?.tell("quality", null);
   await settle();
   expect(asked).toEqual([
     ["pieces", { id: 1, voice: "af_heart", speed: 1 }],
     ["piece", { piece: "a2" }],
   ]);
   asked.length = 0;
-  // The line was away for a moment, and begins with how it stands once more.
-  sources[0]?.tell("quality", "better");
+  // It was chosen while the line was cut. When it is there again it begins with this.
+  all["pieces"] = PIECES.map((piece) => ({ ...piece, id: `${piece.id}3` }));
+  sources[0]?.tell("setup", { state: "ready" });
   await settle();
-  expect(asked).toEqual([]);
+  expect(asked).toContainEqual(["piece", { piece: "a3" }]);
   // It is not chosen on a phone.
   expect(backend.quality).toBeNull();
 });
@@ -267,6 +266,17 @@ test("a document that was removed at the computer is not read on, and an old mes
   sources[0]?.tell("library", library());
   await vi.waitFor(async () => expect(await backend.reading()).toBeNull());
   expect(sound.paused).toBe(true);
+});
+
+test("when words are said otherwise the pieces are asked for anew", async () => {
+  const { backend, sources, asked } = await phone();
+  await backend.open(1);
+  await settle();
+  asked.length = 0;
+  sources[0]?.tell("words", null);
+  await settle();
+  expect(asked).toContainEqual(["pieces", { id: 1, voice: "af_heart", speed: 1 }]);
+  expect(backend.ownWords, "the list is the computer's").toBeNull();
 });
 
 test("the place that somebody has come to elsewhere is where it carries on", async () => {

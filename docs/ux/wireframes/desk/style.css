@@ -553,3 +553,20 @@ label:has(:checked) .voice-check { visibility: visible; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------------------------------------------------------------- settings: how words are said */
+
+.settings-in { max-width: 640px; margin: 0 auto; padding: 0 32px 56px; }
+.settings-in h1 { font-size: 30px; font-weight: 700; }
+.settings-in h2 { margin: 34px 0 10px; font-size: 19px; font-weight: 700; }
+.not-drawn { padding: 14px 16px; border: 1px dashed var(--hair); color: var(--ink-2); }
+.own-words { margin: 14px 0 0; padding: 0; list-style: none; }
+.own-words li { display: flex; align-items: center; gap: 12px; min-height: 58px; border-bottom: 1px solid var(--hair); }
+.own-word { font-weight: 600; }
+.own-said { flex: 1; color: var(--ink-2); }
+.hear { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--edge); border-radius: 50%; background: none; color: var(--ink); }
+.own-form { display: grid; gap: 16px; margin-top: 14px; padding: 18px 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
+.own-form .small { margin-top: 6px; }
+.own-acts { display: flex; gap: 12px; align-items: center; }
+.settings-in > .btn { margin-top: 16px; }
+.wrong { display: flex; gap: 8px; margin-top: 8px; }

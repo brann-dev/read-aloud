@@ -118,10 +118,16 @@ impl Phones {
         tell: Tell,
         places: Places,
     ) -> Result<Self, Problem> {
-        let (speaking, keeping) = (session.clone(), session.clone());
+        let (speaking, keeping, saying) = (session.clone(), session.clone(), session.clone());
         let salt = secret::random::<16>().map_err(Problem::other)?;
-        let pieces =
-            Pieces::start(Box::new(move || speaking.engine_now()), Box::new(move || keeping.kept()), salt);
+        let pieces = Pieces::start(
+            Box::new(move || speaking.engine_now()),
+            Box::new(move || keeping.kept()),
+            // Another level of voice quality is another manner: a browser keeps a sound by its name, and
+            // the times of one do not fit the other.
+            Box::new(move |text| format!("{} {}", saying.speech_id(), saying.manner(text))),
+            salt,
+        );
         let remembered = Remembered::read(&places.remembered);
         let on = remembered.on;
         let quality = Mutex::new(session.quality().using);
@@ -308,7 +314,6 @@ impl Inner {
         self.news.listen(phone, || {
             let mut first = vec![message("setup", &self.session.setup())];
             first.extend(self.session.library().ok().map(|library| message("library", &library)));
-            first.push(message("quality", &self.session.quality().using));
             first
         })
     }
@@ -322,12 +327,15 @@ impl Inner {
                 lock(&self.texts).retain(|text| is_there(text.id));
                 self.news.tell("library", library, except);
             }
-            // Of all that is said about it a phone is told only that another one speaks.
+            // Not which they are: the list is the computer's. A phone has to ask for the names of the
+            // pieces again, since those that have such a word in them have others now.
+            Event::OwnWords(_) => self.news.tell("words", &(), except),
+            // Of all that is said about it a phone needs only that another one speaks: all the pieces
+            // have other names then.
             Event::Quality(quality) => {
                 let before = std::mem::replace(&mut *lock(&self.quality), quality.using);
                 if before != quality.using {
-                    self.pieces.speak_otherwise();
-                    self.news.tell("quality", &quality.using, except);
+                    self.news.tell("quality", &(), except);
                 }
             }
             // What this computer plays, and what its window alone shows.

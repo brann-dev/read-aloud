@@ -1,0 +1,559 @@
+# English words that are written one way and said two ways, in sentences, each with the way that is
+# right. All of them were written for this file. What it is for, and how it is run, is at the top
+# of crates/core/src/speech/kokoro/two_ways/tests.rs.
+#
+#   = word    name AMERICAN BRITISH    name AMERICAN BRITISH    the ways to say it, and their sounds
+#   name: A sentence with the *word* between stars.
+
+= read    reed ɹˈid ɹˈiːd    red ɹˈɛd ɹˈɛd
+reed: I like to *read* before bed.
+reed: She will *read* the letter tomorrow.
+reed: *Read* the instructions carefully.
+reed: Please *read* this aloud.
+reed: Can you *read* it to me?
+reed: They *read* every morning.
+reed: He reads the paper and I *read* the mail.
+reed: I *read* the paper every day.
+reed: Most people *read* about two hundred words a minute.
+reed: Children who *read* for pleasure do better at school.
+reed: When you *read* a poem, take your time.
+reed: If you *read* this, call me.
+reed: We *read* to remember and we write to forget.
+reed: You *read* too much.
+reed: What do you *read* on the train?
+reed: I never *read* the comments.
+reed: Let me *read* you something.
+reed: She made him *read* it again.
+reed: He could *read* before he was four.
+reed: I usually *read* in bed.
+reed: Not everyone can *read*.
+reed: More and more people *read* on their phones.
+reed: Did you *read* the whole thing?
+reed: He did not *read* the contract before he signed it.
+reed: Didn't anybody *read* the letter?
+reed: I heard her *read* the poem at the funeral.
+reed: It is a good *read*.
+reed: She sat down to *read*.
+reed: You should *read* the manual, not throw it away.
+reed: My parents *read* the same newspaper and argue about it.
+reed: Some doctors *read* these scans all day long.
+reed: I open the book, find my place, and *read*.
+reed: We *read* the same pages again and again, and nothing stays.
+reed: Don't *read* that!
+red: I *read* that book last year.
+red: She *read* the letter and wept.
+red: He had *read* it twice already.
+red: I have *read* your message.
+red: The letter was *read* aloud to the court.
+red: Have you *read* it yet?
+red: Yesterday I *read* for three hours.
+red: She picked up the book and *read* until midnight.
+red: When I was a child I *read* everything I could find.
+red: It is the most widely *read* newspaper in the country.
+red: He was a well-*read* man.
+red: You should have *read* the manual.
+red: Once he had finished, he *read* it again.
+red: I *read* it when it came out in 1999.
+red: "I *read* it last night," she said.
+red: He *read* the paper while she cooked.
+red: The sign *read* "No entry".
+red: The note *read*: come home at once.
+red: I *read* somewhere that whales sleep standing up.
+red: They *read* the will on a Tuesday, and nobody spoke.
+red: Has anybody *read* the minutes?
+red: I've never *read* a word of Proust.
+red: She hadn't *read* the book, and she said so.
+red: Having *read* the report, the minister resigned.
+red: It was a book *read* by millions.
+red: As she *read*, her face changed.
+red: We *read* the letter together and then we burned it.
+red: The will was opened and *read*.
+red: My father *read* to us every night when we were small.
+red: She *read* English at Oxford.
+red: Nobody *read* the last page.
+red: He opened the envelope and *read* what was inside.
+red: The children were being *read* a story.
+red: How many of these have you *read*?
+red: If you had *read* the letter, you would know.
+
+= lead    leed lˈid lˈiːd    led lˈɛd lˈɛd
+leed: The *lead* singer was late.
+leed: She will *lead* the team.
+leed: He took the *lead* in the last lap.
+leed: All roads *lead* to Rome.
+leed: The police had one good *lead*, and it went nowhere.
+leed: She played the *lead* in the school play.
+leed: Put the dog on its *lead* before you cross the road.
+leed: This will *lead* to trouble.
+leed: He kept a *lead* of three points.
+leed: The *lead* author of the study teaches in Leeds.
+led: The pipe was made of *lead*.
+led: The *lead* pipes were replaced in the spring.
+led: *Lead* poisoning was common among painters.
+led: The coffin was lined with *lead*.
+led: The water had high levels of *lead* in it.
+led: His legs felt like *lead*.
+led: They mined *lead* and zinc in these hills.
+led: The old paint contains *lead*.
+led: The balloon went down like a *lead* balloon.
+led: A *lead* weight held the line down.
+
+= bow    boh bˈO bˈQ    bough bˈW bˈW
+boh: She tied a *bow* in her hair.
+boh: He drew the *bow* and let the arrow fly.
+boh: The violinist lifted her *bow*.
+boh: The present was wrapped in red paper with a gold *bow*.
+boh: He hunts deer with a *bow* and arrow.
+boh: He wore a *bow* tie to the wedding.
+boh: The archer strung his *bow*.
+bough: He took a *bow* after the play.
+bough: They *bow* before the king.
+bough: He made a low *bow* and left the room.
+bough: She stood at the *bow* of the ship and looked out to sea.
+bough: Waves broke over the *bow*.
+bough: The actors came back to take a final *bow*.
+bough: He gave a stiff little *bow*.
+bough: You must *bow* when the emperor comes in.
+
+= bows    bohz bˈOz bˈQz    boughz bˈWz bˈWz
+bohz: The hunters carried *bows* and arrows.
+bohz: Her shoes had little *bows* on them.
+boughz: The dancers took their *bows*.
+boughz: He *bows* to the audience and sits down.
+boughz: Spray flew from the *bows* of the ship.
+
+= bass    base bˈAs bˈAs    bas bˈæs bˈas
+base: The *bass* was too loud.
+base: She plays *bass* in a band.
+base: He sang *bass* in the church choir.
+base: Turn up the *bass*.
+base: He bought a *bass* guitar.
+base: The song opens with a slow *bass* line.
+base: He is the best *bass* player in town.
+bas: He caught a *bass* in the lake.
+bas: They went fishing for *bass*.
+bas: We had grilled sea *bass* with lemon.
+bas: The river is full of trout and *bass*.
+
+= wound    woond wˈund wˈuːnd    wownd wˈWnd wˈWnd
+woond: The *wound* healed slowly.
+woond: The nurse cleaned the *wound* and dressed it.
+woond: He died of a gunshot *wound*.
+woond: It was an old *wound*, and it still hurt.
+woond: She did not mean to *wound* him.
+woond: Words can *wound*.
+wownd: She *wound* the wool into a ball.
+wownd: He *wound* the clock every night.
+wownd: The road *wound* through the hills.
+wownd: The path *wound* its way down to the sea.
+wownd: They *wound* up in a hotel by the airport.
+wownd: The bandage was *wound* tightly around his arm.
+wownd: The company was *wound* up in March.
+
+= tear    teer tˈɪɹ tˈɪə    tare tˈɛɹ tˈɛː
+teer: A *tear* ran down her cheek.
+teer: He wiped away a *tear*.
+teer: The police used *tear* gas.
+teer: She read it without shedding a *tear*.
+teer: There was a *tear* in his eye.
+tare: Do not *tear* the page.
+tare: There was a *tear* in the fabric.
+tare: The coat shows some wear and *tear*.
+tare: They will *tear* the old house down.
+tare: He had a *tear* in his jeans.
+tare: She has a small *tear* in the muscle.
+tare: *Tear* along the dotted line.
+
+= tears    teerz tˈɪɹz tˈɪəz    tarez tˈɛɹz tˈɛːz
+teerz: She burst into *tears*.
+teerz: There were *tears* in her eyes.
+teerz: He was close to *tears*.
+teerz: *Tears* ran down his face.
+tarez: He *tears* the letter in two and throws it away.
+tarez: The dog *tears* up every cushion we buy.
+tarez: The sails had long *tears* in them.
+
+= wind    winnd wˈɪnd wˈɪnd    wined wˈInd wˈInd
+winnd: The *wind* blew all night.
+winnd: A cold *wind* came down from the mountains.
+winnd: The boat was driven back by *wind* and rain.
+winnd: They are building a *wind* farm on the coast.
+winnd: He ran so fast that he lost his *wind*.
+wined: You have to *wind* the clock every day.
+wined: *Wind* the string around your finger.
+wined: We should *wind* up the meeting.
+wined: The river and the road *wind* through the valley together.
+wined: It took him a week to *wind* down after the election.
+wined: Did you *wind* your watch?
+
+= winds    winndz wˈɪndz wˈɪndz    winedz wˈIndz wˈIndz
+winndz: The *winds* were strong that day.
+winndz: High *winds* closed the bridge.
+winndz: The trade *winds* carried them west.
+winedz: The road *winds* through the hills.
+winedz: A narrow path *winds* down to the beach.
+winedz: She *winds* the clock on Sundays.
+
+= live    liv lˈɪv lˈɪv    lyve lˈIv lˈIv
+liv: We *live* in a small town.
+liv: They *live* close to the station.
+liv: Long *live* the queen!
+liv: Where do you *live*?
+liv: The people who *live* here are used to the noise.
+liv: He did not *live* to see it.
+liv: You only *live* once.
+lyve: The band played a *live* show.
+lyve: The match was shown *live* on television.
+lyve: We are *live* from the steps of the court.
+lyve: A *live* wire hung over the street.
+lyve: They use *live* bait.
+lyve: There is *live* music on Fridays.
+lyve: The new site goes *live* on Monday.
+
+= lives    livz lˈɪvz lˈɪvz    lyvez lˈIvz lˈIvz
+livz: She *lives* in Boston.
+livz: He *lives* alone with two cats.
+livz: Nobody *lives* there now.
+livz: My sister *lives* next door.
+livz: The memory of it *lives* on.
+lyvez: A cat has nine *lives*.
+lyvez: They risked their *lives* for us.
+lyvez: Many *lives* were lost.
+lyvez: It changed the *lives* of thousands.
+lyvez: Seat belts save *lives*.
+lyvez: People here lead quiet *lives*.
+
+= close    kloze klˈOz klˈQz    klohs klˈOs klˈQs
+kloze: Please *close* the door.
+kloze: The shops *close* at six.
+kloze: *Close* your eyes.
+kloze: They had to *close* the factory.
+kloze: The evening drew to a *close*.
+kloze: At the *close* of the day we went home.
+klohs: They live *close* to the station.
+klohs: She is a *close* friend of mine.
+klohs: That was *close*.
+klohs: Stay *close* to me.
+klohs: He came *close* to losing.
+klohs: The race was too *close* to call.
+klohs: They sat *close* together.
+
+= row    roh ɹˈO ɹˈQ    rau ɹˈW ɹˈW
+roh: They sat in the front *row*.
+roh: We had to *row* across the lake.
+roh: It rained for three days in a *row*.
+roh: A *row* of trees lined the road.
+rau: They had a terrible *row* about money.
+rau: He had a *row* with his brother.
+rau: The *row* over pensions went on for months.
+
+= sow    soh sˈO sˈQ    sau sˈW sˈW
+soh: You reap what you *sow*.
+soh: Farmers *sow* the seed in spring.
+soh: *Sow* the seeds an inch deep.
+sau: The *sow* had nine piglets.
+sau: An old *sow* lay in the mud.
+
+= dove    duv dˈʌv dˈʌv    dohv dˈOv dˈQv
+duv: The *dove* flew away.
+duv: A white *dove* sat on the roof.
+duv: The *dove* is a symbol of peace.
+dohv: He *dove* into the pool.
+dohv: She *dove* for the ball and missed.
+dohv: They *dove* off the rocks all afternoon.
+
+= minute    minnit mˈɪnət mˈɪnɪt    mynewt mInˈut mInjˈuːt
+minnit: Wait a *minute*.
+minnit: It took less than a *minute*.
+minnit: He left at the last *minute*.
+minnit: There is a ten *minute* break.
+minnit: The *minute* she saw him, she knew.
+mynewt: The differences were *minute*.
+mynewt: They found *minute* traces of poison.
+mynewt: He described it in *minute* detail.
+mynewt: A *minute* amount of dust can stop it.
+
+= content    kontent kˈɑntɛnt kˈɒntɛnt    kuntent kəntˈɛnt kəntˈɛnt
+kontent: The *content* of the book is dull.
+kontent: They make *content* for children.
+kontent: Beer has a lower alcohol *content* than wine.
+kontent: The site removed the *content* within an hour.
+kuntent: I am *content* with that.
+kuntent: He seemed *content* to wait.
+kuntent: Not *content* with one house, he bought three.
+kuntent: She was tired but *content*.
+
+= object    obbject ˈɑbʤəkt ˈɒbʤɛkt    ubject əbʤˈɛkt əbʤˈɛkt
+obbject: A strange *object* lay on the table.
+obbject: Money is no *object*.
+obbject: The *object* of the game is to lose.
+ubject: I *object* to that remark.
+ubject: Nobody will *object* if you leave early.
+ubject: Many parents *object* to the plan.
+
+= record    rekkerd ɹˈɛkəɹd ɹˈɛkɔːd    rikord ɹəkˈɔɹd ɹɪkˈɔːd
+rekkerd: They keep a *record* of every sale.
+rekkerd: She broke the world *record*.
+rekkerd: He put on an old *record* and danced.
+rekkerd: It was the hottest summer on *record*.
+rekkerd: Prices rose to *record* levels.
+rikord: We will *record* the meeting.
+rikord: They went to Nashville to *record* an album.
+rikord: The cameras *record* everything.
+rikord: Please *record* your name after the tone.
+
+= present    prezzent pɹˈɛzᵊnt pɹˈɛzᵊnt    prizent pɹizˈɛnt pɹɪzˈɛnt
+prezzent: She gave me a *present*.
+prezzent: Everyone was *present*.
+prezzent: At *present* we have no plans.
+prezzent: The *present* king has no children.
+prezzent: There is no time like the *present*.
+prizent: He will *present* the award tonight.
+prizent: The snakes *present* no danger.
+prizent: Allow me to *present* my wife.
+prizent: These results *present* a problem.
+
+= desert    dezzert dˈɛzəɹt dˈɛzət    dizzert dəzˈɜɹt dɪzˈɜːt
+dezzert: The *desert* is dry.
+dezzert: They crossed the *desert* on camels.
+dezzert: He lives on a *desert* island.
+dizzert: He would never *desert* his friends.
+dizzert: Some soldiers *desert* in every war.
+dizzert: Do not *desert* me now.
+
+= refuse    rifuze ɹəfjˈuz ɹɪfjˈuːz    reffuse ɹˈɛfjˌus ɹˈɛfjuːs
+rifuze: They *refuse* to leave.
+rifuze: I *refuse* to believe it.
+rifuze: She could not *refuse* him.
+reffuse: Take out the *refuse*.
+reffuse: The *refuse* was collected on Mondays.
+reffuse: The yard was full of *refuse* and broken glass.
+
+= use    yooz jˈuz jˈuːz    yoos jˈus jˈuːs
+yooz: I *use* it every day.
+yooz: You can *use* mine.
+yooz: *Use* a sharp knife.
+yooz: Most people *use* less than they think.
+yoos: It is of no *use* to me.
+yoos: What is the *use* of crying?
+yoos: The *use* of force was a mistake.
+yoos: The old bridge is still in *use*.
+yoos: He lost the *use* of his left hand.
+yoos: Put it to good *use*.
+
+= used    yoozd jˈuzd jˈuːzd    yoost jˈust jˈuːst
+yoozd: She *used* a knife to open it.
+yoozd: He bought a *used* car.
+yoozd: The hall is *used* for weddings.
+yoozd: It was *used* to cut stone.
+yoost: I *used* to live here.
+yoost: You get *used* to it.
+yoost: She was *used* to being alone.
+yoost: There *used* to be a church on the hill.
+yoost: He is not *used* to the cold.
+
+= excuse    exkuze ɪkskjˈuz ɪkskjˈuːz    exkuse ɪkskjˈus ɪkskjˈuːs
+exkuze: *Excuse* me, is this seat taken?
+exkuze: I cannot *excuse* that.
+exkuze: That does not *excuse* what he did.
+exkuse: That is no *excuse*.
+exkuse: He made an *excuse* and left.
+exkuse: She had a good *excuse* for being late.
+
+= house    howss hˈWs hˈWs    howz hˈWz hˈWz
+howss: They bought a *house* by the sea.
+howss: The whole *house* shook.
+howss: Come to my *house* for dinner.
+howz: The museum will *house* the collection.
+howz: These buildings *house* two hundred families.
+
+= separate    sepprit sˈɛpəɹət sˈɛpəɹət    seprate sˈɛpəɹˌAt sˈɛpəɹAt
+sepprit: They sleep in *separate* rooms.
+sepprit: That is a *separate* question.
+sepprit: The two things are quite *separate*.
+seprate: *Separate* the eggs.
+seprate: You cannot *separate* the two.
+seprate: The couple decided to *separate* after ten years.
+
+= estimate    estimit ˈɛstəmət ˈɛstɪmət    estimayt ˈɛstəmˌAt ˈɛstɪmAt
+estimit: That is only an *estimate*.
+estimit: The first *estimate* was far too low.
+estimit: By one *estimate*, half of them are lost.
+estimayt: Experts *estimate* that it will take a year.
+estimayt: It is hard to *estimate* the cost.
+
+= produce    produse pɹədˈus pɹədjˈuːs    prodduse pɹˈOdˌus pɹˈɒdjuːs
+produse: Hens *produce* more eggs in spring.
+produse: They *produce* oil and gas.
+produse: He could not *produce* the ticket.
+prodduse: The market sells fresh *produce*.
+prodduse: Local *produce* is sold by the road.
+
+= project    projekt pɹˈɑʤˌɛkt pɹˈɒʤɛkt    prujekt pɹəʤˈɛkt pɹəʤˈɛkt
+projekt: The *project* took three years.
+projekt: She is working on a new *project*.
+prujekt: They *project* a loss for next year.
+prujekt: You have to *project* your voice.
+
+= permit    purmit pˈɜɹmɪt pˈɜːmɪt    permitt pəɹmˈɪt pəmˈɪt
+purmit: You need a *permit* to park here.
+purmit: His work *permit* ran out.
+permitt: The rules do not *permit* it.
+permitt: *Permit* me to explain.
+
+= conduct    kondukt kˈɑndˌʌkt kˈɒndʌkt    kundukt kəndˈʌkt kəndˈʌkt
+kondukt: His *conduct* was a disgrace.
+kondukt: There is a code of *conduct*.
+kundukt: Metals *conduct* heat well.
+kundukt: She will *conduct* the orchestra.
+
+= contract    kontrakt kˈɑntɹˌækt kˈɒntɹakt    kuntrakt kəntɹˈækt kəntɹˈakt
+kontrakt: He signed the *contract*.
+kontrakt: It is a two-year *contract*.
+kuntrakt: Metals *contract* as they cool.
+kuntrakt: You can *contract* it from dirty water.
+
+= perfect    purfikt pˈɜɹfəkt pˈɜːfɪkt    perfekt pəɹfˈɛkt pəfˈɛkt
+purfikt: It was a *perfect* day.
+purfikt: Nobody is *perfect*.
+perfekt: She spent years trying to *perfect* the recipe.
+perfekt: They hope to *perfect* the method soon.
+
+= subject    subbjikt sˈʌbʤɛkt sˈʌbʤɛkt    subjekt səbʤˈɛkt səbʤˈɛkt
+subbjikt: Let us change the *subject*.
+subbjikt: History was her best *subject*.
+subbjikt: All prices are *subject* to change.
+subjekt: They *subject* every part to the same test.
+subjekt: I would not *subject* anyone to that.
+
+= suspect    susspekt sˈʌspˌɛkt sˈʌspɛkt    suspekt səspˈɛkt səspˈɛkt
+susspekt: The *suspect* was seen near the bank.
+susspekt: He is the main *suspect*.
+suspekt: I *suspect* that he knows.
+suspekt: The police *suspect* arson.
+
+= rebel    rebbl ɹˈɛbᵊl ɹˈɛbᵊl    ribell ɹəbˈɛl ɹɪbˈɛl
+rebbl: He was a *rebel* all his life.
+rebbl: The *rebel* army took the town.
+ribell: Teenagers *rebel* against their parents.
+ribell: It was only a matter of time before they would *rebel*.
+
+= progress    proggress pɹˈɑɡɹəs pɹˈQɡɹɛs    prugress pɹəɡɹˈɛs pɹQɡɹˈɛs
+proggress: We are making good *progress*.
+proggress: The work is still in *progress*.
+prugress: The games get harder as you *progress*.
+prugress: Things did not *progress* as we had hoped.
+
+= attribute    attribyoot ˈætɹəbjˌut ˈatɹɪbjuːt    attribbyoot ətɹˈɪbjˌut ətɹˈɪbjuːt
+attribyoot: Patience is an *attribute* of good teachers.
+attribbyoot: Scholars *attribute* the painting to a pupil of his.
+attribbyoot: To what do you *attribute* your success?
+
+= graduate    grajuit ɡɹˈæʤəwət ɡɹˈaʤʊət    grajuate ɡɹˈæʤʊˌAt ɡɹˈaʤʊAt
+grajuit: She is a *graduate* of Harvard.
+grajuit: He went to *graduate* school in Ohio.
+grajuate: They will *graduate* in June.
+grajuate: Half of them never *graduate*.
+
+= moderate    modderit mˈɑdəɹət mˈɒdəɹət    modderate mˈɑdəɹˌAt mˈɒdəɹAt
+modderit: Cook it over a *moderate* heat.
+modderit: He is seen as a *moderate* in his party.
+modderate: She was asked to *moderate* the debate.
+
+= deliberate    deliberit dəlˈɪbəɹət dɪlˈɪbəɹət    deliberayt dəlˈɪbəɹˌAt dɪlˈɪbəɹAt
+deliberit: It was a *deliberate* lie.
+deliberit: Her steps were slow and *deliberate*.
+deliberayt: The jury went out to *deliberate*.
+
+= invalid    invallid ɪnvˈælɪd ɪnvˈalɪd    invuhlid ˈɪnvəlɪd ˈɪnvəlɪd
+invallid: The password is *invalid*.
+invallid: The court found the will *invalid*.
+invuhlid: He nursed his *invalid* mother for years.
+invuhlid: She was treated as an *invalid* after the fall.
+
+= abuse    abyooz əbjˈuz əbjˈuːz    abyoos əbjˈus əbjˈuːs
+abyooz: Do not *abuse* my trust.
+abyoos: He shouted *abuse* at the referee.
+abyoos: Drug *abuse* is rising.
+
+= bases    baysiz bˈAsᵻz bˈAsɪz    bayseez bˈAsiz bˈAsiːz
+baysiz: The army has *bases* in forty countries.
+baysiz: The *bases* were loaded.
+baysiz: The *bases* of the columns are marble.
+bayseez: The legal *bases* for the ruling are weak.
+bayseez: What are the *bases* of these beliefs?
+
+= axes    aksiz ˈæksᵻz ˈaksɪz    akseez ˈæksˌiz ˈaksiːz
+aksiz: The men carried *axes* and saws.
+aksiz: They came with swords and *axes*.
+akseez: Label both *axes* of the graph.
+akseez: The *axes* of the two circles meet here.
+
+= resume    rizoom ɹəzˈum ɹɪzjˈuːm    rezzoomay ɹˈɛzəmˌA ɹˈɛzjuːmA
+rizoom: The talks will *resume* on Monday.
+rizoom: Work can *resume* at once.
+rezzoomay: She sent her *resume* to ten companies.
+rezzoomay: Bring a copy of your *resume* to the interview.
+
+= Polish    pollish pˈɑlɪʃ pˈɒlɪʃ    pohlish pˈOlɪʃ pˈQlɪʃ
+pollish: *Polish* the silver before the guests come.
+pollish: *Polish* your shoes.
+pohlish: *Polish* is spoken by forty million people.
+pohlish: He married a *Polish* girl.
+pohlish: *Polish* soldiers fought in Italy.
+
+= Reading    reeding ɹˈidɪŋ ɹˈiːdɪŋ    redding ɹˈɛdɪŋ ɹˈɛdɪŋ
+reeding: *Reading* is good for you.
+reeding: He loves *reading* in the bath.
+reeding: *Reading* the letter, she began to cry.
+reeding: They met in a *reading* group.
+redding: He works in *Reading* and lives in London.
+redding: The train from *Reading* was late.
+redding: Oscar Wilde was held in *Reading* Gaol.
+
+= Nice    nyse nˈIs nˈIs    neess nˈis nˈiːs
+nyse: *Nice* to meet you.
+nyse: It was a *nice* day.
+neess: They spent a week in *Nice*.
+neess: We flew from *Nice* to Paris.
+
+= Job    jobb ʤˈɑb ʤˈɒb    johb ʤˈOb ʤˈQb
+jobb: He lost his *job*.
+jobb: *Job* offers came in every week.
+johb: He has the patience of *Job*.
+johb: The sermon was on the Book of *Job*.
+
+= Mobile    mohbl mˈObᵊl mˈQbIl    mobeel mObˈil mQbˈiːl
+mohbl: *Mobile* phones are banned in class.
+mohbl: The library sends out a *mobile* van.
+mobeel: She grew up in *Mobile*, Alabama.
+mobeel: The storm came ashore near *Mobile* Bay.
+
+= aged    ayjd ˈAʤd ˈAʤd    ayjid ˈAʤɪd ˈAʤɪd
+ayjd: A man *aged* forty was arrested.
+ayjd: He had *aged* ten years in a month.
+ayjd: They sell cheese *aged* in caves.
+ayjid: She cares for her *aged* parents.
+ayjid: He gave his seat to an *aged* man.
+
+= beloved    biluvd bəlˈʌvd bɪlˈʌvd    biluvvid bəlˈʌvɪd bɪlˈʌvɪd
+biluvd: He was *beloved* by all who knew him.
+biluvvid: She missed her *beloved* garden.
+biluvvid: Dearly *beloved*, we are gathered here.
+
+= blessed    blest blˈɛst blˈɛst    blessid blˈɛsɪd blˈɛsɪd
+blest: The priest *blessed* the bread.
+blest: They were *blessed* with good weather.
+blessid: *Blessed* are the poor.
+blessid: They prayed to the *Blessed* Virgin.
+
+= cursed    kurst kˈɜɹst kˈɜːst    kursid kˈɜɹsəd kˈɜːsɪd
+kurst: He *cursed* under his breath.
+kurst: The ship was *cursed* from the start.
+kurst: They *cursed* the rain and walked on.
+
+= learned    lurnd lˈɜɹnd lˈɜːnd    lurnid lˈɜɹnɪd lˈɜːnɪd
+lurnd: She *learned* to swim last summer.
+lurnd: We have *learned* our lesson.
+lurnid: He was a *learned* man.
+lurnid: My *learned* friend is mistaken.

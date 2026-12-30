@@ -752,7 +752,6 @@ fn when_another_quality_is_chosen_at_the_computer_the_pieces_have_other_names_an
     house.phones.turn(true).unwrap();
     let phone = house.phone();
     let mut news = phone.listen();
-    assert_eq!(news.until(|name, _| name == "quality"), "standard", "it begins with how it stands");
     let id = add_text(&house, &long(8));
     let pieces = || phone.told("pieces", json!({"id": id, "voice": "af_heart", "speed": 1}));
     let before = pieces();
@@ -762,7 +761,7 @@ fn when_another_quality_is_chosen_at_the_computer_the_pieces_have_other_names_an
     let first = phone.get(&format!("/audio/{}", piece(&before, 0)), &[]);
 
     house.stage.session.choose_quality("better").unwrap();
-    assert_eq!(news.until(|name, _| name == "quality"), "better");
+    news.until(|name, _| name == "quality");
     let after = pieces();
     assert_ne!(piece(&before, 0), piece(&after, 0), "a browser would take the old sound for the new");
     let places = |pieces: &Value| -> Vec<Value> {
@@ -819,6 +818,26 @@ fn where_the_phone_has_come_to_is_where_the_computer_carries_on() {
         EntryState::Ready { progress: crate::contract::Progress::Finished, .. }
     ));
     assert_eq!(phone.ask("heard", json!({"id": id, "place": {"chapter": 0, "sentence": 9}})).status, 422);
+}
+
+#[test]
+fn a_phone_hears_that_words_are_said_otherwise_and_not_which() {
+    let folder = Folder::new("phones-words");
+    let house = house(&folder);
+    house.phones.turn(true).unwrap();
+    let phone = house.phone();
+    let id = add_text(&house, "Mr. Nguyen spoke.");
+    let ask = json!({"id": id, "voice": "af_heart", "speed": 1});
+    let before = phone.told("pieces", ask.clone());
+    let mut news = phone.listen();
+    house.stage.session.set_own_word("Nguyen", "win", None).unwrap();
+    assert_eq!(news.until(|name, _| name == "words"), Value::Null);
+    let after = phone.told("pieces", ask);
+    assert_ne!(before[0]["id"], after[0]["id"], "its browser may still have the old sound");
+    assert_eq!(before[0]["count"], after[0]["count"]);
+    for command in ["own_words", "set_own_word", "forget_own_word", "hear_spelled"] {
+        assert_eq!(phone.ask(command, json!({"word": "Nguyen", "said": "win"})).status, 404, "{command}");
+    }
 }
 
 #[test]

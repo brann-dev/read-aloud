@@ -9,10 +9,10 @@ export type News = {
   onSetup: (listener: (setup: Setup) => void) => Unsubscribe;
   onLibrary: (listener: (library: Library) => void) => Unsubscribe;
   onHeard: (listener: (heard: HeardElsewhere) => void) => Unsubscribe;
-  /** The id of the voice quality that the computer speaks with. Null until it has said so. */
-  quality: () => string | null;
-  /** It is said again whenever the line is there again. */
-  onQuality: (listener: (quality: string) => void) => Unsubscribe;
+  /** Some words are said otherwise than before. */
+  onWords: (listener: () => void) => Unsubscribe;
+  /** The voices speak in another quality than before. */
+  onQuality: (listener: () => void) => Unsubscribe;
 };
 
 const AGAIN_AFTER_MS = 3000;
@@ -29,7 +29,8 @@ export function createNews(
   const setup = observable<Setup | null>(null);
   const library = observable<Library | null>(null);
   const heard = observable<HeardElsewhere | null>(null);
-  const quality = observable<string | null>(null);
+  const words = signal();
+  const quality = signal();
 
   function listen(): void {
     const source = open();
@@ -40,7 +41,8 @@ export function createNews(
     hear<Setup>("setup", setup);
     hear<Library>("library", library);
     hear<HeardElsewhere>("heard", heard);
-    hear<string>("quality", quality);
+    source.addEventListener("words", words.give);
+    source.addEventListener("quality", quality.give);
     source.addEventListener("error", () => {
       // After most errors the browser tries again by itself. This is for when it has given up.
       if (source.readyState !== source.CLOSED) return;
@@ -57,7 +59,19 @@ export function createNews(
     onSetup: told(setup),
     onLibrary: told(library),
     onHeard: told(heard),
-    quality: quality.get,
-    onQuality: told(quality),
+    onWords: words.on,
+    onQuality: quality.on,
+  };
+}
+
+/** For what is only told to have happened. */
+function signal() {
+  const listeners = new Set<() => void>();
+  return {
+    give: (): void => listeners.forEach((listener) => listener()),
+    on: (listener: () => void): Unsubscribe => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
   };
 }

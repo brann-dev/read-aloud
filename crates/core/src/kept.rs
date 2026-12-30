@@ -32,9 +32,10 @@ pub struct Key([u8; 32]);
 impl Key {
     /// `engine` is a [`SpeechEngine::id`]. The app's own version counts as a part of it: what is
     /// done to the sound after the model has spoken is in no id, and may be another next time.
-    pub fn new(engine: &str, voice: &str, speed: Speed, text: &str) -> Self {
+    /// `manner` is what [`SpeechEngine::manner`] says of the text.
+    pub fn new(engine: &str, voice: &str, speed: Speed, text: &str, manner: &str) -> Self {
         let mut hash = Sha256::new();
-        for part in [env!("CARGO_PKG_VERSION"), engine, voice, &speed.to_string(), text] {
+        for part in [env!("CARGO_PKG_VERSION"), engine, voice, &speed.to_string(), text, manner] {
             // With its length, so that no two rows of parts are the same bytes.
             hash.update((part.len() as u64).to_le_bytes());
             hash.update(part);
@@ -254,6 +255,16 @@ impl Keeping {
     pub fn new(engine: Arc<dyn SpeechEngine>, kept: Arc<Kept>) -> Self {
         Self { engine, kept }
     }
+
+    /// What this sentence is kept under, as it would be said now.
+    pub fn key(&self, text: &str, voice: &str, speed: Speed) -> Key {
+        Key::new(self.engine.id(), voice, speed, text, &self.engine.manner(text))
+    }
+
+    /// Whether it is kept, without reading it and without a promise.
+    pub fn has(&self, text: &str, voice: &str, speed: Speed) -> bool {
+        self.kept.has(self.key(text, voice, speed))
+    }
 }
 
 impl SpeechEngine for Keeping {
@@ -270,13 +281,16 @@ impl SpeechEngine for Keeping {
     }
 
     fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
-        let key = Key::new(self.engine.id(), voice, speed, text);
+        let key = self.key(text, voice, speed);
         if let Some(utterance) = self.kept.get(key) {
             return Ok(utterance);
         }
         let utterance = self.engine.speak(text, voice, speed)?;
-        // A full disk is no reason not to say it.
-        let _ = self.kept.put(key, &utterance);
+        // Meanwhile somebody may have said that a word in it is said otherwise.
+        if self.key(text, voice, speed) == key {
+            // A full disk is no reason not to say it.
+            let _ = self.kept.put(key, &utterance);
+        }
         Ok(utterance)
     }
 
@@ -286,13 +300,24 @@ impl SpeechEngine for Keeping {
         voice: &str,
         speed: Speed,
     ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
-        let key = Key::new(self.engine.id(), voice, speed, text);
+        let key = self.key(text, voice, speed);
         if let Some(utterance) = self.kept.get(key) {
             return Ok(Box::new(Whole(Some(utterance))));
         }
         let speaking = self.engine.begin(text, voice, speed)?;
         let said = Some(Utterance::nothing(self.engine.sample_rate()));
-        Ok(Box::new(Noted { speaking, kept: &self.kept, key, said }))
+        let (text, voice) = (text.to_string(), voice.to_string());
+        let is_still_so = move || self.key(&text, &voice, speed) == key;
+        Ok(Box::new(Noted { speaking, kept: &self.kept, key, is_still_so: Box::new(is_still_so), said }))
+    }
+
+    fn manner(&self, text: &str) -> String {
+        self.engine.manner(text)
+    }
+
+    /// Not kept: it is the way of saying it that is being tried.
+    fn speak_spelled(&self, said: &str, voice: &str) -> Result<Utterance, SpeechError> {
+        self.engine.speak_spelled(said, voice)
     }
 }
 
@@ -303,6 +328,9 @@ struct Noted<'a> {
     speaking: Box<dyn Speaking + 'a>,
     kept: &'a Kept,
     key: Key,
+    /// Whether it would be said in the same way now. Its turn may have come long after it was
+    /// asked for.
+    is_still_so: Box<dyn Fn() -> bool + Send + 'a>,
     /// What was said so far. `None` once it is not to be kept.
     said: Option<Utterance>,
 }
@@ -315,10 +343,10 @@ impl Speaking for Noted<'_> {
             said.append(piece.utterance.clone());
             let is_last = piece.rest_ms.is_none();
             let was_cut_in_a_hurry = patience < Duration::MAX && !(is_first && is_last);
-            if is_last && !was_cut_in_a_hurry {
+            if is_last && !was_cut_in_a_hurry && (self.is_still_so)() {
                 // A full disk is no reason not to say it.
                 let _ = self.kept.put(self.key, &said);
-            } else if !was_cut_in_a_hurry {
+            } else if !is_last && !was_cut_in_a_hurry {
                 self.said = Some(said);
             }
         }
@@ -354,7 +382,7 @@ mod tests {
     }
 
     fn key(text: &str) -> Key {
-        Key::new("fake", "v", Speed::NORMAL, text)
+        Key::new("fake", "v", Speed::NORMAL, text, "")
     }
 
     /// A thousand samples: 2000 bytes, and less than 100 about them.
@@ -388,19 +416,20 @@ mod tests {
     fn whatever_changes_the_sound_changes_the_key() {
         let fast = Speed::try_from(2.0).unwrap();
         let keys = [
-            Key::new("kokoro", "af_heart", Speed::NORMAL, "One."),
-            Key::new("kokoro-2", "af_heart", Speed::NORMAL, "One."),
-            Key::new("kokoro", "bf_emma", Speed::NORMAL, "One."),
-            Key::new("kokoro", "af_heart", fast, "One."),
-            Key::new("kokoro", "af_heart", Speed::NORMAL, "Two."),
+            Key::new("kokoro", "af_heart", Speed::NORMAL, "One.", ""),
+            Key::new("kokoro-2", "af_heart", Speed::NORMAL, "One.", ""),
+            Key::new("kokoro", "bf_emma", Speed::NORMAL, "One.", ""),
+            Key::new("kokoro", "af_heart", fast, "One.", ""),
+            Key::new("kokoro", "af_heart", Speed::NORMAL, "Two.", ""),
+            Key::new("kokoro", "af_heart", Speed::NORMAL, "One.", "One\twun\n"),
             // The same letters in a row, and not the same parts.
-            Key::new("kokor", "oaf_heart", Speed::NORMAL, "One."),
+            Key::new("kokor", "oaf_heart", Speed::NORMAL, "One.", ""),
         ];
         for (at, one) in keys.iter().enumerate() {
             assert!(!keys[..at].contains(one), "{at}");
             assert_eq!(Key::of_file(OsStr::new(&one.file_name())), Some(*one));
         }
-        assert_eq!(keys[0], Key::new("kokoro", "af_heart", Speed::NORMAL, "One."));
+        assert_eq!(keys[0], Key::new("kokoro", "af_heart", Speed::NORMAL, "One.", ""));
     }
 
     #[test]
@@ -479,6 +508,17 @@ mod tests {
     #[derive(Default)]
     struct Fake {
         spoken: AtomicUsize,
+        /// How "One." is said. While it speaks, it is told `next`.
+        manner: Mutex<String>,
+        next: Mutex<Option<String>>,
+    }
+
+    impl Fake {
+        fn hear_of_another_manner(&self) {
+            if let Some(next) = self.next.lock().unwrap().take() {
+                *self.manner.lock().unwrap() = next;
+            }
+        }
     }
 
     impl SpeechEngine for Fake {
@@ -493,6 +533,7 @@ mod tests {
         }
         fn speak(&self, text: &str, voice: &str, _speed: Speed) -> Result<Utterance, SpeechError> {
             self.spoken.fetch_add(1, Ordering::SeqCst);
+            self.hear_of_another_manner();
             if text == "fail" { Err(SpeechError::UnknownVoice(voice.to_string())) } else { Ok(utterance()) }
         }
         fn begin<'a>(
@@ -502,7 +543,11 @@ mod tests {
             _speed: Speed,
         ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
             self.spoken.fetch_add(1, Ordering::SeqCst);
+            self.hear_of_another_manner();
             Ok(Box::new(ThreeTimes { left: 3, breaks: text == "break" }))
+        }
+        fn manner(&self, text: &str) -> String {
+            if text == "One." { self.manner.lock().unwrap().clone() } else { String::new() }
         }
     }
 
@@ -554,6 +599,40 @@ mod tests {
         assert_eq!(fake.spoken.load(Ordering::SeqCst), 5, "a failure is not kept");
     }
 
+    #[test]
+    fn a_sentence_is_spoken_again_when_a_word_in_it_is_said_otherwise() {
+        let folder = Folder::new("manner");
+        let fake = Arc::new(Fake::default());
+        let engine = Keeping::new(fake.clone(), Arc::new(Kept::open(&folder.0, LARGE)));
+        let say = |text: &str| {
+            let before = fake.spoken.load(Ordering::SeqCst);
+            engine.speak(text, "a", Speed::NORMAL).unwrap();
+            fake.spoken.load(Ordering::SeqCst) > before
+        };
+        assert!(say("One.") && say("Two."));
+        *fake.manner.lock().unwrap() = "wun".to_string();
+        assert!(say("One."), "what is kept has the old sounds");
+        assert!(!say("One.") && !say("Two."), "and nothing else is spoken again");
+        *fake.manner.lock().unwrap() = String::new();
+        assert!(!say("One."), "that is still there");
+    }
+
+    #[test]
+    fn what_was_said_in_a_manner_that_changed_meanwhile_is_not_kept() {
+        let folder = Folder::new("meanwhile");
+        let kept = Arc::new(Kept::open(&folder.0, LARGE));
+        let fake = Arc::new(Fake::default());
+        let engine = Keeping::new(fake.clone(), kept.clone());
+        *fake.next.lock().unwrap() = Some("wun".to_string());
+        engine.speak("One.", "a", Speed::NORMAL).unwrap();
+        assert_eq!(kept.bytes(), 0);
+        *fake.next.lock().unwrap() = Some("won".to_string());
+        assert_eq!(hear(&engine, "One.", ENOUGH, 9), [3000]);
+        assert_eq!(kept.bytes(), 0);
+        assert_eq!(hear(&engine, "One.", ENOUGH, 9), [3000]);
+        assert!(engine.has("One.", "a", Speed::NORMAL));
+    }
+
     /// Says "One." in pieces of which each may take so long, and stops after so many.
     fn hear(engine: &Keeping, text: &str, patience: Duration, pieces: usize) -> Vec<usize> {
         let mut speaking = engine.begin(text, "a", Speed::NORMAL).unwrap();
@@ -585,7 +664,7 @@ mod tests {
     }
 
     fn key_of(text: &str) -> Key {
-        Key::new("fake", "a", Speed::NORMAL, text)
+        Key::new("fake", "a", Speed::NORMAL, text, "")
     }
 
     #[test]

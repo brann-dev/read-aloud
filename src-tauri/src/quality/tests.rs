@@ -46,6 +46,7 @@ fn desk_with(folder: &Folder, change: impl FnOnce(&mut Vec<Level>)) -> Desk {
         let (engine, file) = (engine.clone(), level.assets[0].file.clone());
         level.open = Arc::new(move |given: &Given<'_>| {
             let path = given.files.join(&file);
+            engine.heed(given.own_words);
             match std::fs::read(&path) {
                 Ok(read) if read.starts_with(b"th") || read == STANDARD_FILE => Ok(engine.clone()),
                 _ => Err(SpeechError::ModelFile { path, reason: "it is damaged".to_string() }),
@@ -351,6 +352,58 @@ fn a_reading_that_stops_again_and_again_offers_the_way_back_until_somebody_says_
     assert_eq!(quality(), Some(STANDARD));
     desk.session.stay_with_quality();
     assert_eq!((quality(), desk.session.quality().using), (None, BETTER));
+}
+
+#[test]
+fn a_word_of_the_persons_own_is_said_so_in_every_level_and_again_when_it_is_changed() {
+    let folder = Folder::new("quality-words");
+    put(&folder, "better/voice.bin", FILE);
+    let desk = desk(&folder);
+    desk.session.set_own_word("Ruth", "rooth", None).unwrap();
+    desk.read("Ruth came. One.");
+    desk.until_playing(0, 0);
+    let mut said = "rooth";
+    for (id, engine, other) in [(BETTER, &desk.better, "ruth"), (STANDARD, &desk.standard, "rath")] {
+        let before = engine.said().len();
+        desk.session.choose_quality(id).unwrap();
+        desk.until_using(id);
+        desk.until_reading_with(engine, before, 0);
+        // It has the list that was there before it was opened, and hears of what is put into it later.
+        assert_eq!(engine.manner("Ruth came."), format!("Ruth\t{said}\n"), "{id}");
+        let before = engine.said().len();
+        desk.session.set_own_word("Ruth", other, None).unwrap();
+        assert_eq!(engine.manner("Ruth came."), format!("Ruth\t{other}\n"), "{id}");
+        desk.until_reading_with(engine, before, 0);
+        assert_eq!(engine.said()[before], "Ruth came.", "{id}");
+        said = other;
+    }
+}
+
+#[test]
+fn what_is_kept_and_saved_with_a_word_said_otherwise_is_made_again_in_every_level() {
+    let folder = Folder::new("quality-words-saved");
+    put(&folder, "better/voice.bin", FILE);
+    let desk = desk(&folder);
+    let id = desk.session.add_text("Ruth came. One.".to_string(), Some("Book")).unwrap().id;
+    for (level, engine) in [(STANDARD, &desk.standard), (BETTER, &desk.better)] {
+        desk.session.choose_quality(level).unwrap();
+        desk.wait("the level", |desk| desk.session.quality().using == level);
+        let save = || {
+            desk.session.begin_saving(id).unwrap();
+            desk.wait("the file", is_saved);
+        };
+        let times = |sentence: &str| engine.said().iter().filter(|said| *said == sentence).count();
+        let there = || desk.session.saving_plan(id).unwrap().there;
+        save();
+        assert_eq!((there(), times("Ruth came."), times("One.")), (1, 1, 1), "{level}");
+        desk.session.set_own_word("Ruth", "rooth", None).unwrap();
+        let replaced = desk.session.saving_plan(id).unwrap().replaces.unwrap();
+        assert_eq!((there(), replaced.files, replaced.levels), (0, 1, vec![level]), "{level}");
+        save();
+        assert_eq!((there(), times("Ruth came."), times("One.")), (1, 2, 1), "{level}");
+        desk.session.forget_own_word("Ruth").unwrap();
+        assert_eq!(there(), 0, "{level}");
+    }
 }
 
 fn is_saved(stage: &Stage) -> bool {

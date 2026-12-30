@@ -337,6 +337,55 @@ describe("the place in the library", () => {
   });
 });
 
+describe("a word that is said otherwise", () => {
+  const withAnother = (...others: string[]) =>
+    PIECES.map((piece) => (others.includes(piece.id) ? { ...piece, id: `${piece.id}-win` } : piece));
+
+  test("in the piece that is heard has the sentence said again", async () => {
+    const here = stage();
+    await here.listen();
+    here.sound.at(1500);
+    here.computer.pieces.mockResolvedValue(withAnother("a", "c"));
+    here.player.sayWordsAnew();
+    await settle();
+    expect(here.sound.given.at(-1)).toBe("/audio/a-win?first=1");
+  });
+
+  test("in a later piece is said so when its turn comes, and nothing is heard twice", async () => {
+    const here = stage();
+    await here.listen();
+    here.sound.at(1500);
+    here.computer.pieces.mockResolvedValue(withAnother("b"));
+    here.player.sayWordsAnew();
+    await settle();
+    expect(here.sound.given).toEqual(["/audio/a"]);
+    here.sound.end();
+    expect(here.sound.given).toEqual(["/audio/a", "/audio/b-win"]);
+  });
+
+  test("while the phone slept does not break off what is heard", async () => {
+    const here = stage();
+    await here.listen();
+    here.computer.pieces.mockResolvedValue(withAnother("a", "b"));
+    here.player.catchUp();
+    await settle();
+    expect(here.sound.given).toEqual(["/audio/a"]);
+    here.sound.end();
+    expect(here.sound.given.at(-1)).toBe("/audio/b-win");
+  });
+
+  test("before anything was opened, or without an answer, changes nothing", async () => {
+    const here = stage();
+    here.player.sayWordsAnew();
+    expect(here.computer.pieces).not.toHaveBeenCalled();
+    await here.listen();
+    here.computer.pieces.mockRejectedValue({ kind: "computer-gone", detail: "" });
+    here.player.sayWordsAnew();
+    await settle();
+    expect(short(here.player.playback.get())).toBe("playing 0.0");
+  });
+});
+
 describe("another voice or speed", () => {
   test("says the sentence again that is heard", async () => {
     const here = stage();
@@ -399,7 +448,7 @@ describe("another voice quality, chosen at the computer", () => {
     await here.listen();
     here.sound.at(1000);
     here.computer.pieces.mockResolvedValue(NEW);
-    here.player.takeNewPieces();
+    here.player.catchUp();
     await settle();
     expect(here.sound.given).toEqual(["/audio/a"]);
     expect(here.computer.times).toHaveBeenLastCalledWith("b2");
@@ -414,7 +463,7 @@ describe("another voice quality, chosen at the computer", () => {
     await here.listen();
     here.player.pause();
     here.computer.pieces.mockResolvedValue(NEW);
-    here.player.takeNewPieces();
+    here.player.catchUp();
     await settle();
     expect(short(here.player.playback.get())).toBe("paused 0.0");
     here.player.play(place(3));
@@ -428,15 +477,30 @@ describe("another voice quality, chosen at the computer", () => {
     here.computer.pieces.mockResolvedValue(NEW);
     await here.player.open(1);
     here.player.play();
-    here.player.takeNewPieces();
+    here.player.catchUp();
     answer(PIECES);
     await settle();
     expect(here.sound.given).toEqual(["/audio/a2"]);
   });
 
+  test("and then a word, while the first answer is on its way: the last answer counts", async () => {
+    const here = stage();
+    await here.listen();
+    let answer: (pieces: typeof PIECES) => void = () => undefined;
+    here.computer.pieces.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    here.player.catchUp();
+    here.computer.pieces.mockResolvedValue(PIECES.map((piece) => ({ ...piece, id: `${piece.id}3` })));
+    here.player.catchUp();
+    await settle();
+    answer(NEW);
+    await settle();
+    here.sound.end();
+    expect(here.sound.given).toEqual(["/audio/a", "/audio/b3"]);
+  });
+
   test("is nothing to a phone on which nothing is open", async () => {
     const here = stage();
-    here.player.takeNewPieces();
+    here.player.catchUp();
     await settle();
     expect(here.computer.pieces).not.toHaveBeenCalled();
   });

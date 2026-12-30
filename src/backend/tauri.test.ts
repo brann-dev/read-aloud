@@ -57,6 +57,18 @@ test("every call is the command and the arguments of the contract", async () => 
   await backend.updates?.look();
   await backend.updates?.restart();
   await backend.updates?.openPage();
+  await backend.quality?.state();
+  await backend.quality?.choose("better");
+  await backend.quality?.stop("better");
+  await backend.quality?.remove("better");
+  await backend.quality?.sample("better");
+  await backend.quality?.find();
+  await backend.quality?.stay();
+  await backend.ownWords?.state();
+  await backend.ownWords?.set({ word: "Nguyen", said: "win" });
+  await backend.ownWords?.set({ word: "Nguyen", said: "win" }, "Nguyn");
+  await backend.ownWords?.forget("Nguyen");
+  await backend.ownWords?.hear("win");
   await backend.licences();
   expect(calls).toEqual([
     ["setup", {}],
@@ -104,6 +116,18 @@ test("every call is the command and the arguments of the contract", async () => 
     ["look_for_update", {}],
     ["restart_to_update", {}],
     ["open_update_page", {}],
+    ["quality", {}],
+    ["choose_quality", { id: "better" }],
+    ["stop_quality", { id: "better" }],
+    ["remove_quality", { id: "better" }],
+    ["sample_quality", { id: "better" }],
+    ["try_quality", {}],
+    ["stay_with_quality", {}],
+    ["own_words", {}],
+    ["set_own_word", { word: "Nguyen", said: "win" }],
+    ["set_own_word", { word: "Nguyen", said: "win", before: "Nguyn" }],
+    ["forget_own_word", { word: "Nguyen" }],
+    ["hear_spelled", { said: "win" }],
     ["licences", {}],
   ]);
 });

@@ -4,10 +4,15 @@
 //! (`onnx-community/Kokoro-82M-v1.0-ONNX-timestamped`), which is what the word timings
 //! are made from.
 
+mod corrections;
 mod fallback;
 mod pace;
 mod phonemes;
+mod prepared;
+mod short;
+mod spelled;
 mod timing;
+mod two_ways;
 mod voices;
 
 use std::collections::HashMap;
@@ -25,8 +30,8 @@ use self::phonemes::{BreakKind, Phonemized, Phonemizer, Room};
 use self::voices::{STYLE_WIDTH, VoicePack};
 use crate::runtime::OnnxRuntime;
 use crate::speech::{
-    Accent, Piece, Speaker, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, WordTiming,
-    speak_unless_stopped,
+    Accent, OwnWord, OwnWords, Piece, Speaker, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance,
+    Voice, WordTiming, speak_unless_stopped,
 };
 
 /// The silence kept around a sentence. Two sentences in a row are then 0.4 s apart. These are
@@ -40,6 +45,11 @@ const SILENCE_AT_PAUSE_MS: u32 = 400;
 const SILENCE_INSIDE_MS: u32 = 200;
 
 const SAMPLE_RATE: u32 = 24_000;
+
+/// Another number whenever a text is turned into other sounds than before, by a rule or by a word in
+/// `corrections.txt`. It is part of the engine's id: speech that is kept, and files that were saved,
+/// are not taken for what would be spoken now. A test in `two_ways` notices when it is forgotten.
+const READING: u32 = 2;
 
 /// The English voices of Kokoro v1.0 that the app offers, best first by their maker's own
 /// grades. A voice is offered when its file is in the voices folder.
@@ -94,6 +104,30 @@ pub struct Fallbacks {
     pub british: Option<Box<dyn Fallback>>,
 }
 
+/// How words are said, for whoever looks into that: no voice is needed for it.
+pub struct Sounds(Phonemizer);
+
+impl Sounds {
+    pub fn new(fallbacks: Fallbacks) -> Result<Self, SpeechError> {
+        Phonemizer::new(fallbacks.american, fallbacks.british).map(Self)
+    }
+
+    /// Each word of a text that is spoken, by its place there, and its sounds.
+    pub fn of(
+        &self,
+        text: &str,
+        accent: Accent,
+        own: &[OwnWord],
+    ) -> Result<Vec<(Range<usize>, String)>, SpeechError> {
+        let spoken = self.0.phonemize(text, accent, own)?;
+        Ok(spoken
+            .words
+            .into_iter()
+            .map(|word| (word.text, self.0.written(&spoken.tokens[word.tokens])))
+            .collect())
+    }
+}
+
 pub struct Kokoro {
     id: String,
     runtime: &'static OnnxRuntime,
@@ -102,6 +136,7 @@ pub struct Kokoro {
     voices: Vec<Voice>,
     packs: HashMap<String, VoicePack>,
     pace: Mutex<Pace>,
+    own: Arc<OwnWords>,
 }
 
 /// Said to nobody when the voices are opened, to find out how fast this computer is before
@@ -152,9 +187,16 @@ impl Kokoro {
             voices,
             packs,
             pace: Mutex::new(Pace::default()),
+            own: Arc::default(),
         };
         kokoro.speak(TRIAL, &kokoro.voices[0].id, Speed::NORMAL)?;
         Ok(kokoro)
+    }
+
+    /// From now on it says the words of this list as the list has it, whatever is put into it.
+    #[must_use]
+    pub fn with_own_words(self, own: Arc<OwnWords>) -> Self {
+        Self { own, ..self }
     }
 
     /// The audio, and how many frames of it each token has, the padding token at each end
@@ -215,11 +257,20 @@ impl Kokoro {
         Room { least, well, at_most: at_most.max(least / 2 * 3) }
     }
 
-    fn sentence(&self, text: &str, voice: &str, speed: Speed) -> Result<Sentence<'_>, SpeechError> {
+    /// `sounds` is asked for what is to be said in the voice's accent.
+    fn sentence(
+        &self,
+        voice: &str,
+        speed: Speed,
+        sounds: impl FnOnce(&Phonemizer, Accent) -> Result<Phonemized, SpeechError>,
+    ) -> Result<Sentence<'_>, SpeechError> {
         let unknown = || SpeechError::UnknownVoice(voice.to_string());
         let pack = self.packs.get(voice).ok_or_else(unknown)?;
         let accent = self.voices.iter().find(|known| known.id == voice).ok_or_else(unknown)?.accent;
-        let sounds = self.phonemizer.lock().map_err(|_| poisoned())?.phonemize(text, accent)?;
+        let sounds = {
+            let phonemizer = self.phonemizer.lock().map_err(|_| poisoned())?;
+            sounds(&phonemizer, accent)?
+        };
         Ok(Sentence {
             kokoro: self,
             pack,
@@ -256,7 +307,20 @@ impl SpeechEngine for Kokoro {
         voice: &str,
         speed: Speed,
     ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
-        Ok(Box::new(self.sentence(text, voice, speed)?))
+        let own = self.own.list();
+        let sounds = |phonemizer: &Phonemizer, accent: Accent| phonemizer.phonemize(text, accent, &own);
+        Ok(Box::new(self.sentence(voice, speed, sounds)?))
+    }
+
+    fn manner(&self, text: &str) -> String {
+        self.own.manner(text)
+    }
+
+    fn speak_spelled(&self, said: &str, voice: &str) -> Result<Utterance, SpeechError> {
+        let sounds = |phonemizer: &Phonemizer, accent: Accent| Ok(phonemizer.phonemize_spelled(said, accent));
+        let mut sentence = self.sentence(voice, Speed::NORMAL, sounds)?;
+        let piece = sentence.next(Duration::MAX, &Stop::default())?;
+        Ok(piece.map_or_else(|| Utterance::nothing(SAMPLE_RATE), |piece| piece.utterance))
     }
 }
 
@@ -345,7 +409,7 @@ fn poisoned() -> SpeechError {
 
 /// What the engine with this model calls itself: to be known before it has been opened too.
 pub fn id(model: &Path) -> String {
-    format!("kokoro-82m-v1.0-{}", model_kind(model))
+    format!("kokoro-82m-v1.0-{}-read{READING}", model_kind(model))
 }
 
 /// `q8` for the 8-bit model file, `f32` for the full one: part of the engine's id, since

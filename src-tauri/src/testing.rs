@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use readaloud_core::levels::{Cost, Level, STANDARD};
 use readaloud_core::models::Asset;
 use readaloud_core::speech::{
-    Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, WordTiming, kokoro,
+    OwnWords, Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, WordTiming, kokoro,
     speak_unless_stopped,
 };
 use readaloud_player::{Output, OutputError, Silent};
@@ -34,6 +34,8 @@ pub struct Fake {
     thinking: Mutex<bool>,
     answered: Arc<Condvar>,
     said: Mutex<Vec<String>>,
+    /// Until it is told of others, nobody has any.
+    own_words: Mutex<Arc<OwnWords>>,
 }
 
 impl Fake {
@@ -41,14 +43,19 @@ impl Fake {
         Self { name: Some(name), ..Self::default() }
     }
 
-    /// Every sentence it was asked for, in their order.
-    pub fn said(&self) -> Vec<String> {
-        self.said.lock().unwrap().clone()
-    }
-
     pub fn think(&self, on: bool) {
         *self.thinking.lock().unwrap() = on;
         self.answered.notify_all();
+    }
+
+    /// What it is opened with, as a level's opener is given it.
+    pub fn heed(&self, own_words: &Arc<OwnWords>) {
+        *self.own_words.lock().unwrap() = own_words.clone();
+    }
+
+    /// Everything it was asked to say, since the start.
+    pub fn said(&self) -> Vec<String> {
+        self.said.lock().unwrap().clone()
     }
 }
 
@@ -61,6 +68,9 @@ impl SpeechEngine for Fake {
     }
     fn voices(&self) -> &[Voice] {
         &[]
+    }
+    fn manner(&self, text: &str) -> String {
+        self.own_words.lock().unwrap().manner(text)
     }
     fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
         speak_unless_stopped(self, text, voice, speed, &Stop::default())

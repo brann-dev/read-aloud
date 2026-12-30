@@ -46,8 +46,12 @@ export async function createPhoneBackend(parts: Parts): Promise<Backend> {
   const library = (): Promise<Library> => ask<Library>("library");
 
   news.onHeard(player.follow);
+  news.onWords(player.sayWordsAnew);
+  // It is chosen at the computer. What is heard goes on to the end of its piece.
+  news.onQuality(player.catchUp);
   // It comes first whenever the line is there again. What was heard meanwhile was not told.
   news.onSetup(() => {
+    player.catchUp();
     const id = player.reading.get()?.id;
     if (id === undefined) return;
     ask<Document>("view", { id }).then(
@@ -59,12 +63,6 @@ export async function createPhoneBackend(parts: Parts): Promise<Backend> {
       },
       () => undefined,
     );
-  });
-  // The quality of the voices is chosen at the computer. What is played goes on in the other one.
-  let quality = news.quality();
-  news.onQuality((now) => {
-    if (quality !== null && now !== quality) player.takeNewPieces();
-    quality = now;
   });
   news.onLibrary((told) => {
     const id = player.reading.get()?.id;
@@ -137,6 +135,7 @@ export async function createPhoneBackend(parts: Parts): Promise<Backend> {
     saver: null,
     updates: null,
     quality: null,
+    ownWords: null,
 
     licences: () => ask<string>("licences"),
   };

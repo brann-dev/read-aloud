@@ -57,6 +57,7 @@ function startWith(quality: Quality, options: Parameters<typeof startApp>[0] = {
 }
 
 const section = () => screen.findByRole("region", { name: "Voice quality" });
+const parts = () => screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent);
 const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
 const button = (name: string | RegExp) => screen.queryByRole("button", { name });
 
@@ -266,4 +267,10 @@ test("a book is saved in the quality that is in use, and the sheet says which on
   const sheet = await screen.findByRole("dialog");
   await within(sheet).findByText(/in Better quality\./);
   expect(sheet.textContent).toContain("The 86 files that are there are in Standard quality.");
+});
+
+test("in the settings it comes after the voices, and before how words are said", async () => {
+  startWith(only(absent));
+  await section();
+  expect(parts().slice(0, 4)).toEqual(["Voice", "Voice quality", "How words are said", "Text size"]);
 });

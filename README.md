@@ -8,10 +8,11 @@ Version 0.1.0 is the first release. What works: paste a text and hear it, with t
 word marked as they are spoken; pause, jump to any sentence, change the voice and the speed.
 The library, the text and the player are on the screen together: a library that keeps every
 text with the place you were at; files (EPUB, PDF, Word, Markdown, plain text) and links read
-into it; samples of the voices; a sleep timer. Anything in the library can be saved as MP3 files
+into it; samples of the voices; a sleep timer. A name or a word that is said wrong can be written down the way it
+sounds, in Settings, and is said so everywhere. Anything in the library can be saved as MP3 files
 for a phone or a music player. A phone on the same Wi-Fi can be let in with a code, and shows the
-same library and plays it. The voices (99 MB) download on first start; for a computer that keeps up with it there is a better
-quality of them (326 MB), under Voice quality in Settings. The app
+same library and plays it. The voices (99 MB) download on first start; for a computer that keeps up with
+it there is a better quality of them (326 MB), under Voice quality in Settings. The app
 looks for a newer version of itself once a day, and replaces itself with it at the press of a button.
 
 | Milestone | |
@@ -72,6 +73,7 @@ The core without a window, `cargo run --release -p readaloud-cli --` and then:
 | --- | --- |
 | `fetch` | Downloads the voices into `vendor/models`; `fetch better` those of the better quality too. |
 | `speak --out out.wav "Some text."` | Speaks to a WAV file and says how fast it was and how loud the voice is. `--voice ID`, `--level better` for the better quality (also with `play` and `wait`), `--speed N` (0.8, 1, 1.2, 1.5, 1.75 or 2), `--words` for the time of every word, `--loudness DB` to bring the file to a loudness, `--file` for a text file. |
+| `sounds "Some text."` | How every word would be said, in the letters of the voices' dictionaries (A as in "say", I as in "sky"). `--british`, `--like WORD=SAID` for a word written as it sounds, `--file` for a text file. Needs no voices. |
 | `speak --pieces …` | The same, cut as for somebody who has just pressed Play, and says when each piece was there. |
 | `play "Some text."` | Through the speakers, as the app does. |
 | `wait --file FILE` | How long somebody would wait from Play to the first sound, for each sentence, and after three quick skips over the longest one (`scripts/long-sentences.txt` has some). Nothing is heard. |
@@ -99,7 +101,7 @@ wide as a window and as a phone, from a running `npm run dev` (its address in `A
 | `.github/workflows/` | `check.yml` on every push; `build.yml` builds the three installers when asked, or for a `v` tag. |
 
 More: [how it is put together](docs/architecture.md), [what it is built from](docs/dependencies.md), [what goes online](docs/privacy.md),
-what was measured ([the engines](docs/results/speech-engines.md), [the installers](docs/results/installers.md), [saving as MP3](docs/results/export.md)), [what is open](docs/open-items.md),
+what was measured ([the engines](docs/results/speech-engines.md), [how words are said](docs/results/pronunciation.md), [the installers](docs/results/installers.md), [saving as MP3](docs/results/export.md)), [what is open](docs/open-items.md),
 [the flows](docs/ux/flows.md) and [wireframes](docs/ux/wireframes/).
 
 Licence: Apache-2.0. The app has LAME in it, under the LGPL: [what that asks of a copy that is passed

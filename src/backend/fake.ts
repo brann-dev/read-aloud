@@ -30,6 +30,7 @@
  *   `better-behind` this computer does not keep up with it. With `better-offline`,
  *   `better-no-space` and `better-damaged` it cannot be had, and with `better-needed` not be
  *   removed. `slow-computer` is one that is too slow for it (`fakeQuality.ts`)
+ * - `?fake=words`       some words are in the list of how words are said
  *
  * It follows the Rust side where the contract leaves room: a sentence paused before it was
  * ready has a length of 0 and no words.
@@ -47,6 +48,8 @@ import { createSaver, SAVING_FOLDERS, SAVING_STATES } from "./fakeSaver";
 import type { SaverOptions } from "./fakeSaver";
 import { createUpdater, UPDATE_STATES } from "./fakeUpdates";
 import type { UpdateOptions } from "./fakeUpdates";
+import { createOwnWords } from "./fakeWords";
+import type { WordsOptions } from "./fakeWords";
 import { observable } from "./observable";
 import type { Backend, Setup, Voice } from "./types";
 
@@ -57,7 +60,8 @@ export type FakeOptions = LibraryOptions &
   PlayerOptions &
   QualityOptions &
   SaverOptions &
-  UpdateOptions & {
+  UpdateOptions &
+  WordsOptions & {
     ready: boolean;
     downloadFails: (typeof DOWNLOAD_FAILURES)[number] | null;
   };
@@ -117,6 +121,7 @@ export function fakeOptions(search: string): FakeOptions {
     update: UPDATE_STATES.find((state) => asked.has(state)) ?? null,
     quality: QUALITY_STATES.find((state) => asked.has(state)) ?? null,
     slowComputer: asked.has("slow-computer"),
+    ownWords: asked.has("words"),
   };
 }
 
@@ -173,6 +178,7 @@ export function createFakeBackend(options: FakeOptions): Backend {
     saver: options.phone ? null : createSaver(options, library, player.voice),
     updates: options.phone ? null : createUpdater(options),
     quality,
+    ownWords: options.phone ? null : createOwnWords(options, player.sample),
 
     licences: async () => LICENCES,
   };

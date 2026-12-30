@@ -70,7 +70,7 @@ mod tests {
         let phonemizer = Phonemizer::new(fallbacks.american, fallbacks.british).expect("a phonemizer");
         let text = "Dr. Okafor met Zyxwana.";
         for accent in [Accent::American, Accent::British] {
-            let spoken = phonemizer.phonemize(text, accent).expect("phonemes");
+            let spoken = phonemizer.phonemize(text, accent, &[]).expect("phonemes");
             assert!(spoken.skipped.is_empty(), "skipped {:?}", spoken.skipped);
             let words: Vec<&str> = spoken.words.iter().map(|word| &text[word.text.clone()]).collect();
             assert!(words.contains(&"Okafor") && words.contains(&"Zyxwana"), "{words:?}");
@@ -81,7 +81,8 @@ mod tests {
     fn a_word_it_cannot_guess_is_skipped_and_the_rest_is_spoken() {
         let fallbacks = Fallbacks::guessing().expect("the weights are in the crate");
         let phonemizer = Phonemizer::new(fallbacks.american, fallbacks.british).expect("a phonemizer");
-        let spoken = phonemizer.phonemize("She moved to 東京 in May.", Accent::American).expect("phonemes");
+        let spoken =
+            phonemizer.phonemize("She moved to 東京 in May.", Accent::American, &[]).expect("phonemes");
         assert!(spoken.words.len() >= 5, "{} words", spoken.words.len());
     }
 }

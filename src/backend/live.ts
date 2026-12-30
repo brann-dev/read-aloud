@@ -11,6 +11,8 @@ import type {
   Backend,
   Document,
   Library,
+  OwnWord,
+  OwnWords,
   PhoneDoor,
   Phones,
   Quality,
@@ -43,6 +45,7 @@ export const keys = {
   savingPlan: ["saving-plan"],
   updates: ["updates"],
   quality: ["quality"],
+  ownWords: ["own-words"],
   licences: ["licences"],
 } as const;
 
@@ -91,6 +94,9 @@ export function connect(backend: Backend, client: QueryClient): Unsubscribe {
       void client.invalidateQueries({ queryKey: keys.voice });
     }
   });
+  const stopOwnWords = backend.ownWords?.onChange((words) =>
+    client.setQueryData<OwnWord[]>(keys.ownWords, words),
+  );
   return () => {
     stopSetup();
     stopLibrary();
@@ -101,6 +107,7 @@ export function connect(backend: Backend, client: QueryClient): Unsubscribe {
     stopSavings?.();
     stopUpdates?.();
     stopQuality?.();
+    stopOwnWords?.();
   };
 }
 
@@ -197,6 +204,13 @@ export function qualityQuery(chooser: QualityChooser | null) {
     queryKey: keys.quality,
     queryFn: async (context): Promise<Quality | null> =>
       chooser === null ? null : newest(context, await chooser.state()),
+  });
+}
+
+export function ownWordsQuery(ownWords: OwnWords) {
+  return queryOptions({
+    queryKey: keys.ownWords,
+    queryFn: async (context): Promise<OwnWord[]> => newest(context, await ownWords.state()),
   });
 }
 

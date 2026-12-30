@@ -7,9 +7,10 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
    `io.github.brann-dev.read-aloud` names the folders the voices and settings are in.
 3. **Unknown words.** A word that is in no dictionary is guessed from its spelling, and a
    guess ends after 18 sounds, so a very long unknown word loses its end. Words with
-   letters outside a to z (café, 東京) get no guess and are left out. Nobody has listened
-   to how good the guesses are. Two of the voices' own names, Nicole and Fenrir, are guessed
-   wrong; in their samples the right sounds are given by hand.
+   letters that English does not have (東京) get no guess and are left out. The commonest names
+   that were guessed wrong are in a list now
+   ([results/pronunciation.md](results/pronunciation.md)); any other name may be wrong, and
+   the person's own list is for those.
 5. **Graphics card or NPU.** Not used. Measure CoreML (Mac) and DirectML (Windows) against
    the processor before building it: correctness first, then speed. A level of voice quality from a
    heavier engine (item 61) would need it, and then more than a flag: each level would have to say what it
@@ -137,6 +138,25 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
 42. **The computer and a phone at the same time.** They share the one engine, a sentence at a
     time. Play at the computer waits for the sentence that is being made for a phone: up to 3 s
     here, 14 s on the slowest computer that was measured.
+51. **Nobody has listened to how words are said now.** It was measured by the sounds the voices are
+    given. To hear: `readaloud speak` with sentences out of `crates/core/tests/said_two_ways.txt`,
+    and the names in `corrections.txt`, above all the British ones, which were written down from
+    dictionaries' notation and not from an ear.
+52. **What is written short and is still said oddly:** 3/4 ("three four"), web addresses, 1914-18
+    with a hyphen (one word), M. Morrel ("em"), and John Smith III ("three"). And "See Vol. 2" is
+    cut in two sentences after "Vol.", with a pause there: the cut is `sentencex`'s. Also: a
+    newspaper's "$3m" ("three em") and "£2bn" ("two"), "Ave." where it ends a sentence, a street's
+    "Dr." ("doctor"), and a small Roman numeral ("scene ii").
+53. **A new version of the rules has saved books offered again.** `READING` is in the engine's id,
+    so after such an update "Save as MP3" says that the files are said in an older way, for every
+    book, also where not one word in it is said otherwise; a book that was half saved is begun again.
+    What is finished stays as it is until somebody presses Save. To be finer, the record of a chapter
+    would need a fingerprint of its sounds, which takes some seconds for a book.
+54. **An older app does not open the library** once this version has had it (the table of the
+    person's own words is a new step of the file). That is how the library always did it; it is the
+    first time since a release.
+55. **The person's own words** go to no other computer and come from none: there is no file of them to
+    save or to read in. And the phone neither shows nor changes them.
 61. **What a level of voice quality from another engine still needs**, beside its entry in the list
     ([architecture.md](architecture.md#levels-of-voice-quality)). Its voices: a phone that has chosen one of
     Standard's own is refused when that level is in use, and a document that is saved in it keeps

@@ -111,7 +111,7 @@ impl Speaking for Saying<'_> {
     }
 }
 
-fn opened(id: DocumentId, chapters: &[&str]) -> Opened {
+fn opened(id: library::DocumentId, chapters: &[&str]) -> Opened {
     let chapter = |text: &&str| library::Chapter {
         title: None,
         text: (*text).to_string(),
@@ -140,7 +140,12 @@ fn speed(factor: f64) -> Speed {
 }
 
 fn list(chapters: &[&str]) -> List {
-    List::new(&opened(1, chapters), "v", Speed::NORMAL, "speaker", "salt")
+    List::new(&opened(1, chapters), "v", Speed::NORMAL, "salt", plainly)
+}
+
+/// No word is said as somebody wants it.
+fn plainly(_: &str) -> String {
+    String::new()
 }
 
 fn make(list: &List, at: usize) -> Made {
@@ -150,7 +155,7 @@ fn make(list: &List, at: usize) -> Made {
 fn pieces(folder: &Folder, speaker: &Arc<Speaker>) -> Pieces {
     let speaker = speaker.clone();
     let voices = move || Some(speaker.clone() as Arc<dyn SpeechEngine>);
-    Pieces::start(Box::new(voices), store(folder), "salt".to_string())
+    Pieces::start(Box::new(voices), store(folder), Box::new(plainly), "salt".to_string())
 }
 
 fn store(folder: &Folder) -> Store {
@@ -173,14 +178,46 @@ fn settle(pieces: &Pieces) {
 }
 
 #[test]
+fn only_the_pieces_in_which_a_word_is_said_otherwise_get_other_names() {
+    let folder = Folder::new("pieces-manner");
+    let manner = Arc::new(Mutex::new(String::new()));
+    let now = manner.clone();
+    let manner_of = move |text: &str| {
+        if text.contains("Nguyen") { now.lock().unwrap().clone() } else { String::new() }
+    };
+    let speaker = Arc::new(Speaker::default());
+    let voices = move || Some(speaker.clone() as Arc<dyn SpeechEngine>);
+    let pieces = Pieces::start(Box::new(voices), store(&folder), Box::new(manner_of), "salt".to_string());
+    let opened = opened(1, &["One.", "Mr. Nguyen spoke.", "Three."]);
+    let names = || -> Vec<PieceId> {
+        pieces.list(&opened, "v", Speed::NORMAL).into_iter().map(|piece| piece.id).collect()
+    };
+    let before = names();
+    assert_eq!(names(), before);
+    // The phone has heard the first two, and the computer knows them well.
+    for id in &before[..2] {
+        assert!(wait(pieces.piece(1, id)).unwrap().times.is_ok());
+    }
+    *manner.lock().unwrap() = "win".to_string();
+    let after = names();
+    assert_eq!((&after[0], &after[2]), (&before[0], &before[2]));
+    assert_ne!(after[1], before[1]);
+    // What the phone has not been told yet it still gets by the old name, and nothing fails.
+    assert!(wait(pieces.piece(1, &before[1])).is_some());
+    assert!(wait(pieces.piece(1, &after[1])).unwrap().times.is_ok());
+    *manner.lock().unwrap() = String::new();
+    assert_eq!(names(), before, "and back again");
+}
+
+#[test]
 fn a_document_is_cut_the_same_for_every_voice_and_speed_under_other_names() {
     let text = format!("Title\n\nShort. One.\n\n{}\n\nLast.", long(0..4));
     let opened = opened(1, &[&text, "Two.", &long(4..6)]);
     let mut names = HashMap::new();
-    let first = List::new(&opened, "a", Speed::NORMAL, "speaker", "salt").outlines();
+    let first = List::new(&opened, "a", Speed::NORMAL, "salt", plainly).outlines();
     for voice in ["a", "b"] {
         for speed in Speed::ALL {
-            let outlines = List::new(&opened, voice, speed, "speaker", "salt").outlines();
+            let outlines = List::new(&opened, voice, speed, "salt", plainly).outlines();
             for (one, other) in first.iter().zip(&outlines) {
                 assert_eq!(&Outline { id: other.id.clone(), ..one.clone() }, other);
                 assert!(names.insert(other.id.clone(), ()).is_none());
@@ -225,7 +262,7 @@ fn the_times_of_sentences_and_words_are_those_in_the_sound() {
 
 #[test]
 fn faster_makes_the_silences_shorter_too() {
-    let list = List::new(&opened(1, &["One.\n\nTwo."]), "v", speed(2.0), "speaker", "salt");
+    let list = List::new(&opened(1, &["One.\n\nTwo."]), "v", speed(2.0), "salt", plainly);
     let times = make(&list, 0).times.unwrap();
     assert_eq!((times.sentences[1].start_ms, times.duration_ms), (200 + 175, 575));
 }
@@ -251,7 +288,7 @@ fn at_twice_the_speed_and_with_a_quick_voice_a_piece_is_still_longer_than_five_s
     let opened = opened(1, &chapters.each_ref().map(String::as_str));
     let quick = Speaker { quick: true, ..Speaker::default() };
     for speed in Speed::ALL {
-        let list = List::new(&opened, "v", speed, "speaker", "salt");
+        let list = List::new(&opened, "v", speed, "salt", plainly);
         let count = list.outlines().len();
         assert!(count > 5);
         for at in 0..count - 1 {
@@ -266,7 +303,7 @@ fn a_piece_is_waited_for_and_the_next_ones_are_made_without_asking() {
     let folder = Folder::new("pieces-ahead");
     let speaker = Arc::new(Speaker::default());
     let pieces = pieces(&folder, &speaker);
-    let outlines = pieces.list(&opened(1, &[&long(0..20)]), "v", Speed::NORMAL, "speaker");
+    let outlines = pieces.list(&opened(1, &[&long(0..20)]), "v", Speed::NORMAL);
     assert_eq!(outlines.len(), 20);
     assert!(speaker.said().is_empty(), "nobody has asked for a sound");
 
@@ -301,7 +338,7 @@ fn whoever_waits_comes_before_what_is_made_ready_for_later() {
         format!("First of {number} {short}. Second of {number} {short}. Third of {number} {short}.")
     };
     let text = (0..12).map(part).collect::<Vec<_>>().join("\n\n");
-    let outlines = pieces.list(&opened(1, &[&text]), "v", Speed::NORMAL, "speaker");
+    let outlines = pieces.list(&opened(1, &[&text]), "v", Speed::NORMAL);
     assert_eq!((outlines.len(), outlines[0].count), (12, 3));
     assert!(wait(pieces.piece(1, &outlines[0].id)).is_some());
     speaker.wait_for(&first_of(1));
@@ -328,7 +365,7 @@ fn a_sentence_that_nobody_waits_for_any_more_is_broken_off() {
     let folder = Folder::new("pieces-left");
     let speaker = Arc::new(Speaker::default());
     let pieces = pieces(&folder, &speaker);
-    let outlines = pieces.list(&opened(1, &[&long(0..20)]), "v", Speed::NORMAL, "speaker");
+    let outlines = pieces.list(&opened(1, &[&long(0..20)]), "v", Speed::NORMAL);
     // It is held all the time: nothing that is begun is ever said to its end.
     speaker.hold(true);
     let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
@@ -356,7 +393,7 @@ fn listening_a_second_time_costs_nothing_also_after_the_app_was_closed() {
     let text = long(0..3);
     let listen = || {
         let pieces = pieces(&folder, &speaker);
-        let outlines = pieces.list(&opened(1, &[&text]), "v", Speed::NORMAL, "speaker");
+        let outlines = pieces.list(&opened(1, &[&text]), "v", Speed::NORMAL);
         let made = outlines.iter().map(|outline| wait(pieces.piece(1, &outline.id)).unwrap().sound.clone());
         made.collect::<Vec<_>>()
     };
@@ -372,9 +409,9 @@ fn nothing_is_made_until_there_are_voices_and_a_broken_piece_does_not_stop_the_r
     let engine: Arc<Mutex<Option<Arc<dyn SpeechEngine>>>> = Arc::default();
     let voices = engine.clone();
     let voices = Box::new(move || voices.lock().unwrap().clone());
-    let pieces = Pieces::start(voices, store(&folder), "salt".to_string());
+    let pieces = Pieces::start(voices, store(&folder), Box::new(plainly), "salt".to_string());
     let text = format!("Panic{}\n\n{}", long(0..1), long(1..2));
-    let outlines = pieces.list(&opened(1, &[&text]), "v", Speed::NORMAL, "speaker");
+    let outlines = pieces.list(&opened(1, &[&text]), "v", Speed::NORMAL);
     let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
     runtime.block_on(async {
         let mut asked = std::pin::pin!(pieces.piece(1, &outlines[0].id));
@@ -391,7 +428,7 @@ fn a_phone_that_has_gone_is_not_worked_for() {
     let folder = Folder::new("pieces-gone");
     let speaker = Arc::new(Speaker::default());
     let pieces = pieces(&folder, &speaker);
-    let outlines = pieces.list(&opened(1, &[&long(0..20)]), "v", Speed::NORMAL, "speaker");
+    let outlines = pieces.list(&opened(1, &[&long(0..20)]), "v", Speed::NORMAL);
     speaker.hold(true);
     let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
     runtime.block_on(async {

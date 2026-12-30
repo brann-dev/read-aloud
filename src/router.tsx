@@ -14,6 +14,7 @@ import { openIfSilent } from "./backend/actions";
 import { useBackend } from "./backend/context";
 import {
   libraryQuery,
+  ownWordsQuery,
   phonesQuery,
   playbackQuery,
   qualityQuery,
@@ -124,6 +125,7 @@ const settingsRoute = createRoute({
   path: "/settings",
   beforeLoad: async ({ context: { backend, queryClient } }) => {
     if (backend.updates !== null) await queryClient.ensureQueryData(updatesQuery(backend.updates));
+    if (backend.ownWords !== null) await queryClient.ensureQueryData(ownWordsQuery(backend.ownWords));
   },
   component: Settings,
 });

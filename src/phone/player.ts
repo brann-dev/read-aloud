@@ -207,7 +207,7 @@ export function createPlayer(sound: AudioElement, computer: Computer) {
       () => {
         if (turn !== mine) return;
         go(to);
-        // Unless it asks once more, for the pieces of another voice quality.
+        // Unless it asks once more, since the names have changed meanwhile.
         if (loaded === null && open?.pieces !== null) fail({ kind: "other", detail: "there is no such sentence" });
       },
       (error: unknown) => turn === mine && fail(toProblem(error)),
@@ -215,6 +215,8 @@ export function createPlayer(sound: AudioElement, computer: Computer) {
   }
 
   let fetching: Promise<void> | null = null;
+  /** Counts the times that `refresh` has asked, or that what it asked for is wanted no more. */
+  let refreshes = 0;
 
   function fetchPieces(): Promise<void> {
     if (fetching !== null) return fetching;
@@ -235,6 +237,7 @@ export function createPlayer(sound: AudioElement, computer: Computer) {
   function forgetPieces(): void {
     if (open !== null) open.pieces = null;
     fetching = null;
+    refreshes += 1;
     times.clear();
   }
 
@@ -459,28 +462,47 @@ export function createPlayer(sound: AudioElement, computer: Computer) {
   }
 
   /**
-   * The computer speaks in another quality now. What is heard goes on to the end of its piece, and
-   * then the next of the new ones is played, in the same moment as ever: they are cut the same.
+   * Some words are said otherwise now. The pieces that have such a word in them have other names
+   * then, and are had anew; if the one that is heard is one of them, its sentence is said again.
    */
-  function takeNewPieces(): void {
+  function sayWordsAnew(): void {
+    refresh(true);
+  }
+
+  /**
+   * The voices speak in another quality; or the line was cut, and any of that may have happened
+   * meanwhile. What is heard now goes on to the end of its piece, and then the next one is played
+   * as it is said now, in the same moment as ever.
+   */
+  function catchUp(): void {
+    refresh(false);
+  }
+
+  /** Has the names of the pieces as they are now. They are always cut in the same places. */
+  function refresh(saysHeardAnew: boolean): void {
     const mine = open;
     if (mine === null) return;
-    // An answer that is on its way may still have the old ones: whoever waits for it asks again.
-    times.clear();
-    if (mine.pieces === null) {
+    const before = mine.pieces;
+    if (before === null) {
+      if (fetching === null) return;
+      // The answer that is on its way may still have the old names: whoever waits for it asks again.
       fetching = null;
       if (!wanted) getReady();
       return;
     }
+    const asked = (refreshes += 1);
     computer.pieces(mine.id).then(
       (pieces) => {
-        // The voice or the speed may be another one by now, which has brought new ones too.
-        if (open !== mine || mine.pieces === null) return;
+        // Meanwhile another voice was chosen, or another document opened, or it was asked again.
+        if (open !== mine || asked !== refreshes || pieces.length !== before.length) return;
         mine.pieces = pieces;
-        const next = pieces[loaded === null ? pieceAt(pieces, place) : loaded.index + 1];
+        const current = loaded?.index ?? pieceAt(before, place);
+        if (saysHeardAnew && pieces[current]?.id !== before[current]?.id) return speakAnew();
+        // Made ready before its turn comes: a phone with its screen off does not wait for long.
+        const next = pieces[loaded === null ? current : current + 1];
         if (next !== undefined) timesOf(next.id).catch(() => undefined);
       },
-      // The old ones can be had as long as the computer is there.
+      // A name that is good no more is noticed when it is asked for, and there are new ones then.
       () => undefined,
     );
   }
@@ -607,7 +629,8 @@ export function createPlayer(sound: AudioElement, computer: Computer) {
     stopSample,
     setSleepTimer,
     speakAnew,
-    takeNewPieces,
+    sayWordsAnew,
+    catchUp,
     /** Where the listener is in the whole document, at normal speed. */
     whereabouts: () => whereabouts(open?.pieces ?? [], place),
     /**

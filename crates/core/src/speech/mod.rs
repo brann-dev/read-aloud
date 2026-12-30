@@ -4,6 +4,7 @@
 //! the one implementation so far ([`kokoro::Kokoro`]).
 
 pub mod kokoro;
+mod own_words;
 mod pieces;
 mod speed;
 mod stop;
@@ -15,6 +16,7 @@ use serde::Serialize;
 use crate::loudness::{loudness, peak};
 use crate::runtime::RuntimeError;
 
+pub use own_words::{NotAWord, OwnWord, OwnWords};
 pub(crate) use pieces::Whole;
 pub use pieces::{Piece, Speaking, speak_unless_stopped};
 pub use speed::{NoSuchSpeed, Speed};
@@ -52,6 +54,19 @@ pub trait SpeechEngine: Send + Sync {
         speed: Speed,
     ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
         Ok(Box::new(Whole(Some(self.speak(text, voice, speed)?))))
+    }
+
+    /// What else than its text, the voice, the speed and the engine's [`id`](Self::id) decides now
+    /// how a sentence is said: such words of the person's own as are in it. Audio that was made in
+    /// one manner is not used in another. Empty for most sentences.
+    fn manner(&self, _text: &str) -> String {
+        String::new()
+    }
+
+    /// Says a word as somebody has spelled it for that, "nih-KOHL", at normal speed. Nothing when
+    /// there is nothing to say in it.
+    fn speak_spelled(&self, said: &str, voice: &str) -> Result<Utterance, SpeechError> {
+        self.speak(said, voice, Speed::NORMAL)
     }
 }
 

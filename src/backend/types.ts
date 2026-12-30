@@ -61,7 +61,10 @@ export type Problem = {
     | "folder-gone" // the folder cannot be reached: its disk may not be plugged in
     | "folder-locked" // nothing can be written in the folder
     | "name-taken" // something else in the folder has the name that was to be made
-    // Why a voice quality cannot be removed (docs/ux/flows.md, section 6):
+    // Why a word cannot be said as somebody wrote it down (docs/ux/flows.md, section 6):
+    | "no-word" // there is no word
+    | "no-spelling" // nothing with the letters a to z in it that says how it sounds
+    // Why a voice quality cannot be removed (docs/ux/flows.md, section 7):
     | "still-needed" // something is still to be saved as MP3 in it
     // On a phone only:
     | "computer-gone" // the computer does not answer
@@ -411,6 +414,33 @@ export interface Saver {
   showPlanned(id: number): Promise<void>;
 }
 
+/** A word of the person's own, and how it is said, both as they typed them: "Nguyen", "win". */
+export type OwnWord = { word: string; said: string };
+
+/**
+ * Words that the person has said how to say. They hold for everything that is read, here, on a
+ * phone and in what is saved from then on. The text on the screen stays as it is written.
+ */
+export interface OwnWords {
+  /** By the alphabet. */
+  state(): Promise<OwnWord[]>;
+  /** All of them again when anything has changed. */
+  onChange(listener: (words: OwnWord[]) => void): Unsubscribe;
+  /**
+   * Has the word said so from now on, also when it is in the list already. With `before`, it is
+   * that one that is changed. A sentence that is being read and has the word in it is said again.
+   * Refused with "no-word" or "no-spelling".
+   */
+  set(own: OwnWord, before?: string): Promise<void>;
+  forget(word: string): Promise<void>;
+  /**
+   * Says what `said` spells, in the voice that is chosen, and keeps nothing. For the rest it is as
+   * `Backend.sample`: what is being read pauses, `onSample` tells `said` while it sounds, and
+   * `stopSample` ends it. Not before the voices are ready.
+   */
+  hear(said: string): Promise<void>;
+}
+
 /** The version of the app that runs, and what is known of a newer one. */
 export type Updates = { version: string; newer: NewVersion };
 
@@ -474,7 +504,10 @@ export interface Backend {
    */
   sample(voiceId: string): Promise<void>;
   stopSample(): Promise<void>;
-  /** The id of the voice (or of the level) whose sample sounds now, or null when none does any more. */
+  /**
+   * The id of the voice, or of the level of voice quality, whose sample sounds now, or what is said
+   * to try how a word is said, or null when none of them does any more.
+   */
   onSample(listener: (voiceId: string | null) => void): Unsubscribe;
   speed(): Promise<Speed>;
   /** Takes effect as a new voice does, and is kept for the next start. */
@@ -553,6 +586,9 @@ export interface Backend {
   /** Null on a phone: the voices are the computer's. */
   readonly quality: QualityChooser | null;
 
+  /** Null on a phone: the computer does the speaking, and has the list. */
+  readonly ownWords: OwnWords | null;
+
   /** The licences of everything the app is made of: about a megabyte of plain text. */
   licences(): Promise<string>;
 }
@@ -612,6 +648,10 @@ export interface Backend {
  * | quality.sample | `sample_quality` | `{ id }`                               |
  * | quality.find  | `try_quality`     |                                        |
  * | quality.stay  | `stay_with_quality` |                                      |
+ * | ownWords.state | `own_words`      |                                        |
+ * | ownWords.set  | `set_own_word`    | `{ word, said }` or with `before`      |
+ * | ownWords.forget | `forget_own_word` | `{ word }`                           |
+ * | ownWords.hear | `hear_spelled`    | `{ said }`                             |
  * | licences      | `licences`        |                                        |
  *
  * A file is sent as the raw body of the call, since as JSON every byte would be a number
@@ -619,8 +659,9 @@ export interface Backend {
  * percent-encoded because a header can only hold ASCII.
  *
  * Events: `setup` carries a `Setup`, `library` a `Library`, `reading` a `Reading` or null,
- * `playback` a `Playback`, `sample` a voice's id or null, `sleep-timer` a `SleepTimer`,
- * `phones` a `Phones`, `savings` a list of `Saving`, `updates` an `Updates`, `quality` a `Quality`.
+ * `playback` a `Playback`, `sample` the id of a voice or a level, a spelling or null, `sleep-timer` a
+ * `SleepTimer`, `phones` a `Phones`, `savings` a list of `Saving`, `updates` an `Updates`, `quality` a
+ * `Quality`, `own-words` a list of `OwnWord`.
  *
  * On a phone the commands about the library go to the computer as `POST /api/COMMAND`, with
  * the same arguments and answers. What is played there is the page's own affair:
@@ -637,4 +678,5 @@ export const TAURI_EVENTS = {
   savings: "savings",
   updates: "updates",
   quality: "quality",
+  ownWords: "own-words",
 } as const;

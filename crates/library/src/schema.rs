@@ -62,6 +62,11 @@ pub(crate) const STEPS: &[&str] = &[
         audio_ms       INTEGER,
         turn           INTEGER NOT NULL
     ) STRICT;",
+    // Words of the person's own, and how they are said, as both were typed.
+    "CREATE TABLE own_word (
+        word TEXT NOT NULL PRIMARY KEY,
+        said TEXT NOT NULL
+    ) STRICT, WITHOUT ROWID;",
     // The level of voice quality that a document is saved in. Before there were several, it was
     // the one that every install has.
     "ALTER TABLE saving ADD COLUMN level TEXT NOT NULL DEFAULT 'standard';",
@@ -219,6 +224,41 @@ mod tests {
         let library = Library::from_connection(connection).unwrap();
         let savings = library.savings().unwrap();
         assert_eq!((savings[0].level.as_str(), savings[0].done), ("standard", 80));
+    }
+
+    #[test]
+    fn a_library_with_own_words_from_before_there_were_levels_keeps_them() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        prepare(&mut connection, &STEPS[..5]).unwrap();
+        assert_eq!(version(&connection).unwrap(), 5);
+        add(&connection, "kept");
+        connection
+            .execute_batch(
+                "INSERT INTO own_word (word, said) VALUES ('Nguyen', 'win');
+                 INSERT INTO saving (document, title, folder, path, voice, chapters, done, state, turn)
+                 VALUES (1, 'kept', '/music', '/music/kept', 'bf_emma', 86, 80, 'stopped', 1);",
+            )
+            .unwrap();
+        let mut library = Library::from_connection(connection).unwrap();
+        assert_eq!(version(&library.connection).unwrap(), 6);
+        let own = crate::OwnWord { word: "Nguyen".to_string(), said: "win".to_string() };
+        assert_eq!(library.own_words().unwrap(), [own]);
+        let mut saving = library.savings().unwrap().remove(0);
+        assert_eq!(saving.level, "standard");
+        // And it takes another level from now on.
+        saving.level = "better".to_string();
+        library.want_saving(&saving).unwrap();
+        assert_eq!(library.savings().unwrap()[0].level, "better");
+    }
+
+    #[test]
+    fn a_library_from_before_there_were_own_words_opens_with_an_empty_list() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        prepare(&mut connection, &STEPS[..4]).unwrap();
+        add(&connection, "kept");
+        let library = Library::from_connection(connection).unwrap();
+        assert_eq!(library.own_words().unwrap(), []);
+        assert_eq!(library.entries().unwrap()[0].title, "kept");
     }
 
     #[test]

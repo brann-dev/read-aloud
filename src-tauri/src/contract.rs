@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use readaloud_core::levels::{Fit, Keeps};
 use readaloud_core::models::FetchError;
-use readaloud_core::speech::{Accent, Speaker};
+use readaloud_core::speech::{Accent, NotAWord, Speaker};
 use readaloud_library::{DocumentId, FailureKind, LibraryError, SavingFailureKind};
 use readaloud_player::Sleep;
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,7 @@ pub enum Event {
     Savings(Vec<Saving>),
     Updates(Updates),
     Quality(Quality),
+    OwnWords(Vec<OwnWord>),
 }
 
 pub type Tell = Arc<dyn Fn(Event) + Send + Sync>;
@@ -79,6 +80,8 @@ pub enum ProblemKind {
     FolderLocked,
     NameTaken,
     StillNeeded,
+    NoWord,
+    NoSpelling,
     Other,
 }
 
@@ -117,6 +120,17 @@ impl From<&readaloud_player::Problem> for Problem {
             readaloud_player::Problem::NotReady | readaloud_player::Problem::Speech(_) => ProblemKind::Other,
         };
         Self { kind, detail: problem.to_string() }
+    }
+}
+
+impl From<NotAWord> for Problem {
+    fn from(error: NotAWord) -> Self {
+        let kind = match error {
+            NotAWord::NoWord => ProblemKind::NoWord,
+            NotAWord::NoSpelling => ProblemKind::NoSpelling,
+            NotAWord::TooLong => ProblemKind::Other,
+        };
+        Self { kind, detail: error.to_string() }
     }
 }
 
@@ -508,6 +522,14 @@ impl From<Fit> for KeepsUp {
         };
         Self { normal: word(normal), double: word(double), measured }
     }
+}
+
+/// A word of the person's own, and how it is said, both as they typed them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnWord {
+    pub word: String,
+    pub said: String,
 }
 
 /// What saving a document as MP3 files would come to.

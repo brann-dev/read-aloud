@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use readaloud_core::levels::{self, Given, Keeps, Level, STANDARD, Share, sensible_threads};
 use readaloud_core::models::{self, FetchError, Go};
-use readaloud_core::speech::{SpeechEngine, SpeechError};
+use readaloud_core::speech::{OwnWords, SpeechEngine, SpeechError};
 use readaloud_core::turns::Turns;
 use readaloud_player::Status;
 
@@ -34,6 +34,8 @@ pub struct Quality {
     files: PathBuf,
     /// ONNX Runtime's library file.
     library: PathBuf,
+    /// What every level that is opened says by the person's own list.
+    own_words: Arc<OwnWords>,
     turns: Arc<Turns>,
     tell: Tell,
     state: Mutex<State>,
@@ -67,6 +69,7 @@ impl Quality {
         levels: Vec<Level>,
         chosen: &str,
         (files, library): (PathBuf, PathBuf),
+        own_words: Arc<OwnWords>,
         turns: Arc<Turns>,
         tell: Tell,
     ) -> Self {
@@ -83,6 +86,7 @@ impl Quality {
             levels,
             files,
             library,
+            own_words,
             turns,
             tell,
             state: Mutex::new(state),
@@ -175,7 +179,12 @@ impl Quality {
         if let Some(engine) = open.get(level.id).and_then(Weak::upgrade) {
             return Ok(engine);
         }
-        let given = Given { files: &self.files, library: &self.library, threads: sensible_threads() };
+        let given = Given {
+            files: &self.files,
+            library: &self.library,
+            threads: sensible_threads(),
+            own_words: &self.own_words,
+        };
         let engine = (level.open)(&given)?;
         open.insert(level.id, Arc::downgrade(&engine));
         Ok(engine)

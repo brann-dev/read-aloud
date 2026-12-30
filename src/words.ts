@@ -439,6 +439,32 @@ export const words = {
     },
   },
 
+  /** At the computer: words that the person has said how to say. */
+  ownWords: {
+    title: "How words are said",
+    lede: "When a name or a word is said wrong, write it here the way it sounds.",
+    list: "Words you have written here",
+    add: "Add a word",
+    word: "Word or name",
+    said: "Said like",
+    how: "Write it the way it sounds, as you would for a friend: “win”. For a longer one, put hyphens between its parts and the loud part in capitals: “SUR-sha”.",
+    /** Only where the word that is being written begins with one. */
+    capital: "With a capital it counts only where it is written with one.",
+    quoted: (said: string) => `“${said}”`,
+    hear: "Hear it",
+    hearWord: (word: string) => `Hear how ${word} is said`,
+    stop: "Stop",
+    stopWord: (word: string) => `Stop saying ${word}`,
+    notYet: "It can be heard once the voices are ready.",
+    save: "Save",
+    change: "Change",
+    changeWord: (word: string) => `Change ${word}`,
+    remove: "Remove",
+    removeWord: (word: string) => `Remove ${word}`,
+    kept: (word: string, said: string) => `${word} is said “${said}” from now on.`,
+    removed: (word: string) => `Removed: ${word}`,
+  },
+
   /** At the computer: letting phones in. */
   phones: {
     title: "Listen on my phone",
@@ -511,12 +537,15 @@ export const words = {
      */
     replaces: (files: number, voices: readonly string[], others: readonly LevelId[]): string => {
       const one = files === 1;
-      const what =
-        voices.length > 0
-          ? `${one ? "is" : "are"} read by ${both(voices)}`
-          : others.length > 0
-            ? `${one ? "is" : "are"} in ${both(others.map((level) => levels[level].name))} quality`
-            : `${one ? "was" : "were"} made by another version of Read Aloud`;
+      // In the same voice and quality: words were changed under "How words are said", or a newer
+      // version of the app says some of them better.
+      if (voices.length === 0 && others.length === 0) {
+        return one
+          ? "One file that is there says some words in an older way. It is made again."
+          : `${files} files that are there say some words in an older way. They are made again.`;
+      }
+      const inQuality = (): string => `in ${both(others.map((level) => levels[level].name))} quality`;
+      const what = `${one ? "is" : "are"} ${voices.length > 0 ? `read by ${both(voices)}` : inQuality()}`;
       return one
         ? `The file that is there ${what}. It is replaced as soon as the new one is ready.`
         : `The ${files} files that are there ${what}. They are replaced as soon as the first new one is ready.`;
@@ -641,6 +670,10 @@ export const words = {
         return words.saving.problem(kind, "");
       case "still-needed":
         return words.quality.problem(kind, 0);
+      case "no-word":
+        return "Write the word or the name first.";
+      case "no-spelling":
+        return "Write how it sounds with the letters a to z, such as “win”.";
       case "computer-gone":
         return "The computer doesn’t answer. Check that Read Aloud is open on it, and that this phone is on the same Wi-Fi.";
       case "needs-tap":

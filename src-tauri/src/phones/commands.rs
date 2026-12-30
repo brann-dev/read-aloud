@@ -97,7 +97,7 @@ pub fn run(
         "pieces" => with(&sent, |Pieces { id, voice, speed }| {
             session.known(&voice)?;
             let speed = Speed::try_from(speed).map_err(Problem::other)?;
-            Ok(inner.pieces.list(&*inner.text(id)?, &voice, speed, &session.speech_id()))
+            Ok(inner.pieces.list(&*inner.text(id)?, &voice, speed))
         }),
         "heard" => with(&sent, |heard: Heard| {
             session.heard_elsewhere(&*inner.text(heard.id)?, heard.place)?;

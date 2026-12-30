@@ -53,8 +53,9 @@ impl Speaker {
     }
 }
 
-/// The speaker as the engine that the app is given.
-struct Engine(Arc<Speaker>);
+/// The speaker as the engine that the app is given, and the words that a person wants said in
+/// their way.
+struct Engine(Arc<Speaker>, Arc<OwnWords>);
 
 impl SpeechEngine for Engine {
     fn id(&self) -> &str {
@@ -77,6 +78,9 @@ impl SpeechEngine for Engine {
     ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
         let (text, voice) = (text.to_string(), voice.to_string());
         Ok(Box::new(Sentence { speaker: self.0.clone(), text, voice, speed, said: false }))
+    }
+    fn manner(&self, text: &str) -> String {
+        self.1.manner(text)
     }
 }
 
@@ -147,7 +151,7 @@ fn desk_without_voices(folder: &Folder) -> Desk {
 
 fn desk(folder: &Folder) -> Desk {
     let desk = desk_without_voices(folder);
-    desk.session.set_engine(Arc::new(Engine(desk.speaker.clone())));
+    desk.session.set_engine(Arc::new(Engine(desk.speaker.clone(), desk.session.words_as_spoken())));
     desk
 }
 
@@ -337,7 +341,7 @@ fn what_was_under_way_when_the_app_was_closed_carries_on_at_the_next_start() {
     let desk = desk_without_voices(&folder);
     assert_eq!((desk.state(id), desk.told(id).unwrap().done), (Told::Waiting, 1));
     desk.session.set_voice("bf_emma").unwrap();
-    desk.session.set_engine(Arc::new(Engine(desk.speaker.clone())));
+    desk.session.set_engine(Arc::new(Engine(desk.speaker.clone(), desk.session.words_as_spoken())));
     desk.until_saved(waiting);
     assert_eq!(desk.files("Book").len(), 3);
     assert_eq!(desk.state(stopped), Told::Stopped);
@@ -361,7 +365,7 @@ fn it_can_be_asked_for_before_the_voices_are_there() {
     desk.session.begin_saving(id).unwrap();
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(desk.state(id), Told::Waiting);
-    desk.session.set_engine(Arc::new(Engine(desk.speaker.clone())));
+    desk.session.set_engine(Arc::new(Engine(desk.speaker.clone(), desk.session.words_as_spoken())));
     desk.until_saved(id);
 }
 
@@ -419,6 +423,39 @@ fn the_plan_says_what_is_made_and_what_is_there_already() {
     desk.until_saved(id);
     let plan = desk.session.saving_plan(id).unwrap();
     assert_eq!((plan.there, plan.replaces), (3, None));
+}
+
+#[test]
+fn a_word_that_is_said_otherwise_is_so_in_the_chapters_that_have_it_and_no_other_is_made_again() {
+    let folder = Folder::new("saving-words");
+    let desk = desk(&folder);
+    let id = desk.add("Book", &["Ruth came. Two.", "Three.", "Four. Ruth left."]);
+    desk.speaker.hold_at("Four.");
+    desk.session.begin_saving(id).unwrap();
+    desk.speaker.until_begun("Four.", 1);
+    let second = desk.music.join("Book/02 Chapter 2.mp3");
+    let made = second.metadata().unwrap().modified().unwrap();
+    // In the middle of the third chapter: the first is whole, and has the word in it.
+    desk.session.set_own_word("Ruth", "rooth", None).unwrap();
+    desk.speaker.let_go();
+    desk.until_saved(id);
+    assert_eq!(second.metadata().unwrap().modified().unwrap(), made, "nobody touched it");
+    let sentences = desk.speaker.sentences();
+    let times = |sentence: &str| sentences.iter().filter(|said| *said == sentence).count();
+    assert_eq!(["Ruth came.", "Two.", "Three.", "Four.", "Ruth left."].map(times), [2, 1, 1, 1, 1]);
+
+    // When all of it is there it stays as it is until somebody asks for it again.
+    desk.session.set_own_word("Ruth", "ruth", None).unwrap();
+    assert!(matches!(desk.state(id), Told::Finished { .. }));
+    let plan = desk.session.saving_plan(id).unwrap();
+    assert_eq!((plan.chapters, plan.there), (3, 1));
+    assert_eq!(
+        plan.replaces,
+        Some(Replaced { files: 2, voices: vec!["af_heart".to_string()], levels: vec!["standard"] })
+    );
+    desk.session.forget_own_word("Ruth").unwrap();
+    desk.session.set_own_word("Ruth", "rooth", None).unwrap();
+    assert_eq!(desk.session.saving_plan(id).unwrap().there, 3, "as it was when they were made");
 }
 
 #[test]

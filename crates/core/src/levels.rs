@@ -14,7 +14,7 @@ use crate::models::{self, Asset};
 use crate::pace::Pace;
 use crate::runtime::OnnxRuntime;
 use crate::speech::kokoro::{self, Fallbacks, Kokoro, KokoroFiles};
-use crate::speech::{SpeechEngine, SpeechError, Voice};
+use crate::speech::{OwnWords, SpeechEngine, SpeechError, Voice};
 
 /// The level that is always there. It cannot be removed, and is what a first run fetches.
 pub const STANDARD: &str = "standard";
@@ -29,6 +29,9 @@ pub struct Given<'a> {
     pub library: &'a Path,
     /// How many processor threads one sentence may use.
     pub threads: usize,
+    /// The words that the person has said how to say. Every level says them so, whatever is put into
+    /// the list later.
+    pub own_words: &'a Arc<OwnWords>,
 }
 
 pub type Opener = Arc<dyn Fn(&Given<'_>) -> Result<Arc<dyn SpeechEngine>, SpeechError> + Send + Sync>;
@@ -94,7 +97,8 @@ pub fn all() -> Vec<Level> {
             let runtime = OnnxRuntime::load(given.library)?;
             let folder = given.files.join(models::KOKORO_FOLDER);
             let files = KokoroFiles { model: folder.join(model), voices: folder.join("voices") };
-            Ok(Arc::new(Kokoro::load(&files, runtime, Fallbacks::guessing()?, given.threads)?))
+            let kokoro = Kokoro::load(&files, runtime, Fallbacks::guessing()?, given.threads)?;
+            Ok(Arc::new(kokoro.with_own_words(given.own_words.clone())))
         }),
     };
     vec![
@@ -200,6 +204,19 @@ mod tests {
                 );
             }
             assert!(!level.voices.is_empty() && level.bytes() > 0, "{}", level.id);
+        }
+    }
+
+    /// What was spoken is kept by the engine's id: with other rules for how words are said it is another.
+    #[test]
+    fn kokoro_says_in_every_level_which_rules_it_reads_by() {
+        for level in all() {
+            let (_, reading) = level.engine.rsplit_once('-').unwrap();
+            assert!(
+                reading.strip_prefix("read").is_some_and(|n| n.parse::<u32>().is_ok()),
+                "{}",
+                level.engine
+            );
         }
     }
 

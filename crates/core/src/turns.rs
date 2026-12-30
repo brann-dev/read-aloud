@@ -188,6 +188,15 @@ impl SpeechEngine for First {
         let speaking = self.engine.begin(text, voice, speed)?;
         Ok(Box::new(Aloud { engine: self.engine.id(), speaking, ahead }))
     }
+
+    fn manner(&self, text: &str) -> String {
+        self.engine.manner(text)
+    }
+
+    fn speak_spelled(&self, said: &str, voice: &str) -> Result<Utterance, SpeechError> {
+        let _ahead = Ahead::of(&self.turns);
+        self.engine.speak_spelled(said, voice)
+    }
 }
 
 /// A sentence that comes first, piece by piece.
@@ -248,6 +257,15 @@ impl SpeechEngine for Patient {
     ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
         let (text, voice) = (text.to_string(), voice.to_string());
         Ok(Box::new(InTurn { patient: self, text, voice, speed, said: false }))
+    }
+
+    fn manner(&self, text: &str) -> String {
+        self.engine.manner(text)
+    }
+
+    /// At once: somebody has pressed a button for it.
+    fn speak_spelled(&self, said: &str, voice: &str) -> Result<Utterance, SpeechError> {
+        self.engine.speak_spelled(said, voice)
     }
 }
 
