@@ -15,9 +15,11 @@ use readaloud_core::speech::{
     OwnWords, Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, WordTiming, kokoro,
     speak_unless_stopped,
 };
+use readaloud_library::Chapter;
 use readaloud_player::{Output, OutputError, Silent};
 
 use crate::contract::{Event, Place, Playback, Tell};
+use crate::opened;
 use crate::phones::Phones;
 use crate::session::{Places, Session};
 use crate::shelf::LibraryPlace;
@@ -138,6 +140,19 @@ pub fn level(id: &'static str, engine: &str, beside_standard: f64) -> Level {
         cost: Cost { beside_standard, at_double: 1.0 },
         open: Arc::new(|_| Err(SpeechError::Model("there is nothing to open".to_string()))),
     }
+}
+
+/// Chapters without names and headings, as they are when they have been read in.
+pub fn chapters(texts: &[&str]) -> Vec<Chapter> {
+    let chapter = |text: &&str| Chapter {
+        title: None,
+        text: (*text).to_string(),
+        headings: Vec::new(),
+        estimated_ms: 0,
+    };
+    let mut chapters: Vec<Chapter> = texts.iter().map(chapter).collect();
+    opened::estimate(&mut chapters);
+    chapters
 }
 
 /// Gives out one file, on this computer: as many bytes of it as it is told to, and then no more

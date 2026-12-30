@@ -241,8 +241,8 @@ fn the_times_of_sentences_and_words_are_those_in_the_sound() {
     let made = make(&list, 0);
     let times = made.times.as_ref().unwrap();
     let said: Vec<_> = times.sentences.iter().map(|said| (said.start_ms, said.duration_ms)).collect();
-    // A tenth of a second for each byte; 0.35 s after a paragraph, 1.2 s after a chapter.
-    assert_eq!(said, [(0, 600), (600, 800 + 350), (1750, 500 + 1200)]);
+    // A tenth of a second for each byte, and the silence before the next sentence, paragraph, chapter.
+    assert_eq!(said, [(0, 600 + 50), (650, 800 + 500), (1950, 500 + 1200)]);
     let words = &times.sentences[0].words;
     assert_eq!((words[0].start, words[0].end, words[0].start_ms, words[0].end_ms), (0, 5, 10, 600));
     assert_eq!(times.sentences[2].words[0].start_ms, 10, "from the start of its sentence");
@@ -252,8 +252,8 @@ fn the_times_of_sentences_and_words_are_those_in_the_sound() {
     assert_eq!(&made.sound[..4], b"RIFF");
 
     let from_second = make(&list, 0).sound_from(1);
-    assert_eq!(from_second.len(), 44 + 2 * (5500 - 600), "it begins with the second sentence");
-    assert_eq!(from_second[44..], made.sound[44 + 2 * 600..]);
+    assert_eq!(from_second.len(), 44 + 2 * (5500 - 650), "it begins with the second sentence");
+    assert_eq!(from_second[44..], made.sound[44 + 2 * 650..]);
     assert_eq!((made.sound_from(0), made.sound_from(9)), (made.sound.clone(), made.sound.clone()));
 
     let last = make(&list, 1).times.unwrap();
@@ -264,14 +264,14 @@ fn the_times_of_sentences_and_words_are_those_in_the_sound() {
 fn faster_makes_the_silences_shorter_too() {
     let list = List::new(&opened(1, &["One.\n\nTwo."]), "v", speed(2.0), "salt", plainly);
     let times = make(&list, 0).times.unwrap();
-    assert_eq!((times.sentences[1].start_ms, times.duration_ms), (200 + 175, 575));
+    assert_eq!((times.sentences[1].start_ms, times.duration_ms), (200 + 250, 650));
 }
 
 #[test]
 fn what_cannot_be_said_is_passed_over_and_a_piece_of_nothing_else_says_why() {
     let times = make(&list(&["One. Fail here. Hush. Two."]), 0).times.unwrap();
     let said: Vec<_> = times.sentences.iter().map(|said| (said.start_ms, said.duration_ms)).collect();
-    assert_eq!(said, [(0, 400), (400, 0), (400, 0), (400, 400)]);
+    assert_eq!(said, [(0, 450), (450, 0), (450, 0), (450, 400)]);
 
     let failed = make(&list(&["Fail here. Fail there."]), 0);
     assert!(failed.times.unwrap_err().detail.contains("made to fail"));

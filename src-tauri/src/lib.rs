@@ -6,6 +6,8 @@
 
 mod check;
 mod contract;
+#[cfg(test)]
+mod gaps;
 mod intake;
 mod memory;
 mod opened;

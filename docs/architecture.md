@@ -38,9 +38,34 @@ others, and `src-tauri` brings them together; the screens know only `Backend`
    peaks that would go over full scale are held down.
 4. **Ahead of the listener.** `core::narrate::Narration` speaks sentences on a thread of
    its own and stays three ahead, and half a minute of sound. `player::Player` keeps what is
-   being heard and what comes next in the sound output, so they join without a gap, and
+   being heard and what comes next in the sound output, so they join without a break, and
    reports which sentence is heard and its word times.
 5. **The window** marks the sentence and moves the word by its own clock between reports.
+
+**The gap between two sentences says what comes** (`core::pauses`), from the end of one sentence's sound
+to the start of the next one's, at normal speed:
+
+| The next sentence | Gap |
+| --- | --- |
+| is in the same paragraph | 0.45 s |
+| begins a new paragraph | 0.9 s |
+| begins the first paragraph under a heading | 1.1 s |
+| begins a heading, or a new chapter with a heading or without | 1.6 s |
+
+- **It is no part of a sentence and nothing of an engine's.** Every engine leaves 0.1 s of quiet before what
+  it says and 0.3 s after. The rest is added behind the sentence by whoever puts sentences in a row. So a
+  sentence is spoken and kept once, whatever comes after it.
+- **It is decided in one place.** `src-tauri/src/opened.rs` cuts a document into its sentences, all chapters
+  at once, and asks for the gaps. The player (`Line::pause_after_ms`), a phone's pieces and saved files take
+  them from there. A test (`src-tauri/src/gaps.rs`) looks for them in the sound of all three.
+- **It counts as the end of the sentence before it**, in every time that is shown or kept: how long a
+  sentence is, the time left, the sleep timer. No word's time moves. A pause in it goes on with the rest of
+  it, a jump does not wait for it, and another voice or speed says the sentence before it again.
+- **At another speed** it is as much shorter or longer as the voice is.
+- **What is a heading** the document says itself: `#` in Markdown, `h1` to `h6` in a web page or an e-book,
+  Word's styles, and in a PDF what `ingest` takes for one by its letters. A text file has only the lines that
+  name a chapter ("CHAPTER I."), and pasted text has none. Where an e-book has a chapter's name as any other
+  paragraph, its table of contents tells. A name that is only there is not spoken.
 
 **The first sound comes soon, however long the sentence.** A sentence is made whole wherever
 there is time for that, and is then sample for sample what `SpeechEngine::speak` gives. Where
@@ -249,7 +274,8 @@ chapters, each a plain text with a blank line between paragraphs, and the number
 paragraphs that are headings; how a text is cut into sentences is not kept. The listener's
 place is kept as chapter, sentence and the byte where that sentence starts, and on opening
 the sentence that has that byte in it wins, so that a later version may cut sentences
-otherwise.
+otherwise. Beside each chapter stands a guess at how long it takes to say, with its gaps. It is made
+anew when the document is opened, since a later version may guess otherwise too.
 
 - **Reading runs through the chapters.** The player is given the sentences of the whole
   document as one list (`src-tauri/src/opened.rs` counts from the one to the other), so the
@@ -392,8 +418,9 @@ chapter marks inside one file do not.
 one thread saves one document after another, in the order they were asked for.
 
 - **The voice and its quality** are those that were chosen when it was asked for, and stay that. **The speed** is
-  always normal: a player of files has a speed of its own. The silences between paragraphs and
-  chapters are those of the player.
+  always normal: a player of files has a speed of its own. The gaps between sentences are those of the
+  player, and the one before a new chapter is at the end of the file before it. Files that were made when
+  the gaps were others are not made again.
 - **A chapter without a word in it** does not become a file, and a sentence that cannot be spoken is
   left out. Three in a row end it, as they end the reading.
 - **What is remembered** is in the library's table `saving`, one row for each document: the title it

@@ -1,6 +1,6 @@
 use super::*;
 use crate::contract::{EntryState, Progress, Spoken};
-use crate::testing::{Folder, Stage, stage, stage_without_voices};
+use crate::testing::{self, Folder, Stage, stage, stage_without_voices};
 use readaloud_core::loudness::{loudness, peak};
 use readaloud_core::speech::LOUDEST;
 use readaloud_core::wav::Sound;
@@ -10,15 +10,7 @@ const TEXT: &str = "The Notebook\n\nOne. Two. Three.";
 
 fn add_book(stage: &Stage, title: &str, chapters: &[&str]) -> DocumentId {
     let arrival = Arrival { title: title.to_string(), kind: Kind::Epub, source: None, origin: None };
-    let chapters = (chapters.iter())
-        .map(|text| Chapter {
-            title: None,
-            text: (*text).to_string(),
-            headings: Vec::new(),
-            estimated_ms: opened::estimated_ms(text),
-        })
-        .collect();
-    let contents = Contents { chapters, ..Contents::default() };
+    let contents = Contents { chapters: testing::chapters(chapters), ..Contents::default() };
     stage.session.shelf.change(|library| library.add(&arrival, &contents)).unwrap().id
 }
 
@@ -103,7 +95,7 @@ fn the_place_is_there_when_the_app_is_opened_again() {
     let Progress::Started { left_ms, chapter: 0, chapters: 1 } = progress(&stage, id) else {
         panic!("{:?}", progress(&stage, id))
     };
-    assert_eq!(left_ms, u64::from(opened::estimated_ms("Two. Three.")));
+    assert_eq!(left_ms, u64::from(testing::chapters(&["Two. Three."])[0].estimated_ms));
 
     let document = stage.session.open(id).unwrap();
     assert_eq!((document.title.as_str(), document.sentence), ("The Notebook", 2));
@@ -111,6 +103,29 @@ fn the_place_is_there_when_the_app_is_opened_again() {
     assert_eq!(stage.session.playback(), Playback::Idle(place(0, 2)));
     stage.session.play(None);
     stage.until_playing(0, 2);
+}
+
+#[test]
+fn a_document_from_an_older_version_gets_the_guesses_of_this_one_when_it_is_opened() {
+    let folder = Folder::new("older");
+    let stage = stage(&folder);
+    let id = add_book(&stage, "Book", &["One. Two.", "Three."]);
+    let length = |stage: &Stage| match &stage.session.library().unwrap().entries[0].state {
+        EntryState::Ready { estimated_ms, .. } => *estimated_ms,
+        other => panic!("{other:?}"),
+    };
+    let now = length(&stage);
+    // As if the silences had been others when it was read in.
+    stage.session.shelf.change(|library| library.note_lengths(id, &[400, 300])).unwrap();
+    assert_eq!(length(&stage), 700);
+    let document = stage.session.open(id).unwrap();
+    assert_eq!(length(&stage), now);
+    let shown: u32 = document.chapters.iter().map(|chapter| chapter.estimated_ms).sum();
+    assert_eq!(u64::from(shown), now, "the player and the list say the same");
+    // And when it is opened on a phone.
+    stage.session.shelf.change(|library| library.note_lengths(id, &[400, 300])).unwrap();
+    stage.session.open_elsewhere(id).unwrap();
+    assert_eq!(length(&stage), now);
 }
 
 #[test]
@@ -341,13 +356,14 @@ fn a_new_speed_is_heard_from_this_sentence_on_and_kept_for_the_next_start() {
         stage.session.set_speed(2.0).unwrap();
         stage.until_playing(0, 0);
         let Playback::Playing(spoken) = stage.session.playback() else { panic!("it plays") };
-        assert_eq!((spoken.position_ms, spoken.duration_ms, spoken.words[0].end_ms), (0, 2500, 2500));
+        // The word, and half of the silence before the next sentence.
+        assert_eq!((spoken.position_ms, spoken.duration_ms, spoken.words[0].end_ms), (0, 2525, 2500));
 
         assert!(stage.session.set_speed(2.5).is_err());
         assert_eq!(stage.session.speed().factor(), 2.0);
         // What is said about lengths stays at normal speed.
         let document = stage.session.view(id, None).unwrap();
-        assert_eq!(document.sentences[0].estimated_ms, 5 * 57);
+        assert_eq!(document.sentences[1].estimated_ms, 5 * 57);
     }
     let stage = stage(&folder);
     assert_eq!(stage.session.speed().factor(), 2.0);
@@ -356,7 +372,7 @@ fn a_new_speed_is_heard_from_this_sentence_on_and_kept_for_the_next_start() {
     stage.session.play(None);
     stage.until_playing(0, 0);
     let Playback::Playing(spoken) = stage.session.playback() else { panic!("it plays") };
-    assert_eq!(spoken.duration_ms, 2500);
+    assert_eq!(spoken.duration_ms, 2525);
 }
 
 /// The samples of every voice in every set, by the names of their files, from the sources.
@@ -493,9 +509,10 @@ fn the_reading_pauses_when_the_time_is_over_and_the_place_is_the_next_sentence()
         stage.session.pause();
         stage.forward(3_600_000);
         stage.session.play(Some(place(0, 0)));
-        // With two minutes gone, the 13:20 of it are over 20 seconds after the timer is.
+        // With two minutes gone, the 13:20 of it are over 20 seconds after the timer is. The silence
+        // after a sentence belongs to it.
         stage.until_playing(0, 0);
-        stage.forward(800_000);
+        stage.forward(800_050);
         let seen = until_timer(&stage, SleepChoice::Off, None);
         let paused = seen.iter().rev().find_map(|event| match event {
             Event::Playback(playback) => Some(playback.clone()),

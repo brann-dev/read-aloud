@@ -39,6 +39,9 @@ pub trait SpeechEngine: Send + Sync {
     /// Speaks one sentence. `voice` is a [`Voice::id`]. A text with nothing to say in it
     /// (only punctuation, say) gives an utterance with no samples, not an error.
     ///
+    /// Before and after what is said it is quiet for as long as [`crate::pauses`] has it, whatever
+    /// the model leaves there itself: [`Utterance::trim_silence`] sees to that.
+    ///
     /// At another speed than normal the voice speaks faster or slower and keeps its pitch,
     /// and its silences are shorter or longer in the same measure. The words' times are those
     /// of the audio that is returned.

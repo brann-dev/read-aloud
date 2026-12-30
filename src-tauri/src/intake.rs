@@ -219,17 +219,17 @@ fn put(
 }
 
 fn contents(document: ingest::Document) -> Contents {
-    let chapters = (document.chapters.into_iter())
+    let mut chapters: Vec<Chapter> = (document.chapters.into_iter())
         .map(|chapter| {
-            let text = chapter.text();
-            // A block is a paragraph of that text: it is on one line, with a word in it.
+            // A block is a paragraph of the text: it is on one line, with a word in it.
             let headings = (chapter.blocks.iter().enumerate())
                 .filter(|(_, block)| matches!(block, ingest::Block::Heading(_)))
                 .map(|(paragraph, _)| paragraph)
                 .collect();
-            Chapter { title: chapter.title, estimated_ms: opened::estimated_ms(&text), text, headings }
+            Chapter { text: chapter.text(), title: chapter.title, headings, estimated_ms: 0 }
         })
         .collect();
+    opened::estimate(&mut chapters);
     Contents {
         title: Some(document.title).filter(|title| !title.is_empty()),
         kind: Some(match document.kind {

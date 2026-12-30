@@ -131,9 +131,9 @@ export type Sentence = {
   /** Which paragraph of the chapter it is in, from 0. Sentences of one paragraph follow each other. */
   paragraph: number;
   /**
-   * A guess at how long it takes to say, until it has been spoken. This one and every other
-   * guess at a length (`estimatedMs`, `leftMs`) is at normal speed, whatever the speed is:
-   * the screens divide by the speed to show a time.
+   * A guess at how long it takes to say, until it has been spoken, with the silence before the
+   * next one. This one and every other guess at a length (`estimatedMs`, `leftMs`) is at normal
+   * speed, whatever the speed is: the screens divide by the speed to show a time.
    */
   estimatedMs: number;
 };

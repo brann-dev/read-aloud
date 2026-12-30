@@ -5,7 +5,7 @@
 //! in the library, so that it carries on after the app was closed; how much of it there is, the
 //! files themselves say (`readaloud_export`).
 
-mod book;
+pub(crate) mod book;
 #[cfg(test)]
 mod tests;
 

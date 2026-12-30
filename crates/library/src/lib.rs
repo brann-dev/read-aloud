@@ -227,6 +227,22 @@ impl Library {
         found(id, changed)
     }
 
+    /// Notes how long each chapter is guessed to be now, where that is not what stands beside it.
+    pub fn note_lengths(&mut self, id: DocumentId, estimated_ms: &[u32]) -> Result<(), LibraryError> {
+        let transaction = self.connection.transaction()?;
+        {
+            let mut note = transaction.prepare(
+                "UPDATE chapter SET estimated_ms = ?1
+                 WHERE document = ?2 AND number = ?3 AND estimated_ms <> ?1",
+            )?;
+            for (number, length) in estimated_ms.iter().enumerate() {
+                note.execute(params![length, id, number])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     /// The document that was opened last, of those that are still there.
     pub fn last_opened(&self) -> Result<Option<DocumentId>, LibraryError> {
         let id = self

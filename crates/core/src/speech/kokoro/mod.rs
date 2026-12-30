@@ -38,10 +38,10 @@ use crate::speech::{
     Voice, WordTiming, speak_unless_stopped,
 };
 
-/// The silence kept around a sentence. Two sentences in a row are then 0.4 s apart. These are
-/// at normal speed.
-const SILENCE_BEFORE_MS: u32 = 100;
-const SILENCE_AFTER_MS: u32 = 300;
+/// The silence kept around a sentence, at normal speed. What more there is between two is not the
+/// engine's to say.
+const SILENCE_BEFORE_MS: u32 = crate::pauses::BEFORE_MS;
+const SILENCE_AFTER_MS: u32 = crate::pauses::AFTER_MS;
 /// The silence where a sentence was cut at a comma or the like: as long as Kokoro itself is
 /// quiet there in a sentence that is not cut (docs/results/speech-engines.md).
 const SILENCE_AT_PAUSE_MS: u32 = 400;
