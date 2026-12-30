@@ -389,7 +389,15 @@ mod tests {
                 cmd: cmd.to_string(),
                 callback: CallbackFn(0),
                 error: CallbackFn(1),
-                url: "tauri://localhost".parse().unwrap(),
+                // The address the app's own page has: any other is a stranger's, and is
+                // refused every command.
+                url: if cfg!(any(windows, target_os = "android")) {
+                    "http://tauri.localhost"
+                } else {
+                    "tauri://localhost"
+                }
+                .parse()
+                .unwrap(),
                 body,
                 headers: headers.collect(),
                 invoke_key: INVOKE_KEY.to_string(),
