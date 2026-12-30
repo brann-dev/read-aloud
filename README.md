@@ -18,7 +18,7 @@ looks for a newer version of itself once a day, and replaces itself with it at t
 | 1. Paste text, hear it, from installers built by CI | built; each installer is installed and tried by the Build workflow, and is in its run to download |
 | 2. Library, voice picker with samples, the whole first-run flow | built, with the speed of reading and the sleep timer |
 | 3. EPUB and web articles | built |
-| 4. Listening on a phone | built, and tried with a browser on the same computer; no phone has opened it yet ([what to try](docs/open-items.md), item 14) |
+| 4. Listening on a phone | built; the owner's phone got in and played ([what is still to try](docs/open-items.md), item 14) |
 | 5. PDF and Word, auto-update, export | PDF and Word are read in like the others; saving as MP3 is built, and tried on Linux ([what to try elsewhere](docs/open-items.md), item 21); auto-update is built and tried on Linux, and finds nothing until the repository is public ([open items](docs/open-items.md), 8 and 31) |
 
 To install a build: [docs/install.md](docs/install.md).

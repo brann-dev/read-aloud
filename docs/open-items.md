@@ -26,13 +26,16 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
    services, by its author's account. The weights are Apache-2.0; the owner should know.
 10. **Other engines worth a listen.** Kokoro-Turbo is three times faster with the same
     voices (few downloads, lower scores in its own card); Phonon is small and fast but has
-    no word times and voices described for customer service. Neither was listened to.
+    no word times and voices described for customer service. Neither was listened to. The
+    owner on Kokoro's voices, 2026-12-30: good enough for a release, and they could use work.
 11. **Other languages than English.** A document in another language is added like any other
     and read with English voices, which nobody can follow. `ingest` passes on the language a
     document says it is in, and the app does nothing with it; a text or a PDF seldom says.
-14. **No phone has opened it.** Listening on a phone was tried only in Chromium on the same
-    computer, muted. How phones play is from their makers' notes and sources. Somebody with an
-    iPhone and somebody with an Android phone must try:
+14. **One phone has opened it**: the owner's got in from the picture and played (2026-12-30),
+    on a Linux computer with `ufw` on and no rule added for it. Nothing below was gone through
+    one by one. Before that it was tried only in Chromium on the same computer, muted; how
+    phones play is from their makers' notes and sources. Somebody with an iPhone and somebody
+    with an Android phone should still try:
     - Point the camera at the picture, open the link: is it in, without a warning in between?
       Android 17 may ask whether Chrome may reach the local network.
     - Play, and hear three paragraphs: is there a gap or a click where one file follows another?
