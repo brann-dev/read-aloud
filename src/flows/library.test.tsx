@@ -173,6 +173,19 @@ describe("an entry", () => {
     }
   });
 
+  test("Escape puts Rename and Remove away again, from the three dots too", async () => {
+    await startDesk();
+    const dots = screen.getByRole("button", { name: "Rename or remove “Middlemarch”" });
+    for (const from of [() => dots, () => screen.getByRole("button", { name: "Remove" })]) {
+      await press("Rename or remove “Middlemarch”");
+      expect(dots.getAttribute("aria-expanded")).toBe("true");
+      await settled(() => fireEvent.keyDown(from(), { key: "Escape" }));
+      expect(dots.getAttribute("aria-expanded")).toBe("false");
+      expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+      expect(document.activeElement).toBe(dots);
+    }
+  });
+
   test("is removed only after a question that names it", async () => {
     const app = await startDesk();
     await press("Rename or remove “Middlemarch”");

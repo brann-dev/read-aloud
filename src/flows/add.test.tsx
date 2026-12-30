@@ -306,3 +306,16 @@ describe("what could not be read in", () => {
     expect(screen.getByText(/^No article was found/)).toBeTruthy();
   });
 });
+
+test("what was added is shown although the library's own message comes after the answer", async () => {
+  // As in the app, where the answer and the message come by two ways.
+  const app = startApp({ holdLibrary: true });
+  await press(/^Try a short story/);
+  expect(app.path()).toMatch(/^\/read\/\d+$/);
+  expect(screen.getByRole("heading", { name: "The Kettle" })).toBeTruthy();
+  expect(row("The Kettle").getAttribute("aria-current")).toBe("page");
+
+  await app.library();
+  expect(app.path()).toMatch(/^\/read\/\d+$/);
+  expect(screen.getByRole("heading", { name: "The Kettle" })).toBeTruthy();
+});
