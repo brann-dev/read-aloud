@@ -12,7 +12,6 @@ mod tests;
 
 use std::collections::{HashMap, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -44,6 +43,8 @@ const LOOK_AGAIN: Duration = Duration::from_millis(250);
 
 /// Gives the speech engine as soon as there is one.
 pub type Voices = Box<dyn Fn() -> Option<Arc<dyn SpeechEngine>> + Send + Sync>;
+/// Gives the store of kept speech.
+pub type Store = Box<dyn Fn() -> Arc<Kept> + Send + Sync>;
 
 pub struct Pieces {
     shared: Arc<Shared>,
@@ -103,9 +104,8 @@ impl Drop for Waiting {
 }
 
 impl Pieces {
-    /// Starts the thread. It keeps at most `limit` bytes of speech in `folder`, which is looked
-    /// through when the first piece is made and not before.
-    pub fn start(voices: Voices, folder: PathBuf, limit: u64, salt: String) -> Self {
+    /// Starts the thread. It asks for the store when the first piece is made and not before.
+    pub fn start(voices: Voices, store: Store, salt: String) -> Self {
         let (made, _) = watch::channel(0);
         let shared =
             Arc::new(Shared { salt, state: Mutex::new(State::default()), work: Condvar::new(), made });
@@ -113,7 +113,7 @@ impl Pieces {
         // Without the thread everything that is asked for is waited for in vain.
         let worker = std::thread::Builder::new()
             .name("pieces".to_string())
-            .spawn(move || work(&working, &voices, &folder, limit))
+            .spawn(move || work(&working, &voices, &store))
             .ok();
         Self { shared, worker }
     }
@@ -275,11 +275,9 @@ impl State {
     }
 }
 
-fn work(shared: &Shared, voices: &Voices, folder: &std::path::Path, limit: u64) {
-    let mut kept: Option<Arc<Kept>> = None;
+fn work(shared: &Shared, voices: &Voices, store: &Store) {
     while let Some((Making { list, at, stop }, engine)) = shared.next(voices) {
-        let kept = kept.get_or_insert_with(|| Arc::new(Kept::open(folder, limit)));
-        let engine = Keeping::new(engine, kept.clone());
+        let engine = Keeping::new(engine, store());
         // Whatever goes wrong over one piece, the next one is still made.
         let made = catch_unwind(AssertUnwindSafe(|| list.make(at, &engine, &stop)))
             .unwrap_or_else(|_| Some(Made::failed(Problem::other("speaking it was given up"))));

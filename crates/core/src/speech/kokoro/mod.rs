@@ -144,7 +144,7 @@ impl Kokoro {
         }
 
         let kokoro = Self {
-            id: format!("kokoro-82m-v1.0-{}", model_kind(&files.model)),
+            id: id(&files.model),
             session: Mutex::new(session),
             phonemizer: Mutex::new(Phonemizer::new(fallbacks.american, fallbacks.british)?),
             voices,
@@ -345,6 +345,11 @@ fn inside(word: &Range<usize>, piece: &Range<usize>) -> bool {
 
 fn poisoned() -> SpeechError {
     SpeechError::Model("an earlier sentence ended in a crash, and the model was left unusable".to_string())
+}
+
+/// What the engine with this model calls itself: to be known before it has been opened too.
+pub fn id(model: &Path) -> String {
+    format!("kokoro-82m-v1.0-{}", model_kind(model))
 }
 
 /// `q8` for the 8-bit model file, `f32` for the full one: part of the engine's id, since

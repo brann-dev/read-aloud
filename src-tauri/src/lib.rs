@@ -10,9 +10,11 @@ mod intake;
 mod opened;
 mod phones;
 mod reading;
+mod savings;
 mod session;
 mod settings;
 mod shelf;
+mod show;
 #[cfg(test)]
 mod testing;
 mod updates;
@@ -26,12 +28,13 @@ use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::Speed;
 use readaloud_library::{Device, DocumentId};
 use tauri::ipc::{Invoke, Request};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, State, WebviewWindow};
+use tauri_plugin_dialog::DialogExt as _;
 
 use check::PageSeen;
 use contract::{
-    Document, Entry, Event, Library, Place, Playback, Problem, Reading, Setup, SleepChoice, SleepTimer, Tell,
-    Voice,
+    Document, Entry, Event, Library, Place, Playback, Problem, Reading, Saving, SavingPlan, Setup,
+    SleepChoice, SleepTimer, Tell, Voice,
 };
 use phones::{PhoneId, Phones, Screen};
 use session::{Places, Session};
@@ -193,6 +196,70 @@ fn forget_phone(phones: State<'_, Arc<Phones>>, id: PhoneId) -> Result<(), Probl
     phones.forget(id)
 }
 
+#[tauri::command]
+fn savings(session: Held<'_>) -> Vec<Saving> {
+    session.savings().list()
+}
+
+#[tauri::command(async)]
+fn saving_plan(session: Held<'_>, id: DocumentId) -> Result<SavingPlan, Problem> {
+    session.saving_plan(id)
+}
+
+/// Opens the system's own window for a folder, and says whether one was chosen. The page is not
+/// told which: it learns that from the plan, and never names a place on the disk itself.
+#[tauri::command]
+async fn choose_saving_folder<R: Runtime>(
+    window: WebviewWindow<R>,
+    session: Held<'_>,
+    title: String,
+) -> Result<bool, Problem> {
+    let (chosen, choice) = tokio::sync::oneshot::channel();
+    let window = window.dialog().file().set_parent(&window).set_title(title);
+    window.set_directory(session.save_folder()).pick_folder(move |folder| {
+        // Nobody waits for it any more when the app is closing.
+        let _ = chosen.send(folder);
+    });
+    match choice.await.map_err(Problem::other)? {
+        None => Ok(false),
+        Some(folder) => {
+            session.set_save_folder(folder.into_path().map_err(Problem::other)?)?;
+            Ok(true)
+        }
+    }
+}
+
+#[tauri::command(async)]
+fn start_saving(session: Held<'_>, id: DocumentId) -> Result<(), Problem> {
+    session.begin_saving(id)
+}
+
+#[tauri::command(async)]
+fn stop_saving(session: Held<'_>, id: DocumentId) {
+    session.savings().stop(id);
+}
+
+#[tauri::command(async)]
+fn carry_on_saving(session: Held<'_>, id: DocumentId) -> Result<(), Problem> {
+    session.savings().carry_on(id)
+}
+
+#[tauri::command(async)]
+fn dismiss_saving(session: Held<'_>, id: DocumentId) {
+    session.savings().dismiss(id);
+}
+
+#[tauri::command(async)]
+fn show_saved(session: Held<'_>, id: DocumentId) -> Result<(), Problem> {
+    let path = session.savings().path(id);
+    show::show(&path.ok_or_else(|| Problem::other(format!("document {id} was not saved")))?)
+}
+
+#[tauri::command(async)]
+fn show_planned(session: Held<'_>, id: DocumentId) -> Result<(), Problem> {
+    show::show(&session.planned_path(id)?)
+}
+
 #[tauri::command(async)]
 fn licences(session: Held<'_>) -> Result<String, Problem> {
     session.licences()
@@ -248,6 +315,10 @@ fn places(app: &AppHandle, checking: bool) -> Result<Places, tauri::Error> {
             .to_vec(),
         settings: paths.app_config_dir()?.join("settings.json"),
         waiting: paths.app_cache_dir()?.join("waiting"),
+        speech: paths.app_cache_dir()?.join("speech"),
+        saving: paths.app_cache_dir()?.join("saving.lock"),
+        // Not every Linux has a folder for music.
+        music: [paths.audio_dir(), paths.document_dir(), paths.home_dir()].into_iter().flatten().collect(),
     })
 }
 
@@ -262,7 +333,6 @@ fn phone_places(app: &AppHandle) -> Result<phones::Places, tauri::Error> {
     };
     Ok(phones::Places {
         remembered: paths.app_config_dir()?.join("phones.json"),
-        speech: paths.app_cache_dir()?.join("speech"),
         listen: IpAddr::V4(listen),
         port: phones::PORT,
     })
@@ -352,6 +422,15 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         set_phones,
         new_phone_code,
         forget_phone,
+        savings,
+        saving_plan,
+        choose_saving_folder,
+        start_saving,
+        stop_saving,
+        carry_on_saving,
+        dismiss_saving,
+        show_saved,
+        show_planned,
         updates,
         look_for_update,
         restart_to_update,
@@ -363,6 +442,9 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
 pub fn run() -> Result<(), tauri::Error> {
     let report = check::report_file(std::env::args_os());
     tauri::Builder::default()
+        // Only this side opens its windows. The page is not let to: src-tauri/capabilities has no
+        // word of it.
+        .plugin(tauri_plugin_dialog::init())
         // The page is given none of its commands (`capabilities/`): `updates` asks it from here.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
@@ -382,6 +464,7 @@ pub fn run() -> Result<(), tauri::Error> {
                     Event::Sample(voice) => handle.emit("sample", voice),
                     Event::SleepTimer(timer) => handle.emit("sleep-timer", timer),
                     Event::Phones(phones) => handle.emit("phones", phones),
+                    Event::Savings(savings) => handle.emit("savings", savings),
                     Event::Updates(updates) => handle.emit("updates", updates),
                     Event::Heard(_) => Ok(()),
                 };
@@ -454,6 +537,13 @@ mod tests {
     fn the_app_has_one_version() {
         let npm: Value = serde_json::from_str(include_str!("../../package.json")).unwrap();
         assert_eq!(npm["version"], env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    fn the_page_itself_may_only_hear_events() {
+        // Above all it may not open the system's windows, which the plugin for them would do.
+        let capability: Value = serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        assert_eq!(capability["permissions"], json!(["core:event:default"]));
     }
 
     #[test]

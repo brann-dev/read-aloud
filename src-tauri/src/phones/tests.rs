@@ -28,12 +28,8 @@ fn house(folder: &Folder) -> House {
         };
         Some(Screen { bytes: bytes.into(), kind: kind.to_string() })
     });
-    let places = Places {
-        remembered: folder.path().join("phones.json"),
-        speech: folder.path().join("speech"),
-        listen: Ipv4Addr::LOCALHOST.into(),
-        port: 0,
-    };
+    let places =
+        Places { remembered: folder.path().join("phones.json"), listen: Ipv4Addr::LOCALHOST.into(), port: 0 };
     let phones = Arc::new(Phones::start(stage.session.clone(), screens, stage.tell.clone(), places).unwrap());
     stage.phones.set(Arc::downgrade(&phones)).unwrap_or_else(|_: Weak<Phones>| panic!("there are some"));
     House { phones, stage }
@@ -531,6 +527,10 @@ fn what_is_too_large_or_not_what_it_should_be_is_refused() {
     assert_eq!(phone.post("/api/library", "text/plain", &[], b"{}").status, 415);
     assert_eq!(phone.post("/api/library", "application/json", &[], b"not json").status, 422);
     assert_eq!(phone.ask("no_such_command", json!({})).status, 404);
+    // What is saved is written on this computer's disk, and is asked for there only.
+    for command in ["start_saving", "saving_plan", "choose_saving_folder", "show_saved"] {
+        assert_eq!(phone.ask(command, json!({"id": 1, "title": "x"})).status, 404, "{command}");
+    }
     // More than it says is not read, and one that does not say is stopped.
     let mut chunked = phone.connect();
     let cookie = phone.cookie.as_deref().unwrap();

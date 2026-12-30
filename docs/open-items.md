@@ -77,11 +77,22 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     only to phones that were let in. Tying it to the network it was turned on in needs a way to
     know a network again, which is another one on each system.
 20. **LAME is under the LGPL**, the one exception to the rule in [dependencies.md](dependencies.md).
+    It is in the app now, for "Save as MP3".
     The owner has no strong view on the file type (2026-12-29), so MP3 stays. The app carries the
     notice and the texts. Before an installer with it goes to other people, the repository must be
     public (item 8): the LGPL asks for the source. One of LAME's files, `fft.c`, carries its author's own note
     from 1993 that it "may fall under" the GPL; LAME itself and the systems that ship it give
     it out under the LGPL.
+21. **Saving as MP3 on Windows and on a Mac, and what comes after it.** The folder window and Show in
+    folder were tried on Linux only. Somebody must try there: Save as MP3, Choose another folder
+    (does the window open over the app, and begin in the Music folder?), Show in folder (is the
+    folder marked?), a USB stick, and pulling it out in the middle. And with any system: copy the
+    folder to a phone and to a music player. Do the chapters play in their order, with their names?
+    Nobody has listened to a file yet.
+22. **The computer goes to sleep while it saves**, and carries on when it is woken. A book that was to
+    be saved overnight on a laptop is not. Holding it awake is the same call as in item 16.
+23. **A disk that is too full is noticed when it is.** The sheet says how much room is needed and not
+    how much there is, which nothing in Rust's own library tells (`fs4` would).
 31. **The app replacing itself was tried on Linux only**, with an AppImage and a made-up key. For
     Windows and macOS it was read in the plugin's source. With two versions, the older installed:
     - Windows: does **Restart to update** show the progress bar and open the new version, without

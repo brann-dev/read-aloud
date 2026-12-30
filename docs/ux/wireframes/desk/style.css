@@ -163,6 +163,9 @@ mark { background: none; color: inherit; }
 .is-failed .row-main { padding-bottom: 9px; cursor: default; }
 .is-failed .row-main:hover .row-title { text-decoration: none; }
 .row-actions { display: flex; gap: 10px; padding: 12px 24px 16px var(--gutter); }
+/* Behind the three dots there are three, which have to stand in one line. */
+.row-main + .row-actions { gap: 8px; padding-top: 0; }
+.row-main + .row-actions .btn { padding-inline: 12px; }
 
 .blank { padding: 14px 24px 0 var(--gutter); }
 .blank p { color: var(--ink-2); padding-bottom: 14px; }
@@ -359,6 +362,42 @@ label:has(:checked) .voice-check { visibility: visible; }
 .field input { min-height: 50px; padding: 8px 14px; font-size: 18px; }
 .field textarea { height: 100%; resize: none; padding: 12px 16px; font: 400 18px/1.55 var(--serif); }
 .field :focus-visible { outline-offset: 0; }
+
+/* ------------------------------------------------------------ save as MP3 */
+
+/* It stands between the list and what is under it, so it is in sight however long the list is. */
+.savings { flex: none; border-top: 1px solid var(--hair); }
+.saving { position: relative; padding: 13px 24px 14px var(--gutter); }
+.saving + .saving { border-top: 1px solid var(--hair); }
+.saving-title { font: 600 16.5px/1.25 var(--serif); padding-right: 34px; }
+.saving-says { display: flex; gap: 9px; margin-top: 3px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.saving-says .icon { width: 19px; height: 19px; margin-top: 1px; color: var(--alert); }
+.saving .small { margin-top: 3px; }
+.saving-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+/* While it goes on there is one thing to press, and the list above needs the room. */
+.saving.is-short { display: grid; grid-template-columns: 1fr auto; column-gap: 14px; align-items: center; padding-block: 11px 12px; }
+.is-short .saving-acts { margin: 0; }
+.is-short .saving-title { padding: 0; }
+.is-short .saving-rule { grid-column: 1 / -1; }
+.saving .x { position: absolute; top: 4px; right: 8px; width: 40px; height: 40px; display: grid; place-items: center; color: var(--ink-2); }
+.saving .x .icon { width: 19px; height: 19px; }
+.saving-rule { margin: 12px 0 0; }
+.foot-link { display: flex; flex: none; align-items: center; min-height: 48px; margin-right: 1px; padding: 0 24px 0 var(--gutter); border-top: 1px solid var(--hair); }
+
+.veil { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 20px; background: rgb(0 0 0 / .35); }
+.ask {
+  width: 33rem; max-width: 100%; padding: 26px 28px 24px; background: var(--page);
+  border: 1px solid var(--edge); border-radius: 10px; box-shadow: 0 14px 44px var(--lift);
+}
+.ask h1 { font-size: 21px; font-weight: 700; line-height: 1.25; }
+.ask h1 + p { margin-top: 8px; color: var(--ink-2); }
+.ask dl { display: grid; grid-template-columns: auto 1fr; gap: 12px 22px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--hair); }
+.ask dt { color: var(--ink-2); }
+.ask dd { margin: 0; }
+.ask dd small { display: block; font-size: 14.5px; color: var(--ink-2); }
+.ask dd .btn { margin-top: 8px; }
+.ask-note { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--hair); }
+.ask-end { display: flex; justify-content: flex-end; gap: 12px; margin-top: 22px; }
 
 /* ------------------------------------------------------------ drop: the whole window takes it */
 

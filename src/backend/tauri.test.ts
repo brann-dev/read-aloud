@@ -44,6 +44,15 @@ test("every call is the command and the arguments of the contract", async () => 
   await backend.phones?.turn(true);
   await backend.phones?.newCode();
   await backend.phones?.forget(3);
+  await backend.saver?.state();
+  await backend.saver?.plan(7);
+  await backend.saver?.chooseFolder("Where to?");
+  await backend.saver?.start(7);
+  await backend.saver?.stop(7);
+  await backend.saver?.carryOn(7);
+  await backend.saver?.dismiss(7);
+  await backend.saver?.show(7);
+  await backend.saver?.showPlanned(7);
   await backend.updates?.state();
   await backend.updates?.look();
   await backend.updates?.restart();
@@ -82,6 +91,15 @@ test("every call is the command and the arguments of the contract", async () => 
     ["set_phones", { on: true }],
     ["new_phone_code", {}],
     ["forget_phone", { id: 3 }],
+    ["savings", {}],
+    ["saving_plan", { id: 7 }],
+    ["choose_saving_folder", { title: "Where to?" }],
+    ["start_saving", { id: 7 }],
+    ["stop_saving", { id: 7 }],
+    ["carry_on_saving", { id: 7 }],
+    ["dismiss_saving", { id: 7 }],
+    ["show_saved", { id: 7 }],
+    ["show_planned", { id: 7 }],
     ["updates", {}],
     ["look_for_update", {}],
     ["restart_to_update", {}],

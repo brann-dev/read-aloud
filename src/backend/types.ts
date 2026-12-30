@@ -57,6 +57,10 @@ export type Problem = {
     | "no-article" // a page with no article on it
     | "page-unreachable" // the page could not be reached
     | "no-words" // nothing in it that could be said aloud
+    // Why something could not be saved as MP3 (docs/ux/flows.md, section 5), besides "no-space":
+    | "folder-gone" // the folder cannot be reached: its disk may not be plugged in
+    | "folder-locked" // nothing can be written in the folder
+    | "name-taken" // something else in the folder has the name that was to be made
     // On a phone only:
     | "computer-gone" // the computer does not answer
     | "needs-tap" // the phone plays only after another tap: press the button to carry on
@@ -245,6 +249,95 @@ export interface PhoneDoor {
   forget(id: number): Promise<void>;
 }
 
+/** What saving a document as MP3 files would come to, with the folder and the voice of now. */
+export type SavingPlan = {
+  /** Where it goes: the folder's own name, and its whole path. */
+  folder: { name: string; path: string };
+  /**
+   * What is made in that folder: for one chapter a file, such as "The Kettle.mp3", and for
+   * several a folder with a file for each.
+   */
+  name: string;
+  /** How many files it becomes. A chapter without words, a picture say, does not become one. */
+  chapters: number;
+  /** How many of them are there already, in this voice. They are kept, and not made again. */
+  there: number;
+  /**
+   * Files of this document that are there and do not fit: from another voice (`voices` has the
+   * id of each), or from a version of the app that spoke otherwise. They are deleted when the
+   * first new one is ready.
+   */
+  replaces: { files: number; voices: string[] } | null;
+  /** The id of the voice that reads it, which is the one that is chosen now. */
+  voice: string;
+  /** A guess at the length of the whole, at normal speed: it is always read at that. */
+  estimatedMs: number;
+  /** A guess at the room that the whole of it takes. */
+  bytes: number;
+  /** A guess at how long this computer will take for what is missing. Null until it has spoken. */
+  takesMs: number | null;
+  /** Why it cannot be saved there. */
+  problem: Problem | null;
+};
+
+/** A document that is being saved as MP3 files, waits for that, or was. One for each at most. */
+export type Saving = {
+  /** The document's. */
+  id: number;
+  /** What the files are named after: the title it had when it was asked for. */
+  title: string;
+  chapters: number;
+  /** How many of the chapters are whole. They stay, whatever happens. */
+  done: number;
+} & (
+  /** Another one is saved first, or the voices are not ready yet. */
+  | { state: "waiting" }
+  /**
+   * `chapter` counts from 0. `doneMs` of `wholeMs` is how far it is, by the guesses at the
+   * length. `leftMs` is the time until it is there, once that can be told.
+   */
+  | { state: "running"; chapter: number; doneMs: number; wholeMs: number; leftMs: number | null }
+  /** Somebody has stopped it. */
+  | { state: "stopped" }
+  | { state: "failed"; problem: Problem }
+  /** `audioMs` is how long the whole of it plays. */
+  | { state: "finished"; audioMs: number }
+);
+
+/**
+ * Saving documents as MP3 files. One is saved at a time, and whatever is listened to comes
+ * first. One that is running or waiting when the app is closed carries on at the next start.
+ */
+export interface Saver {
+  /** In the order they were asked for. */
+  state(): Promise<Saving[]>;
+  /** All of them again when anything has changed. How far one is, is sent once a second at most. */
+  onChange(listener: (savings: Saving[]) => void): Unsubscribe;
+  /** Writes nothing. */
+  plan(id: number): Promise<SavingPlan>;
+  /**
+   * Opens the system's own window for a folder, called `title`. Resolves when it is closed, and
+   * says whether one was chosen. Everything that is saved from then on goes there: ask for the
+   * plan again.
+   */
+  chooseFolder(title: string): Promise<boolean>;
+  /**
+   * Saves it as the plan says, after those that wait already. Whoever asks for this has been
+   * told what is replaced. Refused with a problem of the plan.
+   */
+  start(id: number): Promise<void>;
+  /** The chapters that are whole stay. */
+  stop(id: number): Promise<void>;
+  /** Goes on with one that was stopped or has failed: in the folder and the voice it had. */
+  carryOn(id: number): Promise<void>;
+  /** Takes it off the list. The files stay. */
+  dismiss(id: number): Promise<void>;
+  /** Shows the files in the system's file window. Refused with "folder-gone" when they are not there. */
+  show(id: number): Promise<void>;
+  /** The same for the files that the plan finds to be there already. */
+  showPlanned(id: number): Promise<void>;
+}
+
 /** The version of the app that runs, and what is known of a newer one. */
 export type Updates = { version: string; newer: NewVersion };
 
@@ -379,6 +472,8 @@ export interface Backend {
 
   /** Null on a phone: phones are let in at the computer. */
   readonly phones: PhoneDoor | null;
+  /** Null on a phone: the files are made at the computer, and are on its disk. */
+  readonly saver: Saver | null;
 
   /** Null on a phone: what it shows comes from the computer. */
   readonly updates: Updater | null;
@@ -422,6 +517,15 @@ export interface Backend {
  * | phones.turn   | `set_phones`      | `{ on }`                               |
  * | phones.newCode| `new_phone_code`  |                                        |
  * | phones.forget | `forget_phone`    | `{ id }`                               |
+ * | saver.state   | `savings`         |                                        |
+ * | saver.plan    | `saving_plan`     | `{ id }`                               |
+ * | saver.chooseFolder | `choose_saving_folder` | `{ title }`                  |
+ * | saver.start   | `start_saving`    | `{ id }`                               |
+ * | saver.stop    | `stop_saving`     | `{ id }`                               |
+ * | saver.carryOn | `carry_on_saving` | `{ id }`                               |
+ * | saver.dismiss | `dismiss_saving`  | `{ id }`                               |
+ * | saver.show    | `show_saved`      | `{ id }`                               |
+ * | saver.showPlanned | `show_planned` | `{ id }`                              |
  * | updates.state | `updates`         |                                        |
  * | updates.look  | `look_for_update` |                                        |
  * | updates.restart | `restart_to_update` |                                    |
@@ -434,6 +538,7 @@ export interface Backend {
  *
  * Events: `setup` carries a `Setup`, `library` a `Library`, `reading` a `Reading` or null,
  * `playback` a `Playback`, `sample` a voice's id or null, `sleep-timer` a `SleepTimer`,
+ * `phones` a `Phones`, `savings` a list of `Saving`.
  * `phones` a `Phones`, `updates` an `Updates`.
  *
  * On a phone the commands about the library go to the computer as `POST /api/COMMAND`, with
@@ -448,5 +553,6 @@ export const TAURI_EVENTS = {
   sample: "sample",
   sleepTimer: "sleep-timer",
   phones: "phones",
+  savings: "savings",
   updates: "updates",
 } as const;

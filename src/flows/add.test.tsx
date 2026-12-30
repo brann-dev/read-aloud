@@ -61,7 +61,7 @@ describe("by pasting a text", () => {
     await screen.findByRole("button", { name: "Play" });
     await paste("  \n");
     expect(screen.queryByRole("dialog")).toBeNull();
-    await press(/^Rename or remove “Middlemarch”/);
+    await press(/^Rename, save or remove “Middlemarch”/);
     await press("Rename");
     await paste("Another title", screen.getByLabelText("Title"));
     expect(screen.queryByRole("dialog")).toBeNull();

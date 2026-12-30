@@ -14,6 +14,9 @@ import type {
   PhoneDoor,
   Phones,
   Reading,
+  Saver,
+  Saving,
+  SavingPlan,
   Setup,
   SleepTimer,
   Unsubscribe,
@@ -34,6 +37,8 @@ export const keys = {
   opened: ["opened"],
   sleepTimer: ["sleep-timer"],
   phones: ["phones"],
+  savings: ["savings"],
+  savingPlan: ["saving-plan"],
   updates: ["updates"],
   licences: ["licences"],
 } as const;
@@ -68,6 +73,9 @@ export function connect(backend: Backend, client: QueryClient): Unsubscribe {
   const stopPhones = backend.phones?.onChange((phones) =>
     client.setQueryData<Phones>(keys.phones, phones),
   );
+  const stopSavings = backend.saver?.onChange((savings) =>
+    client.setQueryData<Saving[]>(keys.savings, savings),
+  );
   const stopUpdates = backend.updates?.onChange((updates) =>
     client.setQueryData<Updates>(keys.updates, updates),
   );
@@ -78,6 +86,7 @@ export function connect(backend: Backend, client: QueryClient): Unsubscribe {
     stopPlayback();
     stopSleepTimer();
     stopPhones?.();
+    stopSavings?.();
     stopUpdates?.();
   };
 }
@@ -141,6 +150,24 @@ export function phonesQuery(door: PhoneDoor) {
   return queryOptions({
     queryKey: keys.phones,
     queryFn: async (context): Promise<Phones> => newest(context, await door.state()),
+  });
+}
+
+/** Without a saver, on a phone, there is nothing under way. */
+export function savingsQuery(saver: Saver | null) {
+  return queryOptions({
+    queryKey: keys.savings,
+    queryFn: async (context): Promise<Saving[]> => newest(context, (await saver?.state()) ?? []),
+  });
+}
+
+/** It is asked for anew each time somebody wants to see it: what is on the disk can have changed. */
+export function savingPlanQuery(saver: Saver, id: number) {
+  return queryOptions({
+    queryKey: [...keys.savingPlan, id],
+    queryFn: (): Promise<SavingPlan> => saver.plan(id),
+    staleTime: 0,
+    gcTime: 0,
   });
 }
 

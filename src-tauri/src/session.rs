@@ -5,27 +5,30 @@
 #[cfg(test)]
 mod tests;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use readaloud_core::kept::Kept;
 use readaloud_core::models::{self, Go};
 use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{self, Fallbacks, Kokoro, KokoroFiles};
 use readaloud_core::speech::{SpeechEngine, SpeechError, Speed};
+use readaloud_core::turns::{First, Patient, Turns};
 use readaloud_core::{text, wav};
 use readaloud_library::{Arrival, Chapter, Contents, Device, DocumentId, Kind, LibraryError};
-use readaloud_player::{Output, OutputError, Player, Report, Speakers};
+use readaloud_player::{Output, OutputError, Player, Report, Speakers, Status};
 
 use crate::contract::{
-    Document, Entry, Event, Heard, Library, Place, Playback, Problem, ProblemKind, Reading, Setup,
-    SleepChoice, SleepTimer, Tell, Voice,
+    Document, Entry, Event, Heard, Library, Place, Playback, Problem, ProblemKind, Reading, SavingPlan,
+    Setup, SleepChoice, SleepTimer, Tell, Voice,
 };
 use crate::intake::Intake;
 use crate::lock;
 use crate::opened::{self, Opened};
 use crate::reading::Reader;
+use crate::savings::{self, Savings, SpeechStore};
 use crate::settings::Settings;
 use crate::shelf::{LibraryPlace, Shelf};
 
@@ -35,6 +38,8 @@ const STORY: &str = include_str!("story.txt");
 const DOWNLOAD_TRIES: u32 = 3;
 /// The window hears of the download's progress this often at most.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+/// How much speech is kept on disk, for phones and for saving: three hours at normal speed.
+const SPEECH_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Where things are on this computer.
 #[derive(Debug, Clone)]
@@ -50,6 +55,13 @@ pub struct Places {
     pub settings: PathBuf,
     /// The folder where large files wait until they are read in.
     pub waiting: PathBuf,
+    /// The folder that speech is kept in.
+    pub speech: PathBuf,
+    /// The file that is locked by the copy of the app that saves documents as files.
+    pub saving: PathBuf,
+    /// Where to save documents until a person has chosen a folder: the first of these that is
+    /// there.
+    pub music: Vec<PathBuf>,
     pub library: LibraryPlace,
 }
 
@@ -69,6 +81,10 @@ pub struct Session {
     player: Player,
     /// The voices, once they are ready. The player has them too.
     engine: Mutex<Option<Arc<dyn SpeechEngine>>>,
+    /// Has what is listened to spoken before what is saved.
+    turns: Arc<Turns>,
+    speech: Arc<SpeechStore>,
+    savings: Savings,
 }
 
 impl Session {
@@ -103,12 +119,26 @@ impl Session {
         let shelf = Arc::new(Shelf::open(&places.library, tell.clone())?);
         let reader = Arc::new(Reader::new(tell.clone(), shelf.clone()));
         let sleep_timer = Arc::new(Mutex::new(SleepTimer::from(None)));
+        let turns = Arc::new(Turns::default());
+        let speech = Arc::new(SpeechStore::new(places.speech.clone(), SPEECH_BYTES));
+        let savings = Savings::start(savings::Parts {
+            shelf: shelf.clone(),
+            turns: turns.clone(),
+            store: speech.clone(),
+            tell: tell.clone(),
+            engine_id: kokoro::id(Path::new(models::KOKORO_MODEL)),
+            claim: places.saving.clone(),
+        });
         let hearing = reader.clone();
+        let taking_turns = turns.clone();
         let noting = sleep_timer.clone();
         let telling = tell.clone();
         let player =
             Player::start(speakers, settings.voice.clone(), move |report: Report<'_>| match report {
-                Report::Status(text, status) => hearing.hear(text, status),
+                Report::Status(text, status) => {
+                    taking_turns.awaited(matches!(status, Status::Preparing { .. }));
+                    hearing.hear(text, status);
+                }
                 Report::Sample(voice) => telling(Event::Sample(voice.map(str::to_string))),
                 Report::Sleep(timer) => {
                     let timer = SleepTimer::from(timer);
@@ -141,6 +171,9 @@ impl Session {
             sleep_timer,
             player,
             engine: Mutex::new(None),
+            turns,
+            speech,
+            savings,
         });
         if on_disk {
             session.start_setup();
@@ -217,13 +250,28 @@ impl Session {
     }
 
     pub(crate) fn set_engine(&self, engine: Arc<dyn SpeechEngine>) {
-        *lock(&self.engine) = Some(engine.clone());
-        self.player.set_engine(engine);
+        let first: Arc<dyn SpeechEngine> = Arc::new(First::new(engine.clone(), self.turns.clone()));
+        *lock(&self.engine) = Some(first.clone());
+        self.player.set_engine(first);
+        self.savings.set_engine(Arc::new(Patient::new(engine, self.turns.clone())));
     }
 
-    /// What speaks, for whoever plays the sound elsewhere. `None` until the voices are ready.
-    pub fn engine(&self) -> Option<Arc<dyn SpeechEngine>> {
+    /// What speaks, for whoever plays the sound elsewhere and wants some of it now. `None` until
+    /// the voices are ready.
+    pub fn engine_now(&self) -> Option<Arc<dyn SpeechEngine>> {
+        self.turns.give_way();
         lock(&self.engine).clone()
+    }
+
+    /// For tests that put something into the library.
+    #[cfg(test)]
+    pub(crate) fn shelf(&self) -> &Shelf {
+        &self.shelf
+    }
+
+    /// The speech that is kept on disk.
+    pub fn kept(&self) -> Arc<Kept> {
+        self.speech.get()
     }
 
     fn say_setup(&self, setup: Setup) {
@@ -263,6 +311,7 @@ impl Session {
     pub fn set_voice(&self, id: &str) -> Result<(), Problem> {
         known(id)?;
         let saved = self.change_settings(|settings| settings.voice = id.to_string());
+        self.turns.give_way();
         self.player.set_voice(id.to_string());
         saved
     }
@@ -275,6 +324,7 @@ impl Session {
     pub fn set_speed(&self, factor: f64) -> Result<(), Problem> {
         let speed = Speed::try_from(factor).map_err(Problem::other)?;
         let saved = self.change_settings(|settings| settings.speed = speed);
+        self.turns.give_way();
         self.player.set_speed(speed);
         saved
     }
@@ -358,7 +408,38 @@ impl Session {
     pub fn remove(&self, id: DocumentId) -> Result<(), Problem> {
         self.shelf.change(|library| library.remove(id))?;
         self.reader.close(id, &self.player);
+        self.savings.leave(id);
         Ok(())
+    }
+
+    /// The documents that are being saved as files, and what can be done with them.
+    pub fn savings(&self) -> &Savings {
+        &self.savings
+    }
+
+    /// What saving a document as files would come to, in the folder and the voice of now.
+    pub fn saving_plan(&self, id: DocumentId) -> Result<SavingPlan, Problem> {
+        self.savings.plan(id, &self.save_folder(), &self.voice())
+    }
+
+    pub fn begin_saving(&self, id: DocumentId) -> Result<(), Problem> {
+        self.savings.begin(id, &self.save_folder(), &self.voice())
+    }
+
+    /// Where the files are that the plan of now would make, or finds there.
+    pub fn planned_path(&self, id: DocumentId) -> Result<PathBuf, Problem> {
+        self.saving_plan(id).map(|plan| Path::new(&plan.folder.path).join(plan.name))
+    }
+
+    /// The folder that was chosen last, unless it is on a disk that is not there now.
+    pub fn save_folder(&self) -> PathBuf {
+        let chosen = lock(&self.settings).save_folder.clone();
+        let all = || chosen.iter().chain(&self.places.music);
+        all().find(|folder| folder.is_dir()).or_else(|| all().next()).cloned().unwrap_or_default()
+    }
+
+    pub fn set_save_folder(&self, folder: PathBuf) -> Result<(), Problem> {
+        self.change_settings(|settings| settings.save_folder = Some(folder))
     }
 
     /// Makes this the document that is read. Whatever was playing stops.
@@ -411,6 +492,7 @@ impl Session {
     /// From `place`, or from where it was when none is given. A place the document does not
     /// have is not gone to.
     pub fn play(&self, place: Option<Place>) {
+        self.turns.give_way();
         match place {
             None => self.player.play(self.reader.moved()),
             Some(place) => {
@@ -448,6 +530,7 @@ impl Session {
     pub fn close(&self) {
         self.player.pause();
         self.reader.keep_place();
+        self.savings.close();
     }
 }
 

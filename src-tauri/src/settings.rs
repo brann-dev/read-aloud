@@ -12,6 +12,8 @@ pub struct Settings {
     pub voice: String,
     #[serde(deserialize_with = "speed_or_normal")]
     pub speed: Speed,
+    /// Where a document was last saved as files. `None` until a folder was chosen.
+    pub save_folder: Option<PathBuf>,
 }
 
 /// A speed this version does not have must not take the voice down with it.
@@ -21,7 +23,7 @@ fn speed_or_normal<'de, D: Deserializer<'de>>(from: D) -> Result<Speed, D::Error
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { voice: "af_heart".to_string(), speed: Speed::NORMAL }
+        Self { voice: "af_heart".to_string(), speed: Speed::NORMAL, save_folder: None }
     }
 }
 
@@ -70,7 +72,11 @@ mod tests {
     fn what_is_saved_is_read_back() {
         let folder = Folder::new("settings-round");
         let path = folder.path().join("deeper").join("settings.json");
-        let settings = Settings { voice: "bf_emma".to_string(), speed: Speed::try_from(1.2).unwrap() };
+        let settings = Settings {
+            voice: "bf_emma".to_string(),
+            speed: Speed::try_from(1.2).unwrap(),
+            save_folder: Some(folder.path().to_path_buf()),
+        };
         settings.save(&path).expect("saved");
         assert_eq!(Settings::read(&path), settings);
     }

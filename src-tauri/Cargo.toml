@@ -21,6 +21,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 percent-encoding = "2"
 readaloud-core.workspace = true
+readaloud-export.workspace = true
 readaloud-ingest.workspace = true
 readaloud-library.workspace = true
 readaloud-player.workspace = true
@@ -29,6 +30,8 @@ serde_json.workspace = true
 thiserror.workspace = true
 # The window, on the system's own web view (Apache-2.0 OR MIT).
 tauri = { version = "2", features = [] }
+# The system's own window for choosing a folder (Apache-2.0 OR MIT). Only the Rust side opens it.
+tauri-plugin-dialog = "2.9"
 
 # Listening on a phone: the web server for the house. Tauri brings tokio and `http`; hyper is
 # the HTTP of most Rust programs, here HTTP/1 answering only, with no framework over it (MIT).
@@ -50,6 +53,10 @@ subtle = "2"
 tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
 # Shows the page with the installers in the person's browser (MIT).
 open = { version = "5", features = ["shellexecute-on-windows"] }
+
+# Asks the desktop to show a file in its folder. GTK brings it (MIT).
+[target.'cfg(not(any(windows, target_os = "macos")))'.dependencies]
+gio = "0.22"
 
 [dev-dependencies]
 # Its stand-in for a window: calls that go the way the page's do, and nothing on the screen.

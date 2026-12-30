@@ -1,8 +1,8 @@
 # User flows
 
-Four flows are designed here: first run, adding something to listen to, the player, and a new
-version of the app. The wireframes in [wireframes/](wireframes/) draw the first three of them in
-three directions.
+Five flows are designed here: first run, adding something to listen to, the player, a new
+version of the app, and saving something as MP3. The wireframes in [wireframes/](wireframes/) draw
+the first three of them in three directions, and the last in the one that was chosen, desk.
 
 ## Rules every screen follows
 
@@ -169,3 +169,56 @@ On a phone there is none of this: what it shows comes from the computer.
 **Under it**, in three short paragraphs: what stays on the computer; the three times the app goes
 online; that it is free software and has LAME in it. Then **Licences**, a page with one long text to
 scroll, also by the arrow keys once it has the focus. Escape and **Back to Settings** lead back.
+
+## 5. Save as MP3
+
+Goal: a person has a book in the library and wants it on a phone's music app or an MP3 player,
+for a walk. They say so once, go on with what they were doing, and are told when it is there.
+It takes long: a book of four hours is about 35 minutes of work on a fast computer and two and
+a half hours on a slow one. So nothing about it may hold them up, and nothing that was done is
+done twice.
+
+| Step | The person sees | The person does | Behind the screen |
+| --- | --- | --- | --- |
+| 1. Find it | **Save as MP3** behind the three dots of the book's row, between **Rename** and **Remove**. | Presses it | Nothing is written yet: the folder is only looked at. |
+| 2. See what comes | A sheet, "Save “Middlemarch” as MP3". What is made ("A folder “Middlemarch” with 86 files, one for each chapter"), where it goes (the Music folder at first, and after that the folder that was chosen last), who reads it (the voice that is chosen in the player, at normal speed: a music player has a speed of its own), how long it is and how much room it takes, and about how long it takes: that is known once this computer has spoken anything since the app was opened, and until then it says so. | Presses **Save**, or first **Choose another folder**, which opens the system's own window | |
+| 3. Go on | The sheet closes. At the foot of the library, where it is in sight whatever is on the page: "Middlemarch. Saving chapter 3 of 86, about 2 h left", a line that fills, and **Stop**. It says "Saving" because "Chapter 3 of 86" in the library is where the listener is. | Listens to something, adds something, or leaves | Listening comes first: whatever is to be heard now is made before the files are. The voice stays the one it began with. |
+| 4. It is there | In the same place: "Saved. 86 files, 31 h 20 min", and "Copy the folder to your phone or music player to take it along." **Show in folder**, and a cross that clears the line. | Presses **Show in folder** | The system's file window opens with the folder marked in it, ready to be copied. |
+
+- **One at a time.** A second book can be saved while the first is under way: it is listed under
+  it, "Comes next". The computer would not be faster with both at once. What goes on always stands
+  above what is stopped or done, since a low window shows only the first line or two.
+- **Stop and Carry on.** Stop keeps every chapter that is whole ("Stopped. 12 of 86 chapters are
+  saved.") and offers **Carry on**. Saving the same book into the same folder later does the same:
+  the sheet says how many chapters are there already, and only the others are made.
+- **Closing the app** asks nothing. What was under way or waiting carries on by itself at the next
+  start; the sheet says so beforehand. What was stopped stays stopped.
+- **The same book in another voice.** The sheet says "The 86 files that are there are read by Emma.
+  They are replaced as soon as the first new one is ready", and the button says **Replace them**.
+- **Everything is there already.** The sheet says so, and its button is **Show in folder**.
+- **The voices are still on their way** (first run). It can be asked for all the same, and says
+  "Waiting for the voices" until they are there.
+- **Removing the book** from the library stops its saving. The question says so. The files stay.
+- **On a phone** there is no such thing: the files are made and kept on the computer.
+
+What can go wrong. In the sheet, before anything is done:
+
+| Situation | Message | Button |
+| --- | --- | --- |
+| Something of that name is there, and Read Aloud did not make it (or made it from another text of the same title) | "There is something else called “Middlemarch” in that folder. It is left alone. Choose another folder, or give the book here another title first." | **Choose another folder** |
+| The folder is gone: a stick that was pulled out | "That folder can’t be reached. If it is on a stick or another disk, plug that in." | **Choose another folder** |
+
+And at the foot of the library, where it had got to:
+
+| Situation | Message | Button |
+| --- | --- | --- |
+| The disk is full | "There is no room left on that disk. The chapters that are whole are still there. Make some room, or choose another folder." | **Try again**, **Choose another folder** |
+| The folder cannot be written in | "Nothing can be saved in that folder. Choose another one." | **Try again**, **Choose another folder** |
+| The stick was pulled out meanwhile, or the name was taken meanwhile | As above | **Try again**, **Choose another folder** |
+| Anything else | "It couldn’t be saved." and the details on request | **Try again**, **Choose another folder** |
+
+**Told to a screen reader:** that it has begun, "a quarter", "half" and "three quarters" of it with
+the time left (at most once a minute, so nothing of a short text), and that it is saved, stopped,
+or why it could not be. How far it is can be read at any time on the line itself. When the sheet
+closes the focus is back on the three dots; when a line is cleared, on the next one, or else on
+what stands under them.

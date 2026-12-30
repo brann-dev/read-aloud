@@ -16,6 +16,10 @@
  * - `?fake=phone`       the screens as on a phone; at the computer, `phones` has some in the
  *   list, `used` lets another in, with `no-network` it is in none, and with `phones-fail`
  *   none can be let in
+ * - `?fake=saving`      a book is being saved as MP3, with another text behind it; it is
+ *   `saving-stopped`, `saving-done`, or the disk is full (`saving-full`). `there-some`,
+ *   `there-all`, `there-other-voice`, `there-something-else` and `there-no-folder` say what is in
+ *   the folder that something is to be saved in (`fakeSaver.ts`)
  * - `?fake=tap`         the voice stops after a sentence, as on a phone that wants a tap
  * - `?fake=update`      a newer version is ready; with `update-by-hand` the person has to get it,
  *   with `update-stuck` it cannot be put in place, and Check for updates finds one with
@@ -32,6 +36,8 @@ import { createPhoneDoor } from "./fakePhones";
 import type { PhonesOptions } from "./fakePhones";
 import { createPlayer } from "./fakePlayer";
 import type { PlayerOptions } from "./fakePlayer";
+import { createSaver, SAVING_FOLDERS, SAVING_STATES } from "./fakeSaver";
+import type { SaverOptions } from "./fakeSaver";
 import { createUpdater, UPDATE_STATES } from "./fakeUpdates";
 import type { UpdateOptions } from "./fakeUpdates";
 import { observable } from "./observable";
@@ -42,6 +48,7 @@ const DOWNLOAD_FAILURES = ["offline", "interrupted", "no-space", "damaged", "oth
 export type FakeOptions = LibraryOptions &
   PhonesOptions &
   PlayerOptions &
+  SaverOptions &
   UpdateOptions & {
     ready: boolean;
     downloadFails: (typeof DOWNLOAD_FAILURES)[number] | null;
@@ -97,6 +104,8 @@ export function fakeOptions(search: string): FakeOptions {
     phonesFail: asked.has("phones-fail"),
     used: asked.has("used"),
     wantsTap: asked.has("tap"),
+    savings: SAVING_STATES.find((state) => asked.has(state)) ?? null,
+    saveFolder: SAVING_FOLDERS.find((state) => asked.has(state)) ?? null,
     update: UPDATE_STATES.find((state) => asked.has(state)) ?? null,
   };
 }
@@ -150,6 +159,7 @@ export function createFakeBackend(options: FakeOptions): Backend {
     onSleepTimer: player.sleep.onChange,
 
     phones: options.phone ? null : createPhoneDoor(options),
+    saver: options.phone ? null : createSaver(options, library, player.voice),
     updates: options.phone ? null : createUpdater(options),
 
     licences: async () => LICENCES,

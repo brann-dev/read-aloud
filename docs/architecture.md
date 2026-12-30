@@ -12,11 +12,12 @@ crates/core           text into sentences, the speech engine, word times, voice 
 crates/library        what was added to listen to, and the place in it (SQLite)
 crates/g2p-fallback   pronunciations for words no dictionary has
 crates/ingest         files and web pages in, chapters of plain paragraphs out
+crates/export         chapters of sound in, MP3 files out
 crates/cli            `readaloud`: the core and the player without a window
 ```
 
 Each layer knows only the one below it. The core knows nothing of windows or sound
-devices; the player knows nothing of Tauri; the library and `ingest` know none of the
+devices; the player knows nothing of Tauri; the library, `ingest` and `export` know none of the
 others, and `src-tauri` brings them together; the screens know only `Backend`
 (`src/backend/types.ts`), which Tauri answers at the computer and `src/phone/` on a phone.
 
@@ -76,6 +77,16 @@ its last minute begins.
 `SpeechEngine` (`core::speech`) is the trait a second engine would implement. Nothing
 above it names Kokoro except the code that loads it.
 
+**Who speaks first.** There is one engine, and it says one sentence at a time. `core::turns` puts two
+others in front of it: `First`, which the player and the phones have, and `Patient`, for what is
+saved as files. A patient sentence begins only when nothing has been wanted by the others for a
+tenth of a second. One that has begun is given up in the middle, and spoken again later, when
+somebody presses Play or a phone asks for a piece (`Turns::give_way`), and whenever the player says
+that nothing is heard until the next sentence is there (`Status::Preparing`): ONNX Runtime ends a run
+between two steps when it is asked to (`speech::Stop`). An engine in front of another (`First`,
+`Patient`, `kept::Keeping`) has to pass on every method of the trait, one with a default of its own
+too.
+
 ## The library
 
 One file, `library.sqlite`, in the app's local data folder. A document has one or more
@@ -126,8 +137,9 @@ phones allow with the screen off. `src/phone/player.ts` has the rules it goes by
 - **What was spoken is kept** (`core::kept`): a file for each sentence in the app's cache folder,
   named by a hash of the text, the voice, the speed, the engine and the app's version; 512 MB at
   most, and what was used longest ago goes first. `kept::Keeping` is a `SpeechEngine` in front of
-  another, so the player here or an export can have it by being given that engine. A sentence that
-  was cut because somebody waited for it is not kept: the next listener may have no hurry.
+  another. The phones and what is saved as files have it, with one store for both
+  (`Session::kept`); the player here does not. A sentence that was cut because somebody waited for
+  it is not kept: the next listener may have no hurry.
 
 **What is whose.** The library, with the place in every document, is the computer's; a phone
 asks the same commands as the window (`phones/commands.rs`) and is told of changes over one long
@@ -200,8 +212,7 @@ What it does well and badly on real documents: [results/ingest.md](results/inges
 
 ## From chapters to MP3 files
 
-`crates/export` knows nothing of the other crates, and the app does not call it yet. It is given
-the titles, the texts, who reads and how fast, and asks for the sound of one chapter after
+`crates/export` knows nothing of the other crates. It is given the titles, the texts, who reads and how fast, and asks for the sound of one chapter after
 another, in pieces as the engine makes them. One chapter becomes `Title.mp3`, several a folder
 `Title` with `01 Chapter.mp3` and so on: numbered files play in order in every player, and
 chapter marks inside one file do not.
@@ -219,6 +230,39 @@ chapter marks inside one file do not.
   and what the rate costs: [results/export.md](results/export.md).
 - **LAME is behind the feature `lame`**, on by default. `default-features = false` leaves it out;
   running an export then gives `ExportError::NoMp3`.
+
+**In the app** (`src-tauri/src/savings.rs`; the flow is in [ux/flows.md](ux/flows.md), section 5)
+one thread saves one document after another, in the order they were asked for.
+
+- **The voice** is the one that was chosen when it was asked for, and stays that. **The speed** is
+  always normal: a player of files has a speed of its own. The silences between paragraphs and
+  chapters are those of the player.
+- **A chapter without a word in it** does not become a file, and a sentence that cannot be spoken is
+  left out. Three in a row end it, as they end the reading.
+- **What is remembered** is in the library's table `saving`, one row for each document: the title it
+  had, the folder, the voice, how many chapters are whole, and whether it is wanted, stopped, has
+  failed or is there. It goes with the document. What is wanted when the app starts carries on once
+  the voices are open. What there is of it, the folder itself says, so nothing is lost if the row is
+  behind. The folder that was chosen last is in the settings.
+- **After a stop** in the middle of a chapter its sentences are still in the store of kept speech,
+  and only the MP3 is written again. In a chapter longer than the store holds, three hours, they
+  are spoken again too.
+- **Stopping, removing the document and closing the app** end the sentence that is being spoken, so
+  none of them waits for one.
+- **Two copies of the app** would undo each other's files: the one that saves holds a lock on
+  `saving.lock` in the cache folder, and the other one's documents wait.
+- **The time left** is guessed from how long the last few minutes of speech took, with what was
+  listened to meanwhile. Before it has begun, the guess is by all that this computer has spoken
+  since the app was started, and there is none until that is eight seconds.
+- **The page never names a place on the disk.** The folder window is opened by the Rust side
+  (`choose_saving_folder`), which keeps what was chosen; the page is told its name to show it. The
+  plugin behind it has commands for pages too, and `src-tauri/capabilities/default.json` allows none
+  of them.
+- **Show in folder** (`src-tauri/src/show.rs`) asks Explorer, the Finder, or on Linux whatever keeps
+  the desktops' agreement on it (`org.freedesktop.FileManager1`); where nothing does, the folder is
+  opened without a mark.
+- On a phone there is none of it: `Backend.saver` is null there, and `phones/commands.rs` has no such
+  command.
 
 ## A newer version of the app
 

@@ -1,6 +1,9 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef } from "react";
 
 import { useEntryActions } from "../backend/actions";
+import { useBackend } from "../backend/context";
+import { savingsQuery } from "../backend/live";
 import { toProblem } from "../backend/problem";
 import type { Entry } from "../backend/types";
 import { useAnnounce } from "../ui/announcer";
@@ -13,6 +16,8 @@ type Props = { entry: Entry; onDone: () => void };
 /** Nothing goes out of the library without this having been answered. */
 export function RemoveQuestion({ entry, onDone }: Props) {
   const { remove } = useEntryActions();
+  const { data: savings } = useSuspenseQuery(savingsQuery(useBackend().saver));
+  const isBeingSaved = savings.some(({ id, state }) => id === entry.id && state !== "finished");
   const announce = useAnnounce();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -41,7 +46,10 @@ export function RemoveQuestion({ entry, onDone }: Props) {
       onClose={onDone}
     >
       <h2 id={titleId}>{words.library.removeQuestion(entry.title)}</h2>
-      <p id={noteId}>{words.library.removeNote}</p>
+      <p id={noteId}>
+        {words.library.removeNote}
+        {isBeingSaved && ` ${words.saving.removeNote}`}
+      </p>
       {remove.error !== null && <ProblemText problem={toProblem(remove.error)} />}
       <div className={styles.answers}>
         {/* First, so that it has the focus: a key pressed by accident keeps the entry. */}
