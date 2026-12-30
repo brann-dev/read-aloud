@@ -77,9 +77,10 @@ fn read_format(chunk: &[u8]) -> Result<u32, WavError> {
 
 /// What a sample of 1.0 is in 16 bits. The same both ways, so that a sound that is read and
 /// written again stays as it is.
-const FULL_SCALE: f32 = 32_767.0;
+pub(crate) const FULL_SCALE: f32 = 32_767.0;
 
-fn to_bytes(sound: &Sound) -> Result<Vec<u8>, WavError> {
+/// The whole file, as it would be on disk.
+pub fn to_bytes(sound: &Sound) -> Result<Vec<u8>, WavError> {
     let data = u32::try_from(sound.samples.len() * 2).map_err(|_| WavError::TooLong)?;
     let whole = data.checked_add(36).ok_or(WavError::TooLong)?;
     let mut bytes = Vec::with_capacity(44 + sound.samples.len() * 2);
