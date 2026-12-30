@@ -28,7 +28,7 @@ for s in welcome voices add almost-ready no-internet; do shot first-run "$s" lig
 for s in library sheet link reading-in drop errors; do shot add "$s" light "$desktop"; done
 for s in playing catching-up voice sleep finished; do shot player "$s" light "$desktop"; done
 for s in menu sheet replace saving stopped saved no-room; do shot save "$s" light "$desktop"; done
-for s in choose its-voices too-slow on-its-way in-use from-player remove behind later; do shot sets "$s" light "$desktop"; done
+for s in choose its-voices too-slow on-its-way in-use from-player remove behind no-card first-time card-gone; do shot sets "$s" light "$desktop"; done
 for s in empty add refused list change; do shot words "$s" light "$desktop"; done
 
 shot first-run voices dark "$desktop"

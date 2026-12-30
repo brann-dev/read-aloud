@@ -290,6 +290,17 @@ describe("at the foot of the library", () => {
     expect(sheet().getByText("Music")).toBeTruthy();
   });
 
+  test("voices that lack their graphics card say so, and another folder is no way out", async () => {
+    const saving = saver();
+    await startSaving(saving, [running(400)]);
+    const problem = { kind: "card-busy", detail: "made up" } as const;
+    await saving.tell([{ ...middlemarch, done: 40, state: "failed", problem }]);
+    expect(list().getByText(/^These voices need the graphics card\. Something else is using/)).toBeTruthy();
+    expect(list().queryByRole("button", { name: /^Choose another folder/ })).toBeNull();
+    await press("Try again to save “Middlemarch”");
+    expect(saving.carryOn).toHaveBeenCalledExactlyOnceWith(3);
+  });
+
   test("the last line that is cleared leaves the keyboard on what stands under it", async () => {
     const saving = saver();
     await startSaving(saving, [{ ...middlemarch, done: 86, state: "finished", audioMs: HOUR }]);

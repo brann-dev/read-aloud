@@ -97,6 +97,9 @@ export function Savings({ saver }: { saver: Saver }) {
   );
 }
 
+/** For want of which another folder is of no use. */
+const NEEDS_THE_CARD: ReadonlySet<Problem["kind"]> = new Set(["no-card", "card-busy", "card-trouble"]);
+
 type LineProps = {
   saver: Saver;
   saving: Saving;
@@ -134,7 +137,7 @@ function Line({ saver, saving, waitsFor, saysWhatNow, onElsewhere }: LineProps) 
         >
           {main.label}
         </button>
-        {saving.state === "failed" && (
+        {saving.state === "failed" && !NEEDS_THE_CARD.has(saving.problem.kind) && (
           <button
             className="button little"
             type="button"

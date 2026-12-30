@@ -216,6 +216,7 @@ And at the foot of the library, where it had got to:
 | The disk is full | "There is no room left on that disk. The chapters that are whole are still there. Make some room, or choose another folder." | **Try again**, **Choose another folder** |
 | The folder cannot be written in | "Nothing can be saved in that folder. Choose another one." | **Try again**, **Choose another folder** |
 | The stick was pulled out meanwhile, or the name was taken meanwhile | As above | **Try again**, **Choose another folder** |
+| The voices need the graphics card, and it is gone, taken or does not work | "These voices need the graphics card. Something else is using the graphics card, a game perhaps. Close that, and try again.", or what else section 7 has for it | **Try again** |
 | Anything else | "It couldn’t be saved." and the details on request | **Try again**, **Choose another folder** |
 
 **Told to a screen reader:** that it has begun, "a quarter", "half" and "three quarters" of it with
@@ -271,6 +272,8 @@ It has a name, one line on what it is, one on what it asks of this computer, and
 | --- | --- |
 | **Standard** | "Comes with Read Aloud, and suits every computer." |
 | **Storyteller** | "Twelve other voices. They read with more life in them, as somebody does who tells a story." |
+| **Audiobook** | "Four voices that read as somebody does who reads books for a living." |
+| **Characters** | "Nine voices, each with a character of its own: an old storyteller, a Scotsman, a man from London." |
 | **Standard in full detail** | "The same voices in full detail. Standard is a smaller copy of them." |
 
 It is in Settings, under **Sets of voices**, right below the voices. The way there from the player is
@@ -307,6 +310,39 @@ in use is an estimate, from how fast this computer speaks now." A set that keeps
 normal speed and not at 2× says that. Nothing is forbidden: whoever wants one that is too heavy for a slow
 computer, to save books as MP3 over night say, can have it.
 
+**Audiobook and Characters need a graphics card**, and are 1.7 and 2.7 GB. How fast the computer speaks
+otherwise says nothing of them, so their row says what is to be expected of the card, until they have spoken here:
+then it says what was measured, in the sentences above.
+
+| | |
+| --- | --- |
+| It is being looked at: when the settings are opened, a moment on most computers | "Looking at this computer’s graphics card…" |
+| A card with enough memory of its own | "Should run well on this computer’s graphics card." |
+| One that shares the computer's memory, Apple's too, or one that nobody knows | "May be too slow on this computer’s graphics card. You can try." |
+| No card | "Needs a graphics card with 4.5 GB of memory. This computer has none that it could use." |
+| Too little memory on it | "Needs a graphics card with 4.5 GB of memory. This computer’s has 4 GB." |
+| It cannot be asked | "Needs a graphics card, and this computer’s can’t be used just now. The other sets don’t need one." |
+| A Mac with a system before 13.3 | "Needs a newer version of macOS: 13.3 or later." |
+
+With the last four there is no button to get it. Every voice can be heard all the same, and what is here already can
+be chosen and removed: the card may have come back.
+
+**They take a few seconds to begin**, when they are chosen, when the app is started and when nothing was read for
+ten minutes: until then the card's memory is somebody else's. Chosen, the row says "Getting it ready…". Whoever has
+pressed Play and waits reads in the player "The voices are getting ready." The very first time on a computer it takes
+longer, and both say so: "This first time it can take half a minute. After that it is a few seconds."
+
+**When the card is gone or taken**, in the middle of a book or at the next start, the reading goes on by itself at the
+same sentence, in Standard. A line in the player says why it sounds otherwise, with **Try Characters again** and a
+cross. It is still the set that was chosen, and is tried again when the app is opened the next time.
+
+| Situation | The line in the player |
+| --- | --- |
+| The card is not there: a laptop on its battery, a dock that was unplugged | "This computer’s graphics card can’t be found just now, and Characters needs it. Standard reads on." |
+| Another program has its memory | "Something else is using the graphics card, a game perhaps, and Characters needs it. Standard reads on." |
+| It stopped twice in a row | "Characters stopped working on this computer’s graphics card. Standard reads on." |
+| Its file was damaged | "Characters was damaged, so it was thrown away. You can get it again in Settings. Standard reads on." |
+
 **When it does not keep up after all.** The reading had to stop and wait twice within five minutes,
 by itself. Then the player says in its bar "This computer doesn’t keep up with Standard in full detail." with
 **Go back to Standard**, and a cross for somebody who would rather wait. Pressed, it says "Going back to
@@ -320,7 +356,10 @@ What can go wrong, in the row:
 | Situation | Message | Button |
 | --- | --- | --- |
 | No internet, or it breaks off three times | "It couldn’t be downloaded. Check that this computer is online." | **Try again**, and **Remove** if a part of it is here |
-| The disk is full | "There isn’t enough free space for it (68 MB needed)." | The same |
+| There is no room on the disk, which is looked at before anything is fetched | "There isn’t enough free space for it (68 MB needed)." | The same |
+| The graphics card is not there now | "This computer’s graphics card can’t be found just now. If it is in a dock or a box of its own, connect that. Then try again." | **Try again**, **Remove** |
+| Another program has its memory | "Something else is using the graphics card, a game perhaps. Close that, and try again." | The same |
+| The card cannot be used for another reason | "It doesn’t work on this computer’s graphics card just now. Restart the computer, and try again." | The same |
 | It arrived damaged twice, or was found to be damaged later, when it was opened (Standard speaks then) | "It was damaged, so it was thrown away. Try again, or tomorrow if that keeps happening." | **Try again** |
 | It is here and cannot be opened: this computer has too little memory free, say | "It couldn’t be made ready. The reading goes on as before.", and the details on request | **Try again**, **Remove** |
 | Stopped, or the app was closed meanwhile | "24 of 68 MB are here." | **Carry on**, **Remove** |
@@ -339,10 +378,6 @@ What can go wrong, in the row:
 - **How words are said** (section 6): a word has to be written down once, and is said so in every set.
 - **The first run** is as it was: Standard, and no question.
 
-**Two heavier sets**, which need a graphics card and a download of about 2 GB each, would be two more rows: one
-with the voices that its makers gave it, one with voices that were made for Read Aloud. What they need stands
-where the others say whether this computer keeps up ("It needs a graphics card with 6 GB of memory. This
-computer has one, and should keep up with it well."). They are drawn, and not built.
-
-**Told to a screen reader:** that another set is in use, or why it could not be had. How far the download is
+**Told to a screen reader:** that another set is in use, or why it could not be had; that voices are getting
+ready, for whoever waits; and that Standard reads on, and why. How far the download is
 stands on the line itself.

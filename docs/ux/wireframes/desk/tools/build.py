@@ -598,6 +598,22 @@ def sets_page():
         return row_("Storyteller", "Twelve other voices. They read with more life in them, as somebody does who tells a story.",
                     fits, acts=acts, **{"here": False, "voices_": STORYTELLERS, **more})
 
+    # The two that need a graphics card.
+    runs = "Should run well on this computer’s graphics card."
+    none = "Needs a graphics card with {} GB of memory. This computer has none that it could use."
+    narrators = [("George", ""), ("Emma", ""), ("Charlotte", ""), ("James", "")]
+    of_character = [(n, "") for n in ("Arthur", "Laurel", "Tom", "Nora", "Beatrice", "Angus", "Maeve", "Alfie", "Bram")]
+
+    def audiobook(fits=runs, acts=None, **more):
+        acts = btn("Get it (1.7 GB)") if acts is None else acts
+        return row_("Audiobook", "Four voices that read as somebody does who reads books for a living.", fits, acts=acts,
+                    **{"here": False, "voices_": narrators, **more})
+
+    def characters(fits=runs, acts=None, **more):
+        acts = btn("Get it (2.7 GB)") if acts is None else acts
+        return row_("Characters", "Nine voices, each with a character of its own: an old storyteller, a Scotsman, a man from London.",
+                    fits, acts=acts, **{"here": False, "voices_": of_character, **more})
+
     estimate = "What is said of a set that is not in use is an estimate, from how fast this computer speaks now."
 
     def shown(rows_, note="", over="", voice="Heart", list_="The twelve voices of Standard, as they are now.", foot=None):
@@ -619,7 +635,7 @@ def sets_page():
 
     in_use = dict(on=True, here=True, fits=well, voices_=None, reads=reads.format("Edwin"), acts=btn("Remove", "remove"))
     edwin = dict(voice="Edwin", list_="The twelve voices of Storyteller: Edwin, Hadley, Reuben and nine more.")
-    first = shown([standard(), teller(), detail()], estimate)
+    first = shown([standard(), teller(), audiobook(), characters(), detail()], estimate)
     its_voices = shown([standard(), teller(open_=True, see=True)], estimate)
     too_slow = shown([standard(fits="This computer only just keeps up with it. There may be a wait now and then."),
                       teller(fits="This computer should keep up with it at normal speed, but only just at 2×."),
@@ -663,20 +679,24 @@ def sets_page():
       <div class="options">""")
     behind = desk("page", lib, document(LIGHT, "Pasted text · 6 min", text(P3[0], waiting=True)), behind_bar)
 
-    # Not built: how two more would stand there. Their names are only there to be drawn.
-    card = "It needs a graphics card with 6 GB of memory. This computer has one, and should keep up with it well."
-    no_card = "It needs a graphics card with 10 GB of memory, which this computer does not have."
-    later = shown([standard(), teller(), detail(),
-                   row_("Stage", "Four voices that play what they read, for a computer with a graphics card.", card,
-                        btn("Get it (2 GB)"), here=False, see=True,
-                        voices_=[("Charlotte", ""), ("Arthur", ""), ("Grace", ""), ("Henry", "")]),
-                   row_("Characters", "Voices that were made for Read Aloud, each a character of its own.", no_card, btn("Get it (2 GB)"),
-                        here=False)], estimate)
+    # The two that need a graphics card: where there is none, the first time, and when the card has gone.
+    no_card = shown([standard(), teller(), audiobook(fits=none.format("2.5"), acts="", see=True),
+                     characters(fits=none.format("4.5"), acts=""), detail()], estimate)
+    ready = "Getting it ready… This first time it can take half a minute. After that it is a few seconds."
+    first_time = shown([standard(on=False), teller(), audiobook(fits=runs, acts=btn("Remove"), on=True, here=True, reads=ready, see=True),
+                        characters(), detail()], estimate)
+    gone_bar = bar(LIGHT, "Pasted text", 60, 80, PARAGRAPHS, "3:36 · 2 min 24 left").replace(
+        '<div class="options">', f"""<div class="behind"><p>This computer’s graphics card can’t be found just now, and Characters needs it. Standard reads on.</p>
+        <button class="btn small">Try Characters again</button>
+        <button class="x" aria-label="Stay with Standard">{icon("close")}</button></div>
+      <div class="options">""")
+    gone = desk("page", lib, document(LIGHT, "Pasted text · 6 min", text(P3[0], waiting=False)), gone_bar)
     return [("choose", "Only Standard is here", first), ("its-voices", "Hearing a set’s voices", its_voices),
             ("too-slow", "On a slow computer", too_slow), ("on-its-way", "On its way", coming), ("stopped", "Stopped", stopped),
             ("in-use", "Another set is in use", using), ("from-player", "From the player", from_player),
             ("remove", "Remove it", remove), ("behind", "It does not keep up", behind),
-            ("later", "With two more (not built)", later)]
+            ("no-card", "Without a graphics card", no_card), ("first-time", "The first time on a card", first_time),
+            ("card-gone", "The card has gone", gone)]
 
 
 def words_page():
@@ -791,7 +811,9 @@ WHAT = {
     "from-player": "The list has the voices of the set that is in use, and the way to the others at its end.",
     "remove": "What it gives back, what it costs, and what reads on.",
     "behind": "A line in the player with the way back, and a cross for whoever would rather wait.",
-    "later": "How two heavier sets would stand there. Their names are only there to be drawn.",
+    "no-card": "What it would take and what there is. No button, and every voice can be heard all the same.",
+    "first-time": "It takes long once on every computer, and says so.",
+    "card-gone": "The reading goes on by itself. The line says why it sounds otherwise, and leads back.",
     "empty": "Under the voices and their sets: one line, one button.",
     "add": "As one writes it down for a friend. It can be heard before it is kept.",
     "refused": "What to write instead. What was typed stays.",
