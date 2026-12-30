@@ -121,7 +121,7 @@ phones allow with the screen off. `src/phone/player.ts` has the rules it goes by
 - **The times** of every sentence and word come with a piece, so the marks move as at the
   computer, by the audio element's own clock.
 - **Ahead of the listener** the computer makes the next five pieces. What somebody waits for
-  comes first, whoever it is.
+  comes first, whoever it is, and a sentence of a piece that is not wanted now is broken off.
 - **What was spoken is kept** (`core::kept`): a file for each sentence in the app's cache folder,
   named by a hash of the text, the voice, the speed, the engine and the app's version; 512 MB at
   most, and what was used longest ago goes first. `kept::Keeping` is a `SpeechEngine` in front of

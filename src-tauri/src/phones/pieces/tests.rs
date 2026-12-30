@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
-use readaloud_core::speech::{SpeechError, Utterance, Voice, WordTiming};
+use readaloud_core::speech::{Piece, Speaking, SpeechError, Utterance, Voice, WordTiming};
 use readaloud_library as library;
 
 use super::*;
@@ -12,12 +12,12 @@ const LARGE: u64 = 100_000_000;
 const PATIENCE: Duration = Duration::from_secs(20);
 
 /// Speaks a sentence in as many tenths of a second as it has letters, and notes what it was
-/// asked to say. Held, it stays in the middle of a sentence.
+/// asked to say. Held, it stays in the middle of a sentence, unless it is stopped.
 #[derive(Default)]
 struct Speaker {
     said: Mutex<Vec<String>>,
     held: Mutex<bool>,
-    freed: Condvar,
+    freed: Arc<Condvar>,
     /// A quarter faster than the app guesses, in place of a tenth of a second for a letter.
     quick: bool,
 }
@@ -51,9 +51,17 @@ impl SpeechEngine for Speaker {
     fn voices(&self) -> &[Voice] {
         &[]
     }
-    fn speak(&self, text: &str, _voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
+    fn begin<'a>(
+        &'a self,
+        text: &str,
+        voice: &str,
+        speed: Speed,
+    ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
         self.said.lock().unwrap().push(text.to_string());
-        drop(self.freed.wait_while(self.held.lock().unwrap(), |held| *held).unwrap());
+        let (text, voice) = (text.to_string(), voice.to_string());
+        Ok(Box::new(Saying { speaker: self, text: Some(text), voice, speed }))
+    }
+    fn speak(&self, text: &str, _voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
         if text.starts_with("Fail") {
             return Err(SpeechError::Model("made to fail".to_string()));
         }
@@ -69,6 +77,36 @@ impl SpeechEngine for Speaker {
             words: vec![WordTiming { text: 0..text.len(), start_ms: 10, end_ms: length }],
             skipped: Vec::new(),
         })
+    }
+}
+
+/// A sentence that is said when it is not held any more.
+struct Saying<'a> {
+    speaker: &'a Speaker,
+    text: Option<String>,
+    voice: String,
+    speed: Speed,
+}
+
+impl Speaking for Saying<'_> {
+    fn next(&mut self, _patience: Duration, stop: &Stop) -> Result<Option<Piece>, SpeechError> {
+        let Some(text) = self.text.take() else { return Ok(None) };
+        let freed = self.speaker.freed.clone();
+        stop.during(
+            move || freed.notify_all(),
+            || {
+                let mut held = self.speaker.held.lock().unwrap();
+                while *held && !stop.is_asked() {
+                    // Not for ever: it may be stopped just before it waits.
+                    held = self.speaker.freed.wait_timeout(held, Duration::from_millis(5)).unwrap().0;
+                }
+            },
+        );
+        if stop.is_asked() {
+            return Err(SpeechError::Stopped);
+        }
+        let utterance = self.speaker.speak(&text, &self.voice, self.speed)?;
+        Ok(Some(Piece { utterance, rest_ms: None }))
     }
 }
 
@@ -105,7 +143,7 @@ fn list(chapters: &[&str]) -> List {
 }
 
 fn make(list: &List, at: usize) -> Made {
-    list.make(at, &Speaker::default(), || false).unwrap()
+    list.make(at, &Speaker::default(), &Stop::default()).unwrap()
 }
 
 fn pieces(folder: &Folder, speaker: &Arc<Speaker>) -> Pieces {
@@ -211,7 +249,7 @@ fn at_twice_the_speed_and_with_a_quick_voice_a_piece_is_still_longer_than_five_s
         let count = list.outlines().len();
         assert!(count > 5);
         for at in 0..count - 1 {
-            let length = list.make(at, &quick, || false).unwrap().times.unwrap().duration_ms;
+            let length = list.make(at, &quick, &Stop::default()).unwrap().times.unwrap().duration_ms;
             assert!(length > 5000, "{length} ms at {speed}");
         }
     }
@@ -277,6 +315,28 @@ fn whoever_waits_comes_before_what_is_made_ready_for_later() {
     let said = speaker.said();
     let at = said.iter().position(|said| *said == first_of(11)).unwrap();
     assert_eq!(said[at - 1], first_of(6), "no more of piece 6 was spoken first");
+}
+
+#[test]
+fn a_sentence_that_nobody_waits_for_any_more_is_broken_off() {
+    let folder = Folder::new("pieces-left");
+    let speaker = Arc::new(Speaker::default());
+    let pieces = pieces(&folder, &speaker);
+    let outlines = pieces.list(&opened(1, &[&long(0..20)]), "v", Speed::NORMAL);
+    // It is held all the time: nothing that is begun is ever said to its end.
+    speaker.hold(true);
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+    runtime.block_on(async {
+        for number in [0, 9, 4] {
+            let mut asked = std::pin::pin!(pieces.piece(1, &outlines[number].id));
+            assert!(tokio::time::timeout(Duration::from_millis(20), asked.as_mut()).await.is_err());
+            speaker.wait_for(&format!("{}.", sentence(number)));
+        }
+    });
+    let expected: Vec<String> = [0, 9, 4].map(|number| format!("{}.", sentence(number))).into();
+    assert_eq!(speaker.said(), expected);
+    // Nor does closing the app wait for it.
+    drop(pieces);
 }
 
 fn first_of(number: usize) -> String {

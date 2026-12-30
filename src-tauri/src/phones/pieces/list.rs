@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use bytes::Bytes;
-use readaloud_core::speech::{SpeechEngine, Speed};
+use readaloud_core::speech::{SpeechEngine, SpeechError, Speed, Stop, speak_unless_stopped};
 use readaloud_core::wav::{self, Sound};
 use readaloud_library::DocumentId;
 use readaloud_player::Line;
@@ -146,9 +146,8 @@ impl List {
         }
     }
 
-    /// Speaks a piece. `None` when `stop` said so between two sentences, or when there is no
-    /// such piece.
-    pub fn make(&self, at: usize, engine: &dyn SpeechEngine, stop: impl Fn() -> bool) -> Option<Made> {
+    /// Speaks a piece. `None` when it was stopped, or when there is no such piece.
+    pub fn make(&self, at: usize, engine: &dyn SpeechEngine, stop: &Stop) -> Option<Made> {
         let cut = self.cuts.get(at)?;
         let sample_rate = engine.sample_rate();
         let mut samples: Vec<f32> = Vec::new();
@@ -156,13 +155,14 @@ impl List {
         let mut starts = Vec::with_capacity(cut.sentences.len());
         let mut failure = None;
         for line in self.lines.get(cut.sentences.clone())? {
-            if stop() {
+            if stop.is_asked() {
                 return None;
             }
             let start = samples.len();
             starts.push(start);
             let mut words = Vec::new();
-            match engine.speak(&line.text, &self.voice, self.speed) {
+            match speak_unless_stopped(engine, &line.text, &self.voice, self.speed, stop) {
+                Err(SpeechError::Stopped) => return None,
                 // As the player here does: what has no sound is passed over, with its silence.
                 Ok(utterance) if utterance.samples.is_empty() => {}
                 Ok(utterance) => {

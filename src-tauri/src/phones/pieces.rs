@@ -18,7 +18,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use readaloud_core::kept::{Keeping, Kept};
-use readaloud_core::speech::{SpeechEngine, Speed};
+use readaloud_core::speech::{SpeechEngine, Speed, Stop};
 use readaloud_library::DocumentId;
 use tokio::sync::watch;
 
@@ -69,8 +69,17 @@ struct State {
     at: HashMap<PhoneId, (Arc<List>, usize)>,
     /// The last one that was used comes last.
     in_memory: VecDeque<(PieceId, Arc<Made>)>,
+    /// The one that is being made.
+    making: Option<Making>,
     asked: u64,
     ended: bool,
+}
+
+#[derive(Clone)]
+struct Making {
+    list: Arc<List>,
+    at: usize,
+    stop: Arc<Stop>,
 }
 
 struct Asked {
@@ -87,7 +96,9 @@ struct Waiting {
 
 impl Drop for Waiting {
     fn drop(&mut self) {
-        lock(&self.shared.state).awaited.retain(|asked| asked.number != self.number);
+        let mut state = lock(&self.shared.state);
+        state.awaited.retain(|asked| asked.number != self.number);
+        state.stop_what_is_overtaken();
     }
 }
 
@@ -145,9 +156,11 @@ impl Pieces {
 }
 
 impl Drop for Pieces {
-    /// The sentence that is being spoken is finished first.
     fn drop(&mut self) {
-        lock(&self.shared.state).ended = true;
+        let mut state = lock(&self.shared.state);
+        state.ended = true;
+        state.stop_what_is_overtaken();
+        drop(state);
         self.shared.work.notify_all();
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
@@ -165,13 +178,14 @@ impl Shared {
         let number = state.asked;
         state.at.insert(phone, (list.clone(), at));
         state.awaited.push(Asked { number, list, at });
+        state.stop_what_is_overtaken();
         drop(state);
         self.work.notify_all();
         Some(Waiting { shared: self.clone(), number })
     }
 
     /// Waits until there is a piece to make. `None` at the end.
-    fn next(&self, voices: &Voices) -> Option<(Arc<List>, usize, Arc<dyn SpeechEngine>)> {
+    fn next(&self, voices: &Voices) -> Option<(Making, Arc<dyn SpeechEngine>)> {
         let mut state = lock(&self.state);
         loop {
             if state.ended {
@@ -180,7 +194,11 @@ impl Shared {
             let job = state.job();
             let engine = job.as_ref().and_then(|_| voices());
             state = match (job, engine) {
-                (Some((list, at)), Some(engine)) => return Some((list, at, engine)),
+                (Some((list, at)), Some(engine)) => {
+                    let making = Making { list, at, stop: Arc::default() };
+                    state.making = Some(making.clone());
+                    return Some((making, engine));
+                }
                 (Some(_), None) => match self.work.wait_timeout(state, LOOK_AGAIN) {
                     Ok((state, _)) => state,
                     Err(poisoned) => poisoned.into_inner().0,
@@ -245,22 +263,25 @@ impl State {
         })
     }
 
-    /// Whether to leave off making this piece: the app is closing, or somebody waits for
-    /// another one and nobody for this.
-    fn is_overtaken(&self, list: &Arc<List>, at: usize) -> bool {
-        let is_it = |asked: &Asked| asked.at == at && Arc::ptr_eq(&asked.list, list);
-        self.ended || (self.awaited().next().is_some() && !self.awaited().any(is_it))
+    /// Has the piece that is being made left off, in the middle of a sentence too, if the app
+    /// is closing, or if somebody waits for another one and nobody for this. To be called
+    /// whenever that may have changed.
+    fn stop_what_is_overtaken(&self) {
+        let Some(Making { list, at, stop }) = &self.making else { return };
+        let is_it = |asked: &Asked| asked.at == *at && Arc::ptr_eq(&asked.list, list);
+        if self.ended || (self.awaited().next().is_some() && !self.awaited().any(is_it)) {
+            stop.ask();
+        }
     }
 }
 
 fn work(shared: &Shared, voices: &Voices, folder: &std::path::Path, limit: u64) {
     let mut kept: Option<Arc<Kept>> = None;
-    while let Some((list, at, engine)) = shared.next(voices) {
+    while let Some((Making { list, at, stop }, engine)) = shared.next(voices) {
         let kept = kept.get_or_insert_with(|| Arc::new(Kept::open(folder, limit)));
         let engine = Keeping::new(engine, kept.clone());
-        let stop = || lock(&shared.state).is_overtaken(&list, at);
         // Whatever goes wrong over one piece, the next one is still made.
-        let made = catch_unwind(AssertUnwindSafe(|| list.make(at, &engine, stop)))
+        let made = catch_unwind(AssertUnwindSafe(|| list.make(at, &engine, &stop)))
             .unwrap_or_else(|_| Some(Made::failed(Problem::other("speaking it was given up"))));
         if let Some(made) = made {
             shared.put(&list, at, made);

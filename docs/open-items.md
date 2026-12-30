@@ -49,8 +49,14 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     the right address.
 15. **How long the first Play takes on a phone** with a slow computer. A piece is spoken whole
     before any of it is heard: 16 to 45 seconds of sound, so 3 to 15 seconds on a computer that
-    speaks three to seven times faster than it plays. It begins when the document is opened, not
-    at Play. If that is too long, the first piece after a jump could be a shorter one.
+    speaks three to seven times faster than it plays, and up to 28 on the slowest that was
+    measured. It begins when the document is opened, not at Play. The computer's own player cuts
+    the first sentence to be heard sooner; for a phone that is more than a shorter cut. The
+    pieces are the same for every voice and speed and known to the page beforehand, and the page
+    goes from one to the next by their numbers. It would need files that begin at the sentence
+    that was jumped to and end after six seconds or more (Android wants over five), an answer
+    about their times that says how far each goes, a page that goes on from there, and files that
+    grow with what the computer can do: the rest of a piece is not ready six seconds later.
 16. **The computer goes to sleep while a phone listens.** At the computer the sound keeps it
     awake; a phone's does not. The page says that the computer has to stay on. Holding it awake
     needs a call of its own on each system.
