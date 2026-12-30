@@ -5,6 +5,7 @@ use readaloud_core::speech::{SpeechError, Utterance, Voice, WordTiming};
 use readaloud_library as library;
 
 use super::*;
+use crate::savings::SpeechStore;
 use crate::testing::Folder;
 
 const LARGE: u64 = 100_000_000;
@@ -111,7 +112,12 @@ fn make(list: &List, at: usize) -> Made {
 fn pieces(folder: &Folder, speaker: &Arc<Speaker>) -> Pieces {
     let speaker = speaker.clone();
     let voices = move || Some(speaker.clone() as Arc<dyn SpeechEngine>);
-    Pieces::start(Box::new(voices), folder.path().join("speech"), LARGE, "salt".to_string())
+    Pieces::start(Box::new(voices), store(folder), "salt".to_string())
+}
+
+fn store(folder: &Folder) -> Store {
+    let store = SpeechStore::new(folder.path().join("speech"), LARGE);
+    Box::new(move || store.get())
 }
 
 fn wait<T>(future: impl Future<Output = T>) -> T {
@@ -306,7 +312,7 @@ fn nothing_is_made_until_there_are_voices_and_a_broken_piece_does_not_stop_the_r
     let engine: Arc<Mutex<Option<Arc<dyn SpeechEngine>>>> = Arc::default();
     let voices = engine.clone();
     let voices = Box::new(move || voices.lock().unwrap().clone());
-    let pieces = Pieces::start(voices, folder.path().join("speech"), LARGE, "salt".to_string());
+    let pieces = Pieces::start(voices, store(&folder), "salt".to_string());
     let text = format!("Panic{}\n\n{}", long(0..1), long(1..2));
     let outlines = pieces.list(&opened(1, &[&text]), "v", Speed::NORMAL);
     let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();

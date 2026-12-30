@@ -47,6 +47,21 @@ pub(crate) const STEPS: &[&str] = &[
     // Which device the link in `origin` came from. Before there were phones, all were the
     // computer's.
     "ALTER TABLE document ADD COLUMN origin_device TEXT NOT NULL DEFAULT 'computer';",
+    // The documents that are being saved as files.
+    "CREATE TABLE saving (
+        document       INTEGER PRIMARY KEY REFERENCES document (id) ON DELETE CASCADE,
+        title          TEXT    NOT NULL,
+        folder         TEXT    NOT NULL,
+        path           TEXT    NOT NULL,
+        voice          TEXT    NOT NULL,
+        chapters       INTEGER NOT NULL,
+        done           INTEGER NOT NULL,
+        state          TEXT    NOT NULL,
+        problem        TEXT,
+        problem_detail TEXT,
+        audio_ms       INTEGER,
+        turn           INTEGER NOT NULL
+    ) STRICT;",
 ];
 
 /// Makes the file fit for use, or says why it is not. Until the version has been looked at,
@@ -175,6 +190,16 @@ mod tests {
         let library = Library::from_connection(connection).unwrap();
         let origin = Origin { address: "https://example.org/a".to_string(), device: Device::Computer };
         assert_eq!(library.origin(3).unwrap(), Some(origin));
+    }
+
+    #[test]
+    fn a_library_from_before_anything_could_be_saved_as_files_opens_with_nothing_under_way() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        prepare(&mut connection, &STEPS[..3]).unwrap();
+        add(&connection, "kept");
+        let library = Library::from_connection(connection).unwrap();
+        assert_eq!(library.savings().unwrap(), []);
+        assert_eq!(library.entries().unwrap()[0].title, "kept");
     }
 
     #[test]

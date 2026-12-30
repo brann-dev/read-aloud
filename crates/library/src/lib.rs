@@ -9,7 +9,9 @@
 //! A file or a page is in the list from the moment it is added, before it has been read:
 //! [`Library::add_reading`], then [`Library::fill`] or [`Library::fail`].
 
+#[macro_use]
 mod document;
+mod saving;
 mod schema;
 
 use std::path::{Path, PathBuf};
@@ -21,6 +23,7 @@ pub use document::{
     Arrival, Chapter, Contents, Device, Document, DocumentId, Entry, Failure, FailureKind, Kind, Origin,
     Place, Progress, State,
 };
+pub use saving::{Saving, SavingFailure, SavingFailureKind, SavingState};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LibraryError {

@@ -7,6 +7,7 @@ import { useAddSheet } from "../add/AddProvider";
 import { useBackend } from "../backend/context";
 import { libraryQuery } from "../backend/live";
 import type { NowReading } from "../player/useNowReading";
+import { Savings } from "../saving/Savings";
 import { nothingHasFocus } from "../ui/focus";
 import { AlertIcon, Icon } from "../ui/Icon";
 import { ProblemText } from "../ui/ProblemText";
@@ -32,6 +33,7 @@ type Props = {
 export function Library({ now, shown, asking, settings, ref }: Props) {
   const backend = useBackend();
   const { data: library } = useSuspenseQuery(libraryQuery(backend));
+  const { saver } = backend;
   const atComputer = backend.phones !== null;
   const sheet = useAddSheet();
   useFailureNews(library.entries);
@@ -93,6 +95,7 @@ export function Library({ now, shown, asking, settings, ref }: Props) {
           </ul>
         )}
       </div>
+      {saver !== null && <Savings saver={saver} />}
       {settings && atComputer && (
         <Link className={styles.foot} to="/phones">
           {words.phones.title}

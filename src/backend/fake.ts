@@ -15,6 +15,10 @@
  * - `?fake=phone`       the screens as on a phone; at the computer, `phones` has some in the
  *   list, `used` lets another in, with `no-network` it is in none, and with `phones-fail`
  *   none can be let in
+ * - `?fake=saving`      a book is being saved as MP3, with another text behind it; it is
+ *   `saving-stopped`, `saving-done`, or the disk is full (`saving-full`). `there-some`,
+ *   `there-all`, `there-other-voice`, `there-something-else` and `there-no-folder` say what is in
+ *   the folder that something is to be saved in (`fakeSaver.ts`)
  * - `?fake=tap`         the voice stops after a sentence, as on a phone that wants a tap
  *
  * It follows the Rust side where the contract leaves room: a sentence paused before it was
@@ -27,6 +31,8 @@ import { createPhoneDoor } from "./fakePhones";
 import type { PhonesOptions } from "./fakePhones";
 import { createPlayer } from "./fakePlayer";
 import type { PlayerOptions } from "./fakePlayer";
+import { createSaver, SAVING_FOLDERS, SAVING_STATES } from "./fakeSaver";
+import type { SaverOptions } from "./fakeSaver";
 import { observable } from "./observable";
 import type { Backend, Setup, Voice } from "./types";
 
@@ -34,7 +40,8 @@ const DOWNLOAD_FAILURES = ["offline", "interrupted", "no-space", "damaged", "oth
 
 export type FakeOptions = LibraryOptions &
   PhonesOptions &
-  PlayerOptions & {
+  PlayerOptions &
+  SaverOptions & {
     ready: boolean;
     downloadFails: (typeof DOWNLOAD_FAILURES)[number] | null;
   };
@@ -77,6 +84,8 @@ export function fakeOptions(search: string): FakeOptions {
     phonesFail: asked.has("phones-fail"),
     used: asked.has("used"),
     wantsTap: asked.has("tap"),
+    savings: SAVING_STATES.find((state) => asked.has(state)) ?? null,
+    saveFolder: SAVING_FOLDERS.find((state) => asked.has(state)) ?? null,
   };
 }
 
@@ -129,6 +138,7 @@ export function createFakeBackend(options: FakeOptions): Backend {
     onSleepTimer: player.sleep.onChange,
 
     phones: options.phone ? null : createPhoneDoor(options),
+    saver: options.phone ? null : createSaver(options, library, player.voice),
   };
 }
 

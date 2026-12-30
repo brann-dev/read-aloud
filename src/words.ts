@@ -5,7 +5,7 @@
  *
  * The app never says "model", "inference" or "GPU"; `docs/ux/flows.md` has the rules.
  */
-import type { Entry, Phone, Problem, Voice } from "./backend/types";
+import type { Entry, Phone, Problem, Saving, SavingPlan, Voice } from "./backend/types";
 import { splitDuration } from "./duration";
 
 /**
@@ -51,6 +51,25 @@ const timeLeft = (ms: number): string => {
   if (minutes > 0) return `${minutes} min ${twoDigits(seconds)} left`;
   return `${seconds} sec left`;
 };
+
+/** For something that takes long, and is only guessed: "35 min", "2 h 30 min", "4 h". */
+const roughly = (ms: number): string => {
+  const minutes = Math.ceil(ms / 60_000);
+  if (minutes <= 10) return `${minutes} min`;
+  if (minutes < 58) return `${5 * Math.round(minutes / 5)} min`;
+  if (minutes >= 175) return `${Math.round(minutes / 60)} h`;
+  const tens = Math.round(minutes / 10);
+  const rest = 10 * (tens % 6);
+  return rest === 0 ? `${tens / 6} h` : `${Math.floor(tens / 6)} h ${rest} min`;
+};
+
+const room = (bytes: number): string =>
+  bytes < 995_000_000
+    ? `${Math.max(1, megabytes(bytes))} MB`
+    : `${(bytes / 1_000_000_000).toFixed(1)} GB`;
+
+const both = (names: readonly string[]): string =>
+  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 export const words = {
   appName: "Read Aloud",
@@ -116,7 +135,9 @@ export const words = {
     playingChapter: (chapter: number, chapters: number) =>
       `Playing, chapter ${chapter + 1} of ${chapters}`,
 
-    more: (title: string) => `Rename or remove “${title}”`,
+    /** Saving is for the computer only. */
+    more: (title: string) =>
+      here === "phone" ? `Rename or remove “${title}”` : `Rename, save or remove “${title}”`,
     rename: "Rename",
     newTitle: "Title",
     save: "Save",
@@ -303,6 +324,108 @@ export const words = {
     forgotten: (name: string) => `Forgotten: ${name}`,
   },
 
+  /** At the computer: a document as files for a phone or a music player. */
+  saving: {
+    save: "Save as MP3",
+    stopSaving: "Stop saving",
+    title: (title: string) => `Save “${title}” as MP3`,
+    looking: "Looking at the folder…",
+    makes: ({ name, chapters }: SavingPlan): string =>
+      chapters === 1
+        ? `One file, “${name}”.`
+        : `A folder “${name}” with ${chapters} files, one for each chapter.`,
+    where: "Where",
+    otherFolder: "Choose another folder",
+    /** On the system's own window. */
+    folderWindow: "Where to save it",
+    voice: "Voice",
+    atNormalSpeed: (voice: string) => `${voice}, at normal speed`,
+    voiceNote: "The voice that is chosen in the player.",
+    length: "Length",
+    lengthAndRoom: (ms: number, bytes: number) => `${words.player.length(ms)}, about ${room(bytes)}`,
+    takes: "Takes",
+    takesAbout: (ms: number) => `About ${roughly(ms)}`,
+    /** Even a slow computer speaks faster than it is listened to. */
+    takesUnknown: (ms: number) =>
+      ms < 10 * 60_000
+        ? "A few minutes at most."
+        : "You will see once it has begun. A long book takes hours.",
+    meanwhile:
+      "You can go on listening meanwhile. If you close Read Aloud, it carries on the next time you open it.",
+    someThere: ({ there, chapters }: SavingPlan) =>
+      `${there} of the ${chapters} files are there already. Only the others are made.`,
+    allThere: ({ chapters }: SavingPlan) =>
+      chapters === 1 ? "It is there already." : `All ${chapters} files are there already.`,
+    /** `voices` are the names of those who read what is there, without the one who reads now. */
+    replaces: (files: number, voices: readonly string[]): string => {
+      const one = files === 1;
+      const what =
+        voices.length === 0
+          ? `${one ? "was" : "were"} made by another version of Read Aloud`
+          : `${one ? "is" : "are"} read by ${both(voices)}`;
+      return one
+        ? `The file that is there ${what}. It is replaced as soon as the new one is ready.`
+        : `The ${files} files that are there ${what}. They are replaced as soon as the first new one is ready.`;
+    },
+    start: "Save",
+    carryOn: "Carry on",
+    replace: (files: number) => (files === 1 ? "Replace it" : "Replace them"),
+    show: "Show in folder",
+
+    /** At the foot of the library. */
+    list: "Saving as MP3",
+    chapter: ({ chapters }: Saving, chapter: number) =>
+      chapters === 1 ? "Saving" : `Saving chapter ${chapter + 1} of ${chapters}`,
+    left: (ms: number) => (ms < 60_000 ? "Less than a minute left" : `About ${roughly(ms)} left`),
+    next: "Comes next",
+    later: "Waits for its turn",
+    waitsForVoices: "Waiting for the voices",
+    begins: "Begins in a moment",
+    stop: "Stop",
+    stopIt: (title: string) => `Stop saving “${title}”`,
+    carryOnWith: (title: string) => `Carry on saving “${title}”`,
+    tryAgainWith: (title: string) => `Try again to save “${title}”`,
+    otherFolderFor: (title: string) => `Choose another folder for “${title}”`,
+    showIt: (title: string) => `Show “${title}” in its folder`,
+    clear: (title: string) => `Take “${title}” off this list. The files stay.`,
+    stopped: ({ done, chapters }: Saving): string =>
+      done === 0 ? "Stopped. Nothing is saved yet." : `Stopped. ${done} of ${chapters} chapters are saved.`,
+    finished: ({ chapters }: Saving, audioMs: number): string =>
+      chapters === 1
+        ? `Saved. ${words.player.length(audioMs)}`
+        : `Saved. ${chapters} files, ${words.player.length(audioMs)}`,
+    takeAlong: ({ chapters }: Saving) =>
+      `Copy the ${chapters === 1 ? "file" : "folder"} to your phone or music player to take it along.`,
+    /** Under the question whether to remove a document that is being saved. */
+    removeNote: "Saving it as MP3 stops too. The chapters that are saved stay.",
+
+    problem: (kind: Problem["kind"], name: string): string => {
+      switch (kind) {
+        case "no-space":
+          return "There is no room left on that disk. The chapters that are whole are still there. Make some room, or choose another folder.";
+        case "folder-gone":
+          return "That folder can’t be reached. If it is on a stick or another disk, plug that in.";
+        case "folder-locked":
+          return "Nothing can be saved in that folder. Choose another one.";
+        case "name-taken":
+          return `There is something else ${name === "" ? "of that name" : `called “${name}”`} in that folder. It is left alone. Choose another folder, or give the book here another title first.`;
+        default:
+          return "It couldn’t be saved.";
+      }
+    },
+    announce: {
+      begun: (title: string) => `Saving as MP3: ${title}`,
+      part: (title: string, quarters: number, leftMs: number | null): string => {
+        const part = quarters === 1 ? "a quarter" : quarters === 2 ? "half" : "three quarters";
+        const left = leftMs === null ? "" : ` ${words.saving.left(leftMs)}.`;
+        return `${title}: ${part} of it is saved.${left}`;
+      },
+      saved: (title: string) => `Saved: ${title}`,
+      stopped: (title: string) => `Stopped saving: ${title}`,
+      failed: (title: string, why: string) => `${title}: ${why}`,
+    },
+  },
+
   /** On the phone, before it is let in, and when it is out again. */
   phone: {
     connecting: "Connecting to the computer…",
@@ -358,6 +481,10 @@ export const words = {
           : "That page couldn’t be reached. Check the link and that this computer is online.";
       case "no-words":
         return "There are no words in this to read.";
+      case "folder-gone":
+      case "folder-locked":
+      case "name-taken":
+        return words.saving.problem(kind, "");
       case "computer-gone":
         return "The computer doesn’t answer. Check that Read Aloud is open on it, and that this phone is on the same Wi-Fi.";
       case "needs-tap":

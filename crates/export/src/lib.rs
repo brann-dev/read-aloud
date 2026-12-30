@@ -34,6 +34,8 @@ pub use export::Export;
 
 /// Samples per second of the sound that is taken and of the files.
 pub const SAMPLE_RATE: u32 = 24_000;
+/// How much room a second of sound takes in the files: 96 kbit.
+pub const BYTES_PER_SECOND: u32 = 12_000;
 
 /// What is to be exported.
 #[derive(Debug, Clone, PartialEq, Eq)]

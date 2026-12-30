@@ -190,6 +190,17 @@ a.main:hover .title {
   padding: 2px var(--column-end) 16px var(--gutter);
 }
 
+/* Three in one line, where the column has its whole width. */
+.choice {
+  gap: 8px;
+  /* Above where the list fades out, and no more: in a low window its title is above it. */
+  scroll-margin-bottom: 22px;
+}
+
+.choice button {
+  padding-inline: 12px;
+}
+
 .rename {
   padding: 2px 0 0 0;
 }

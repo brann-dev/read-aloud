@@ -148,7 +148,7 @@ describe("an entry", () => {
 
   test("is renamed in its row", async () => {
     const app = await startDesk();
-    await press("Rename or remove “Middlemarch”");
+    await press("Rename, save or remove “Middlemarch”");
     await press("Rename");
     const field = screen.getByLabelText<HTMLInputElement>("Title");
     expect(document.activeElement).toBe(field);
@@ -163,7 +163,7 @@ describe("an entry", () => {
   test("keeps its name when renaming is given up, or the field is emptied", async () => {
     const app = await startDesk();
     for (const leave of [() => pressKey("Escape"), () => press("Save")]) {
-      await press("Rename or remove “Middlemarch”");
+      await press("Rename, save or remove “Middlemarch”");
       await press("Rename");
       const field = screen.getByLabelText("Title");
       await settled(() => fireEvent.change(field, { target: { value: "" } }));
@@ -175,9 +175,9 @@ describe("an entry", () => {
 
   test("Escape puts Rename and Remove away again, from the three dots too", async () => {
     await startDesk();
-    const dots = screen.getByRole("button", { name: "Rename or remove “Middlemarch”" });
+    const dots = screen.getByRole("button", { name: "Rename, save or remove “Middlemarch”" });
     for (const from of [() => dots, () => screen.getByRole("button", { name: "Remove" })]) {
-      await press("Rename or remove “Middlemarch”");
+      await press("Rename, save or remove “Middlemarch”");
       expect(dots.getAttribute("aria-expanded")).toBe("true");
       await settled(() => fireEvent.keyDown(from(), { key: "Escape" }));
       expect(dots.getAttribute("aria-expanded")).toBe("false");
@@ -188,7 +188,7 @@ describe("an entry", () => {
 
   test("is removed only after a question that names it", async () => {
     const app = await startDesk();
-    await press("Rename or remove “Middlemarch”");
+    await press("Rename, save or remove “Middlemarch”");
     await press("Remove");
     const question = () =>
       within(screen.getByRole("dialog", { name: "Remove “Middlemarch” from the library?" }));
@@ -199,7 +199,7 @@ describe("an entry", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(row("Middlemarch")).toBeTruthy();
 
-    await press("Rename or remove “Middlemarch”");
+    await press("Rename, save or remove “Middlemarch”");
     await press("Remove");
     await settled(() => fireEvent.click(question().getByRole("button", { name: "Remove" })));
     expect(screen.queryByRole("link", { name: /^Middlemarch/ })).toBeNull();
@@ -208,7 +208,7 @@ describe("an entry", () => {
 
   test("that was on the page gives its place to another", async () => {
     await startDesk();
-    await press(`Rename or remove “${LIGHTHOUSE}”`);
+    await press(`Rename, save or remove “${LIGHTHOUSE}”`);
     await press("Remove");
     const question = within(screen.getByRole("dialog"));
     await settled(() => fireEvent.click(question.getByRole("button", { name: "Remove" })));

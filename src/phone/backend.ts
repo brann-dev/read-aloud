@@ -128,5 +128,6 @@ export async function createPhoneBackend(parts: Parts): Promise<Backend> {
     onSleepTimer: player.sleepTimer.onChange,
 
     phones: null,
+    saver: null,
   };
 }

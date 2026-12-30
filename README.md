@@ -7,8 +7,9 @@ It is being built. What works today: paste a text and hear it, with the sentence
 word marked as they are spoken; pause, jump to any sentence, change the voice and the speed.
 The library, the text and the player are on the screen together: a library that keeps every
 text with the place you were at; files (EPUB, PDF, Word, Markdown, plain text) and links read
-into it; samples of the voices; a sleep timer. A phone on the same Wi-Fi can be let in with a
-code, and shows the same library and plays it. The voices (99 MB) download on first start.
+into it; samples of the voices; a sleep timer. Anything in the library can be saved as MP3 files
+for a phone or a music player. A phone on the same Wi-Fi can be let in with a code, and shows the
+same library and plays it. The voices (99 MB) download on first start.
 
 | Milestone | |
 | --- | --- |
@@ -16,7 +17,7 @@ code, and shows the same library and plays it. The voices (99 MB) download on fi
 | 2. Library, voice picker with samples, the whole first-run flow | built, with the speed of reading and the sleep timer |
 | 3. EPUB and web articles | built |
 | 4. Listening on a phone | built, and tried with a browser on the same computer; no phone has opened it yet ([what to try](docs/open-items.md), item 14) |
-| 5. PDF and Word, auto-update, export | PDF and Word are read in like the others; writing MP3 files is built as `crates/export` and not yet in the app; auto-update is not started |
+| 5. PDF and Word, auto-update, export | PDF and Word are read in like the others; saving as MP3 is built, and tried on Linux ([what to try elsewhere](docs/open-items.md), item 21); auto-update is not started |
 
 To install a build: [docs/install.md](docs/install.md).
 
@@ -31,13 +32,18 @@ or newer. On Linux also what Tauri builds against (`webkit2gtk-4.1`, `libayatana
 | `npm ci` | The packages for the screens, from the lockfile, no install scripts run. |
 | `node scripts/fetch-onnxruntime.mjs` | ONNX Runtime for this computer, once (checked against a pinned SHA-256). |
 | `npm run tauri dev` | The app from its sources, reloading as they change. A phone is shown the screens of the last `npm run build`. With `READALOUD_PHONES_LISTEN=127.0.0.1` in front, "Listen on my phone" answers this computer only: for trying it with a browser here. |
-| `npm run dev` | The screens alone in a browser at `127.0.0.1:1420`, on a made-up backend. `?fake=` in the address forces a state: `ready`, `slow`, `offline`, `interrupted`, `no-space`, `damaged`, `other`, `no-speakers`, `library` (something of every sort in it), `desk` (the library of the wireframes), a reason why files and links cannot be read in, `phone` (the screens as on a phone), or several with commas; `src/backend/fake.ts` lists them all. |
+| `npm run dev` | The screens alone in a browser at `127.0.0.1:1420`, on a made-up backend. `?fake=` in the address forces a state: `ready`, `slow`, `offline`, `interrupted`, `no-space`, `damaged`, `other`, `no-speakers`, `library` (something of every sort in it), `desk` (the library of the wireframes), `saving` (with `desk`: a book is being saved as MP3), a reason why files and links cannot be read in, `phone` (the screens as on a phone), or several with commas; `src/backend/fake.ts` lists them all. |
 | `npm run tauri build` | The installer for this system, in `target/release/bundle`. `-- --no-bundle` for the program alone. |
 | `npm run check` | Typecheck and tests of the screens. |
 | `read-aloud --check FILE` | The built app tries itself as a first run goes (its page comes up, it downloads its voices, it plays a sentence **aloud**), writes what it found to FILE and ends with 0 if all of it worked. The Build workflow does this with each installer it has just installed. |
 | `cargo test --workspace` | The Rust tests. They need neither the voices nor a sound device. |
 | `node scripts/make-samples.mjs` | Makes the voices' samples that come with the app again (`src-tauri/resources/samples`): after a change to how the engine speaks. Files only, nothing is played. |
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check`, `node scripts/check-licences.mjs` | What CI also runs. |
+
+How soon Play sounds while something is saved, with the real voices and without a sound:
+`cargo test --release -p readaloud-app --lib -- --ignored --nocapture how_soon`, with
+`READALOUD_MODELS` naming the folder of the voices (`vendor/models`) and `READALOUD_ONNXRUNTIME`
+the library file in `src-tauri/resources/onnxruntime`.
 
 The core without a window, `cargo run --release -p readaloud-cli --` and then:
 
@@ -64,7 +70,7 @@ wide as a window and as a phone, from a running `npm run dev` (its address in `A
 | `crates/library` | What was added to listen to, and the place in it, in one SQLite file. |
 | `crates/g2p-fallback` | Pronunciations for words no dictionary has: a small network in plain Rust. |
 | `crates/ingest` | Files and web pages into text to read: plain text, Markdown, EPUB, Word, PDF, web articles. |
-| `crates/export` | Narration written to MP3 files: names, tags, carrying on where it stopped. Not yet called by the app. |
+| `crates/export` | Narration written to MP3 files: names, tags, carrying on where it stopped. |
 | `crates/cli` | `readaloud`, the core and the player on the command line. |
 | `scripts/` | What a build fetches and checks; `bench/` for the engine comparison. |
 | `.github/workflows/` | `check.yml` on every push; `build.yml` builds the three installers when asked, or for a `v` tag. |

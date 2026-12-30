@@ -139,12 +139,13 @@ done twice.
 | Step | The person sees | The person does | Behind the screen |
 | --- | --- | --- | --- |
 | 1. Find it | **Save as MP3** behind the three dots of the book's row, between **Rename** and **Remove**. | Presses it | Nothing is written yet: the folder is only looked at. |
-| 2. See what comes | A sheet, "Save “Middlemarch” as MP3". What is made ("A folder “Middlemarch” with 86 files, one for each chapter"), where it goes (the Music folder at first, and after that the folder that was chosen last), who reads it (the voice that is chosen in the player, at normal speed: a music player has a speed of its own), how long it is and how much room it takes, and, once this computer has been heard to speak, about how long it takes. | Presses **Save**, or first **Choose another folder**, which opens the system's own window | |
+| 2. See what comes | A sheet, "Save “Middlemarch” as MP3". What is made ("A folder “Middlemarch” with 86 files, one for each chapter"), where it goes (the Music folder at first, and after that the folder that was chosen last), who reads it (the voice that is chosen in the player, at normal speed: a music player has a speed of its own), how long it is and how much room it takes, and about how long it takes: that is known once this computer has spoken anything since the app was opened, and until then it says so. | Presses **Save**, or first **Choose another folder**, which opens the system's own window | |
 | 3. Go on | The sheet closes. At the foot of the library, where it is in sight whatever is on the page: "Middlemarch. Saving chapter 3 of 86, about 2 h left", a line that fills, and **Stop**. It says "Saving" because "Chapter 3 of 86" in the library is where the listener is. | Listens to something, adds something, or leaves | Listening comes first: whatever is to be heard now is made before the files are. The voice stays the one it began with. |
 | 4. It is there | In the same place: "Saved. 86 files, 31 h 20 min", and "Copy the folder to your phone or music player to take it along." **Show in folder**, and a cross that clears the line. | Presses **Show in folder** | The system's file window opens with the folder marked in it, ready to be copied. |
 
 - **One at a time.** A second book can be saved while the first is under way: it is listed under
-  it, "Comes next". The computer would not be faster with both at once.
+  it, "Comes next". The computer would not be faster with both at once. What goes on always stands
+  above what is stopped or done, since a low window shows only the first line or two.
 - **Stop and Carry on.** Stop keeps every chapter that is whole ("Stopped. 12 of 86 chapters are
   saved.") and offers **Carry on**. Saving the same book into the same folder later does the same:
   the sheet says how many chapters are there already, and only the others are made.

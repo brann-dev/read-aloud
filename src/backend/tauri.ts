@@ -10,6 +10,8 @@ import type {
   Phones,
   Playback,
   Reading,
+  Saving,
+  SavingPlan,
   Setup,
   SleepTimer,
   Speed,
@@ -91,6 +93,19 @@ export function createTauriBackend(): Backend {
       turn: (on) => invoke<void>("set_phones", { on }),
       newCode: () => invoke<void>("new_phone_code"),
       forget: (id) => invoke<void>("forget_phone", { id }),
+    },
+
+    saver: {
+      state: () => current<Saving[]>("savings"),
+      onChange: (listener) => subscribe<Saving[]>(TAURI_EVENTS.savings, listener),
+      plan: (id) => invoke<SavingPlan>("saving_plan", { id }),
+      chooseFolder: (title) => invoke<boolean>("choose_saving_folder", { title }),
+      start: (id) => invoke<void>("start_saving", { id }),
+      stop: (id) => invoke<void>("stop_saving", { id }),
+      carryOn: (id) => invoke<void>("carry_on_saving", { id }),
+      dismiss: (id) => invoke<void>("dismiss_saving", { id }),
+      show: (id) => invoke<void>("show_saved", { id }),
+      showPlanned: (id) => invoke<void>("show_planned", { id }),
     },
   };
 }

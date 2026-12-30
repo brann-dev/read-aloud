@@ -66,6 +66,12 @@
   scrollbar-width: none;
 }
 
+/* What is being saved stands under it, and leaves two entries in sight: one in a low window. */
+.scroll:has(+ section:not([hidden])) {
+  flex-shrink: 0;
+  min-height: min(10.5rem, 22vh);
+}
+
 .rows {
   padding-bottom: 24px;
 }

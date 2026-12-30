@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use readaloud_core::models::FetchError;
 use readaloud_core::speech::{Accent, Speaker};
-use readaloud_library::{DocumentId, FailureKind, LibraryError};
+use readaloud_library::{DocumentId, FailureKind, LibraryError, SavingFailureKind};
 use readaloud_player::Sleep;
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +23,7 @@ pub enum Event {
     /// For whoever listens elsewhere: the window has heard it as the playback.
     Heard(Heard),
     Phones(Phones),
+    Savings(Vec<Saving>),
 }
 
 pub type Tell = Arc<dyn Fn(Event) + Send + Sync>;
@@ -71,6 +72,9 @@ pub enum ProblemKind {
     NoArticle,
     PageUnreachable,
     NoWords,
+    FolderGone,
+    FolderLocked,
+    NameTaken,
     Other,
 }
 
@@ -136,6 +140,19 @@ impl From<&readaloud_library::Failure> for Problem {
             FailureKind::PageUnreachable => ProblemKind::PageUnreachable,
             FailureKind::NoWords => ProblemKind::NoWords,
             FailureKind::Other => ProblemKind::Other,
+        };
+        Self { kind, detail: failure.detail.clone() }
+    }
+}
+
+impl From<&readaloud_library::SavingFailure> for Problem {
+    fn from(failure: &readaloud_library::SavingFailure) -> Self {
+        let kind = match failure.kind {
+            SavingFailureKind::NoSpace => ProblemKind::NoSpace,
+            SavingFailureKind::FolderGone => ProblemKind::FolderGone,
+            SavingFailureKind::FolderLocked => ProblemKind::FolderLocked,
+            SavingFailureKind::NameTaken => ProblemKind::NameTaken,
+            SavingFailureKind::Other => ProblemKind::Other,
         };
         Self { kind, detail: failure.detail.clone() }
     }
@@ -424,6 +441,63 @@ pub enum PhoneKind {
     Other,
 }
 
+/// What saving a document as MP3 files would come to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavingPlan {
+    pub folder: Folder,
+    /// The file or the folder that is made in it.
+    pub name: String,
+    pub chapters: usize,
+    /// How many of the chapters are there already, as they are to be.
+    pub there: usize,
+    pub replaces: Option<Replaced>,
+    pub voice: String,
+    pub estimated_ms: u64,
+    pub bytes: u64,
+    pub takes_ms: Option<u64>,
+    /// Why it cannot be saved there.
+    pub problem: Option<Problem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Folder {
+    pub name: String,
+    pub path: String,
+}
+
+/// Files of an earlier saving that go when the first new one is ready.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Replaced {
+    pub files: usize,
+    /// Who reads them, each voice once.
+    pub voices: Vec<String>,
+}
+
+/// A document that is being saved as MP3 files, is to be, or was.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Saving {
+    pub id: DocumentId,
+    pub title: String,
+    pub chapters: usize,
+    pub done: usize,
+    #[serde(flatten)]
+    pub state: SavingState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+pub enum SavingState {
+    Waiting,
+    Running { chapter: usize, done_ms: u64, whole_ms: u64, left_ms: Option<u64> },
+    Stopped,
+    Failed { problem: Problem },
+    Finished { audio_ms: u64 },
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -600,6 +674,55 @@ mod tests {
         );
         let failed = Listening::Failed { problem: Problem::other("taken") };
         assert_eq!(written(failed)["listening"]["problem"]["detail"], "taken");
+    }
+
+    #[test]
+    fn a_saving_is_written_as_the_window_reads_it() {
+        let written = |state| {
+            let saving = Saving { id: 7, title: "Book".to_string(), chapters: 3, done: 1, state };
+            serde_json::to_value(saving).unwrap()
+        };
+        assert_eq!(
+            written(SavingState::Running { chapter: 1, done_ms: 40, whole_ms: 90, left_ms: None }),
+            json!({
+                "id": 7, "title": "Book", "chapters": 3, "done": 1,
+                "state": "running", "chapter": 1, "doneMs": 40, "wholeMs": 90, "leftMs": null
+            })
+        );
+        assert_eq!(written(SavingState::Waiting)["state"], "waiting");
+        assert_eq!(written(SavingState::Finished { audio_ms: 5 })["audioMs"], 5);
+        let failure = readaloud_library::SavingFailure {
+            kind: SavingFailureKind::FolderGone,
+            detail: "no disk".to_string(),
+        };
+        let failed = written(SavingState::Failed { problem: (&failure).into() });
+        assert_eq!(failed["state"], "failed");
+        assert_eq!(failed["problem"], json!({"kind": "folder-gone", "detail": "no disk"}));
+    }
+
+    #[test]
+    fn the_plan_of_a_saving_is_written_as_the_window_reads_it() {
+        let plan = SavingPlan {
+            folder: Folder { name: "Music".to_string(), path: "/home/ruth/Music".to_string() },
+            name: "Book".to_string(),
+            chapters: 3,
+            there: 0,
+            replaces: Some(Replaced { files: 2, voices: vec!["bf_emma".to_string()] }),
+            voice: "af_heart".to_string(),
+            estimated_ms: 60_000,
+            bytes: 720_000,
+            takes_ms: Some(9000),
+            problem: Some(Problem { kind: ProblemKind::NameTaken, detail: "x".to_string() }),
+        };
+        assert_eq!(
+            serde_json::to_value(plan).unwrap(),
+            json!({
+                "folder": {"name": "Music", "path": "/home/ruth/Music"}, "name": "Book", "chapters": 3,
+                "there": 0, "replaces": {"files": 2, "voices": ["bf_emma"]}, "voice": "af_heart",
+                "estimatedMs": 60_000, "bytes": 720_000, "takesMs": 9000,
+                "problem": {"kind": "name-taken", "detail": "x"}
+            })
+        );
     }
 
     #[test]

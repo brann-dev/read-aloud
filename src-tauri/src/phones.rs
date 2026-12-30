@@ -48,8 +48,6 @@ use serve::Server;
 pub const PORT: u16 = 14350;
 /// So many behind it are tried before any other.
 const MORE_PORTS: u16 = 20;
-/// How much speech is kept for phones: three hours at normal speed.
-const SPEECH_BYTES: u64 = 512 * 1024 * 1024;
 /// How often it looks whether the code is still good, and whether the computer has another
 /// address by now.
 const LOOK_EVERY: Duration = Duration::from_secs(5);
@@ -70,8 +68,6 @@ pub type Screens = Box<dyn Fn(&str) -> Option<Screen> + Send + Sync>;
 pub struct Places {
     /// The file with the phones that may come in.
     pub remembered: PathBuf,
-    /// The folder that speech is kept in.
-    pub speech: PathBuf,
     /// The address to listen at. Where that is this computer's own (127.0.0.1) nobody else is
     /// listened to: for trying it out.
     pub listen: IpAddr,
@@ -119,10 +115,10 @@ impl Phones {
         tell: Tell,
         places: Places,
     ) -> Result<Self, Problem> {
-        let speaking = session.clone();
+        let (speaking, keeping) = (session.clone(), session.clone());
         let salt = secret::random::<16>().map_err(Problem::other)?;
         let pieces =
-            Pieces::start(Box::new(move || speaking.engine()), places.speech.clone(), SPEECH_BYTES, salt);
+            Pieces::start(Box::new(move || speaking.engine_now()), Box::new(move || keeping.kept()), salt);
         let remembered = Remembered::read(&places.remembered);
         let on = remembered.on;
         let inner = Arc::new(Inner {
@@ -325,7 +321,8 @@ impl Inner {
             | Event::Playback(_)
             | Event::Sample(_)
             | Event::SleepTimer(_)
-            | Event::Phones(_) => {}
+            | Event::Phones(_)
+            | Event::Savings(_) => {}
         }
     }
 

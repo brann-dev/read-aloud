@@ -17,6 +17,7 @@ import {
   phonesQuery,
   playbackQuery,
   readingQuery,
+  savingsQuery,
   setupQuery,
   sleepTimerQuery,
 } from "./backend/live";
@@ -56,6 +57,7 @@ const deskRoute = createRoute({
       queryClient.ensureQueryData(playbackQuery(backend)),
       queryClient.ensureQueryData(speedQuery(backend)),
       queryClient.ensureQueryData(sleepTimerQuery(backend)),
+      queryClient.ensureQueryData(savingsQuery(backend.saver)),
     ]);
     // Somebody who has not pressed Get started yet begins there, whatever the address says.
     if (setup.state === "needed" && location.pathname !== "/welcome") {

@@ -311,3 +311,35 @@ test.each([
   await vi.advanceTimersByTimeAsync(2000);
   expect(await state()).toMatchObject({ id, state: "failed", problem: { kind } });
 });
+
+test("what is saved goes through its chapters, waits for the one before it, and can be stopped", async () => {
+  const { backend } = backendOf("desk");
+  const { saver } = backend;
+  if (saver === null) throw new Error("there is one at a computer");
+  const seen: string[] = [];
+  saver.onChange((savings) => seen.push(savings.map(({ id, state }) => `${id} ${state}`).join()));
+  await saver.start(4);
+  await saver.start(3);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(seen).toContain("4 running,3 waiting");
+  expect(seen.at(-1)).toBe("4 finished,3 running");
+  await vi.advanceTimersByTimeAsync(60_000);
+  await saver.stop(3);
+  const book = (await saver.state())[1];
+  expect(book).toMatchObject({ title: "Middlemarch", chapters: 86, state: "stopped" });
+  expect(book?.done).toBeGreaterThan(5);
+  await saver.carryOn(3);
+  await vi.advanceTimersByTimeAsync(300_000);
+  expect(seen.at(-1)).toBe("4 finished,3 finished");
+  await backend.remove(3);
+  expect((await saver.state()).map(({ id }) => id)).toEqual([4]);
+});
+
+test("where something else has the name nothing is saved, until another folder is chosen", async () => {
+  const { saver } = backendOf("desk,there-something-else").backend;
+  if (saver === null) throw new Error("there is one at a computer");
+  await expect(saver.start(3)).rejects.toMatchObject({ kind: "name-taken" });
+  await saver.chooseFolder("Where to?");
+  await saver.start(3);
+  expect(await saver.state()).toMatchObject([{ id: 3, state: "waiting" }]);
+});

@@ -101,6 +101,14 @@ impl Shelf {
         changed.map_err(|error| (&error).into())
     }
 
+    /// Changes something that is not in the list, so that there is nothing to tell.
+    pub fn note<T>(
+        &self,
+        change: impl FnOnce(&mut Library) -> Result<T, LibraryError>,
+    ) -> Result<T, LibraryError> {
+        change(&mut lock(&self.kept.library))
+    }
+
     /// Saves where the listener is.
     pub fn save_place(&self, id: DocumentId, place: &Place) {
         let saved = lock(&self.kept.library).save_place(id, place);

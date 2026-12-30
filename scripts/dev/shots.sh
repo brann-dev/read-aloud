@@ -85,17 +85,17 @@ const STATES = {
   }],
   "library-changing": ["desk", async (page) => {
     if (page.narrow) await page.go("#/library");
-    await page.press("Rename or remove “Middlemarch”");
+    await page.press("Rename, save or remove “Middlemarch”");
     await page.see("Rename");
   }],
   "library-renaming": ["desk", async (page) => {
     if (page.narrow) await page.go("#/library");
-    await page.press("Rename or remove “Middlemarch”");
+    await page.press("Rename, save or remove “Middlemarch”");
     await page.press("Rename");
   }],
   "library-removing": ["desk", async (page) => {
     if (page.narrow) await page.go("#/library");
-    await page.press("Rename or remove “Middlemarch”");
+    await page.press("Rename, save or remove “Middlemarch”");
     await page.press("Remove");
   }],
   "library-errors": ["desk-errors", async (page) => {
@@ -104,6 +104,31 @@ const STATES = {
     await page.see("Listen to this");
     if (page.narrow) await page.go("#/library");
   }],
+  "saving-sheet": ["desk", saveMiddlemarch],
+  "saving-one-file": ["desk", async (page) => {
+    if (page.narrow) await page.go("#/library");
+    await page.press("Rename, save or remove “The Lighthouse Keeper’s Notebook”");
+    await page.press("Save as MP3");
+    await page.see("Takes");
+  }],
+  "saving-other-voice": ["desk,there-other-voice", saveMiddlemarch],
+  "saving-some-there": ["desk,there-some", saveMiddlemarch],
+  "saving-all-there": ["desk,there-all", saveMiddlemarch],
+  "saving-name-taken": ["desk,there-something-else", saveMiddlemarch],
+  "saving-no-folder": ["desk,there-no-folder", saveMiddlemarch],
+  "saving-under-way": ["desk,saving", async (page) => {
+    await page.press("Play");
+    await page.speaking("retired");
+    if (page.narrow) await page.go("#/library");
+  }],
+  "saving-stop-in-row": ["desk,saving", async (page) => {
+    if (page.narrow) await page.go("#/library");
+    await page.press("Rename, save or remove “Middlemarch”");
+    await page.see("Stop saving");
+  }],
+  "saving-stopped": ["desk,saving-stopped", (page) => (page.narrow ? page.go("#/library") : undefined)],
+  "saving-done": ["desk,saving-done", (page) => (page.narrow ? page.go("#/library") : undefined)],
+  "saving-full": ["desk,saving-full", (page) => (page.narrow ? page.go("#/library") : undefined)],
   "library-damaged": ["desk-damaged", (page) => (page.narrow ? page.go("#/library") : undefined)],
   "library-empty": ["ready", (page) => page.go("#/settings")],
   "add-file": ["desk", async (page) => {
@@ -232,6 +257,13 @@ const STATES = {
   }],
 };
 
+async function saveMiddlemarch(page) {
+  if (page.narrow) await page.go("#/library");
+  await page.press("Rename, save or remove “Middlemarch”");
+  await page.press("Save as MP3");
+  await page.see("Where");
+}
+
 async function listenTo(page, address) {
   await page.go(address);
   await page.press("Play");
@@ -240,7 +272,7 @@ async function listenTo(page, address) {
 
 const SIZES = { "1280x800": [1280, 800], "390x844": [390, 844] };
 const EXTRA_SIZES = { "1100x780": [1100, 780], "800x600": [800, 600], "844x390": [844, 390] };
-const EXTRA_STATES = ["library", "player-playing", "player-sleep-chapter", "add-text"];
+const EXTRA_STATES = ["library", "player-playing", "player-sleep-chapter", "add-text", "saving-sheet", "saving-under-way", "saving-full"];
 
 // ------------------------------------------------------------------ the browser
 
