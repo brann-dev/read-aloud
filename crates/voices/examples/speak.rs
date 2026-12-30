@@ -10,7 +10,8 @@
 //! with its words beside it, `friend.txt`. `--card none` has the processor do it. `--drivers FOLDER` is where
 //! a driver keeps its work. `--stop-after SECONDS` leaves the text off after so long and says how soon the
 //! next one is heard. `--times 2` reads it twice. `--again 3` asks for the third piece three times more, and
-//! says whether the first of them is what was heard in the text.
+//! says whether the first of them is what was heard in the text. `--fetch ming`, `qwen-small` or `qwen-large`
+//! first downloads that voice file into the folder.
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -18,10 +19,11 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use readaloud_core::models::{self, Go};
 use readaloud_core::speech::Stop;
 use readaloud_core::wav::{self, Sound};
 use readaloud_voices::{
-    EngineKind, Patience, Program, SAMPLE_RATE, Speaker, Voice, VoiceFile, VoiceSource, VoicesError,
+    EngineKind, Patience, Program, SAMPLE_RATE, Speaker, Voice, VoiceFile, VoiceSource, VoicesError, files,
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -41,6 +43,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         voices: wanted("voices")?.into(),
         driver_cache: given.get("drivers").map(PathBuf::from),
     };
+    if let Some(name) = given.get("fetch") {
+        fetch(name, &program.voices)?;
+    }
     let begun = Instant::now();
     let speaker = Speaker::new(program, Patience::default(), move |step| {
         println!("{:6.2} s  getting ready: {step:?}", begun.elapsed().as_secs_f32());
@@ -85,6 +90,19 @@ fn main() -> Result<(), Box<dyn Error>> {
             (Err(error), _) => println!("{:6.2} s  FAILED: {error}", begun.elapsed().as_secs_f32()),
         }
     }
+    Ok(())
+}
+
+fn fetch(name: &str, folder: &Path) -> Result<(), Box<dyn Error>> {
+    let known = match name {
+        "ming" => files::ming(),
+        "qwen-small" => files::qwen_small(),
+        "qwen-large" => files::qwen_large(),
+        other => return Err(format!("there is no voice file {other}").into()),
+    };
+    let begun = Instant::now();
+    models::fetch_all(std::slice::from_ref(&known.asset), folder, 3, &mut |_, _| Go::On)?;
+    println!("{} is there after {:.0} s", known.asset.file, begun.elapsed().as_secs_f32());
     Ok(())
 }
 

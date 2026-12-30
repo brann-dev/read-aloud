@@ -172,3 +172,21 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     silence on the line, which `ureq` has only for a download as a whole.
 64. **Better on Windows and on a Mac** is tried by nobody yet. How it compares there with Standard is an
     estimate from other processors; Apple's were not measured at all.
+81. **The voices of Ming and Qwen are built and not connected**
+    ([architecture.md](architecture.md#the-voices-that-ask-for-a-graphics-card)). For a level of voice quality
+    out of them: `build.yml` has to build the library and the helper and put both into the installers, with their
+    notices; a level has to say that it asks for a card, and how much memory of it; its voices, samples and
+    downloads (item 61); and the numbers have to be written out for it. The narration hands over sentences, and
+    Qwen wants whole paragraphs: either it learns to, or Qwen reads worse.
+82. **macOS 13.3.** The library asks for 13.3, the app for 13.0. Either the app asks for 13.3 as well, or the
+    level is not offered below it.
+83. **Neither Ming nor Qwen tells when a word is said.** With them only the piece that is heard can be marked,
+    for Ming one to three sentences, for Qwen a paragraph. An estimate within it is not built.
+84. **Ming and Qwen were heard from one card only** (NVIDIA, Linux). Windows and macOS build them, start the
+    helper and look for cards on GitHub's machines, which have none that could speak. AMD's and Intel's cards,
+    those built into a processor, and Apple's are untried, and so is how long a first start takes there.
+85. **Ming leaves out a word now and then**, about one in a hundred. Asking for the piece again is built,
+    noticing it is not: that needs a speech recogniser, or a look at the length of each piece.
+86. **Neither has a speed.** Listening faster than normal needs the sound shortened without raising the voice.
+87. **An open voice file keeps 2 to 4.5 GB of the card**, also while nothing is read. When to close it, for a
+    game or after an hour's pause, is not decided. Opening it again takes 2 to 13 seconds.

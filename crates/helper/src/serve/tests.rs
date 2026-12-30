@@ -132,6 +132,9 @@ impl Drop for Served {
     fn drop(&mut self) {
         self.ask = None;
         let ended = self.ended.recv_timeout(Duration::from_secs(20));
+        // What it still has to say is read, as the app does: a pipe holds 4 KB on Windows, and it would
+        // wait for ever to be rid of the rest.
+        while let Ok(Some(_)) = protocol::read::<Tell>(&mut self.told) {}
         let served = self.serving.take().map(JoinHandle::join);
         std::fs::remove_dir_all(&self.folder).unwrap_or(());
         if !std::thread::panicking() {

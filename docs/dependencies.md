@@ -48,6 +48,7 @@ tools left out) for the [Licences page](architecture.md#the-licences).
 | `tauri-plugin-updater` =2.14.1, without its `zip` feature (archives as Tauri 1 made them) | Fetches a newer version of the app, checks its signature (minisign, by `minisign-verify`, MIT) and puts it in place. | Apache-2.0 OR MIT | all three | Doing that ourselves, three times. Sparkle and WinSparkle: one system each. Asking GitHub's API for the newest release and only naming it: no jargon-free way to install it for the person. |
 | `open` 5 | Shows the page with the installers in the browser, where the app cannot replace itself. | MIT | all three | `tauri-plugin-opener`: the same crate with a D-Bus library, and commands for the page that it need not have. |
 | `getrandom` 0.4, `sha2`, `subtle` 2.6 | The secrets that let a phone in: from the system's randomness, kept as digests, compared in constant time. Already here through others. | MIT OR Apache-2.0; `subtle` BSD-3-Clause | all three | `rand`, for a few random bytes. |
+| `libloading` =0.9.1 (`crates/helper` with its feature `engine`) | Loads audio.cpp's library while the helper runs. Already here through `ort`. | ISC | all three | Linking with it: then neither the helper nor its tests could be built where the library is not, and Windows would look for it only beside the program. |
 | `serde`, `serde_json`, `thiserror` | JSON, error types. | MIT OR Apache-2.0 | all three | |
 
 Exactly 2.14.1 of the updater, because three things were read in its source and are relied on: that
@@ -63,6 +64,33 @@ wants the right one; and CI would compile or fetch one more tool.
 Not taken: `if-addrs` or `local-ip-address`, to find this computer's own address. The system
 says which address it would send from (`src-tauri/src/phones/home.rs`), and picks the right one
 where a list would have those of containers and virtual machines in it.
+
+## audio.cpp, for the voices that ask for a graphics card
+
+Built by `scripts/build-voices.mjs` from its source at commit `0e4a6bba9474` (v0.9.10-preview; the archive's
+SHA-256 is in the script), with Ming and Qwen3-TTS only. Not in an installer yet
+([open-items.md](open-items.md), item 81).
+
+| What | For | Licence | Runs on | Decided against |
+| --- | --- | --- | --- | --- |
+| audio.cpp (`0xShug0/audio.cpp`) | Speaks with both engines, from one file each, in C++ and without Python. | Apache-2.0 | all three | PyTorch, which both engines' makers use: 2 to 5 GB, and one build for each make of card. ONNX Runtime: nobody has published a whole Ming for it. Its own server: a port on the computer, and no way to stop within a sentence. Its published builds: with all its engines, and for NVIDIA's cards only or without a card. |
+| in it: ggml | The sums, on Vulkan, Metal and the processor. | MIT | all three | CUDA: NVIDIA's cards only, and hundreds of MB more. |
+| in it: SentencePiece, with parts of Abseil, Protocol Buffers, Darts-clone and esaxx | Words into the engine's units. | Apache-2.0, BSD-3-Clause, MIT | all three | |
+| in it: cJSON, libyaml, utf8proc, llama.cpp's tokenizer, PocketFFT's transform, and single files after others | | MIT, BSD-3-Clause, Unicode | all three | |
+| Vulkan SDK 1.4.370.0 (build only) | Headers, and the compiler for the programs that run on a card. What the headers leave in the library is Apache-2.0 or MIT. | Apache-2.0, MIT and others | Windows, Linux | The systems' own packages: Ubuntu 22.04's are too old. |
+
+All the names and texts are in `scripts/notices/audiocpp.txt`, for the licences page. What was
+compiled in was read file by file from the build of that commit: **on another commit it has to be looked
+at anew**. `lz4` and `cpp-httplib` lie in audio.cpp's source and are not in the library.
+
+| Voice file, fetched on request | Size | Licence |
+| --- | --- | --- |
+| Ming 3.0 TTS 0.5B, 8 bit (`audio-cpp/Ming-3.0-TTS-0.5B-GGUF`, pinned) | 1,742,280,896 bytes | MIT (inclusionAI) |
+| Qwen3-TTS 0.6B Base, 8 bit (`audio-cpp/audio.cpp-gguf`, pinned) | 1,991,217,728 bytes | Apache-2.0 (Alibaba Cloud's Qwen team) |
+| Qwen3-TTS 1.7B Base, 8 bit (the same) | 2,695,186,240 bytes | Apache-2.0 (the same) |
+
+Their addresses and SHA-256 are in `crates/voices/src/files.rs`. audio.cpp's makers put them in this form. The
+repository with Qwen's has the label "other" as a whole, and says Apache-2.0 for these two in its table.
 
 ## The screens (npm)
 

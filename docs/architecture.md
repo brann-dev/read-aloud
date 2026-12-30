@@ -14,6 +14,8 @@ crates/g2p-fallback   pronunciations for words no dictionary has
 crates/ingest         files and web pages in, chapters of plain paragraphs out
 crates/export         chapters of sound in, MP3 files out
 crates/cli            `readaloud`: the core and the player without a window
+crates/helper         `read-aloud-voices`: a program of its own that speaks on a graphics card (audio.cpp)
+crates/voices         starts that program, feeds it, and gives its sound to the rest as an engine like any other
 ```
 
 Each layer knows only the one below it. The core knows nothing of windows or sound
@@ -184,6 +186,39 @@ level that has no time to spare, and another one here that would keep up. Then t
 With other voices than Standard's, its first one speaks until one of them is chosen, and the voice that was
 chosen before is there again on the way back. What such a level still needs is in
 [open-items.md](open-items.md), item 61.
+
+## The voices that ask for a graphics card
+
+Ming and Qwen3-TTS sound more like a person than Kokoro does, and are ten times its work. They are spoken
+by [audio.cpp](https://github.com/0xShug0/audio.cpp) on a graphics card, through Vulkan on Windows and
+Linux and Metal on a Mac. **Nothing in the app uses them yet** ([open-items.md](open-items.md), item 81).
+What was measured is in [results/helper.md](results/helper.md).
+
+```
+app  -- crates/voices (Speaker) --  pipes  -- crates/helper (read-aloud-voices) --  audio.cpp's library
+```
+
+- **A program of its own.** A fault in audio.cpp or in a driver ends the helper and not the app. The app
+  sees an error, and the next reading starts it again. It ends when its input does, so none is left behind.
+- **The library** is built by `scripts/build-voices.mjs` from audio.cpp's source at one commit, with these two
+  engines only, into `src-tauri/resources/voice-library/`. No file of audio.cpp is changed. One file of ours is
+  compiled into it (`scripts/voice-library/ours.cpp`), because audio.cpp cannot be told to stop in the middle
+  of a sentence. The helper loads the library while it runs, so it is built and tested without it; the
+  feature `engine` is what makes it speak.
+- **What they say to each other** (`helper::protocol`) is frames over standard input and output: `RAv1`, a
+  letter for the kind, a length, and JSON or sound (32 bit floats, 24,000 a second). The app asks for the
+  cards, opens a voice file on one, names a voice, and has pieces of text spoken. The sound comes
+  while it is made, and each piece has its beginning and its end told, with the number of samples. `Stop` is
+  heeded within a stretch of sound, a few hundredths of a second.
+- **Cut by the app** (`voices::feeding`): Ming gets sentences together up to 130 letters, Qwen a paragraph at a
+  time. The helper cuts nothing. The numbers have to be written out before.
+- **A piece can be asked for again** by itself and in another way (`Speaker::speak_again`, with a `take`), for
+  one that came out with a word missing. Nothing finds such a piece yet.
+- **Two sorts of voice.** Ming's are built into its file and have names. Qwen speaks like a recording of some
+  seconds, given with its words.
+- **No wait is without an end** (`voices::Patience`): a helper that says nothing for too long is ended.
+- **To try it for real**, without the app: `cargo run --release -p readaloud-voices --example speak`. Its first
+  lines say how. The tests use a stand-in for the helper (`crates/voices/stand-in`) and need no card.
 
 ## The library
 
