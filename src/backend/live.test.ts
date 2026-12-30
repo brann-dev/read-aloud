@@ -9,6 +9,7 @@ import {
   playbackQuery,
   readingQuery,
   setupQuery,
+  sleepTimerQuery,
 } from "./live";
 import type { Backend, Playback, Setup } from "./types";
 
@@ -88,6 +89,18 @@ test("the library and the document that is read are kept as they change", async 
   expect(reading()).toEqual({ id, title: "One here", chapter: 0 });
   await backend.remove(id);
   expect(reading()).toBeNull();
+});
+
+test("the sleep timer is off, and what it was set to is kept as it changes", async () => {
+  const backend = createFakeBackend(fakeOptions("?fake=ready"));
+  const client = createQueryClient();
+  connect(backend, client);
+  const off = { choice: "off", minutesLeft: null };
+  expect(await client.ensureQueryData(sleepTimerQuery(backend))).toEqual(off);
+  await backend.setSleepTimer(30);
+  expect(client.getQueryData(keys.sleepTimer)).toEqual({ choice: 30, minutesLeft: 30 });
+  await backend.setSleepTimer("off");
+  expect(client.getQueryData(keys.sleepTimer)).toEqual(off);
 });
 
 test("nothing is heard after disconnecting", () => {

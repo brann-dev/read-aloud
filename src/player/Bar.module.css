@@ -1,0 +1,416 @@
+.bar {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-area: bar;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  min-height: 116px;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--ground);
+}
+
+/* ---------------------------------------------------------------- what is being read */
+
+.now {
+  display: grid;
+  gap: 7px;
+  max-width: var(--column);
+  padding: 8px 20px 14px var(--gutter);
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font: 600 1.09375rem/1.25 var(--serif);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.where {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 20px;
+}
+
+.now:hover .title {
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+}
+
+.now:focus-visible {
+  outline-offset: -4px;
+}
+
+/* ---------------------------------------------------------------- moving the voice */
+
+.transport {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  column-gap: 16px;
+  align-items: end;
+  padding: 14px 0;
+}
+
+.centre {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  min-width: 190px;
+}
+
+.says {
+  display: grid;
+  justify-items: center;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.says > * {
+  grid-area: 1 / 1;
+}
+
+.says b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* As the ring around the button: not for a sentence that is ready in a blink. */
+.says[data-kind="preparing"] b {
+  animation: appear 0.15s 0.2s backwards;
+}
+
+.says[data-kind="preparing"] span {
+  opacity: 0;
+  transition: opacity 0.15s 0.2s;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.problem {
+  max-width: 24rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.problem:has(details) {
+  max-width: 30rem;
+}
+
+.step {
+  display: grid;
+  gap: 10px;
+  align-content: end;
+  justify-items: center;
+  min-height: 60px;
+  padding: 0 6px;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.step svg {
+  color: var(--ink);
+  font-size: 1.5rem;
+}
+
+.step:first-child {
+  justify-self: end;
+}
+
+.step:last-child {
+  justify-self: start;
+}
+
+.step:hover {
+  color: var(--ink);
+}
+
+.step[aria-disabled="true"],
+.step[aria-disabled="true"] svg {
+  color: var(--ink-2);
+  cursor: default;
+}
+
+.step[aria-disabled="true"] svg {
+  opacity: 0.45;
+}
+
+/* ---------------------------------------------------------------- what can be set */
+
+.options {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+  padding: 0 10px 14px 0;
+}
+
+.option {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  padding: 10px 14px 0;
+  border-radius: var(--r-control);
+}
+
+.value {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--t-pop);
+  font-weight: 600;
+  line-height: 26px;
+  white-space: nowrap;
+}
+
+.name {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.option:hover .value {
+  text-decoration: underline 1px;
+  text-underline-offset: 4px;
+}
+
+.option[aria-expanded="true"] .name {
+  color: var(--ink);
+}
+
+.option[aria-expanded="true"]::after {
+  content: "";
+  position: absolute;
+  right: 14px;
+  bottom: -6px;
+  left: 14px;
+  height: 3px;
+  background: var(--ink);
+}
+
+/* ---------------------------------------------------------------- before there is anything */
+
+.quiet {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  grid-area: bar;
+  gap: 20px;
+  align-items: center;
+  min-height: 116px;
+  padding: 12px var(--column-end) calc(12px + env(safe-area-inset-bottom)) var(--gutter);
+  border-top: 1px solid var(--hair);
+  background: var(--ground);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.quiet:has(button) {
+  color: var(--ink);
+}
+
+.fetched {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  width: var(--at);
+  height: 6px;
+  background: var(--ink);
+}
+
+@media (forced-colors: active) {
+  .fetched {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
+/* ---------------------------------------------------------------- a smaller window */
+
+/* What can be set needs its room, and the title gives way: Play is no longer in the middle. */
+@media (min-width: 761px) and (max-width: 1040px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .transport {
+    column-gap: 8px;
+  }
+
+  .centre {
+    min-width: 170px;
+  }
+
+  .option {
+    padding-inline: 9px;
+  }
+}
+
+/* The arrows alone, so that a title keeps more than a word's width. They keep their names. */
+@media (min-width: 761px) and (max-width: 920px) {
+  .step {
+    position: relative;
+    align-content: center;
+    min-width: 44px;
+  }
+
+  .step > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* ---------------------------------------------------------------- a low window */
+
+@media (max-height: 30rem) and (min-width: 761px) {
+  .bar,
+  .quiet {
+    min-height: 0;
+  }
+
+  .transport {
+    padding: 12px 0 6px;
+  }
+
+  .now,
+  .options {
+    padding-bottom: 6px;
+  }
+}
+
+/* ---------------------------------------------------------------- the phone */
+
+@media (max-width: 760px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  /* The text says what is being read, unless it is another one. */
+  .bar[data-on-screen="true"] .now {
+    display: none;
+  }
+
+  .now {
+    max-width: none;
+    padding: 18px 20px 0;
+  }
+
+  .transport {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    column-gap: 0;
+    padding: 20px 8px 8px;
+  }
+
+  /* Hours gone and hours left take two lines where there is no room for one. */
+  .centre {
+    min-width: 0;
+    max-width: 40vw;
+  }
+
+  .says {
+    text-align: center;
+    text-wrap: balance;
+    white-space: normal;
+  }
+
+  /* There is nothing to step through yet, and what it says needs the room. */
+  .bar[data-kind="waiting"] .step {
+    visibility: hidden;
+  }
+
+  .bar[data-kind="waiting"] .centre,
+  .bar[data-kind^="retry"] .centre {
+    max-width: none;
+  }
+
+  .bar[data-kind="waiting"] .says {
+    white-space: nowrap;
+  }
+
+  .step:first-child,
+  .step:last-child {
+    justify-self: center;
+    padding: 0;
+    font-size: 0.875rem;
+  }
+
+  .options {
+    gap: 0;
+    justify-content: stretch;
+    margin: 4px 12px 0;
+    padding: 0 8px 8px;
+    border-top: 1px solid var(--hair);
+  }
+
+  .option {
+    flex: 1;
+    gap: 0;
+    padding: 8px 4px 6px;
+  }
+
+  /* "End of chapter" is as wide as a third of a phone. */
+  .value {
+    font-size: 1.0625rem;
+    letter-spacing: -0.01em;
+  }
+
+  .option[aria-expanded="true"]::after {
+    right: 20%;
+    bottom: 0;
+    left: 20%;
+  }
+
+  .quiet {
+    flex-wrap: wrap;
+    min-height: 0;
+    padding: 18px 20px 20px;
+  }
+
+  .quiet[data-empty="true"] {
+    display: none;
+  }
+
+  /* Under the library it is a single line: what is playing, and the button. */
+  :global([data-pane="library"]) .bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  :global([data-pane="library"]) .now {
+    display: grid;
+    padding: 18px 8px 14px 16px;
+  }
+
+  :global([data-pane="library"]) .transport {
+    display: block;
+    padding: 16px 16px 12px 0;
+  }
+
+  :global([data-pane="library"]) :is(.step, .options, .says) {
+    display: none;
+  }
+
+  :global([data-pane="library"]) .centre {
+    min-width: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .step[aria-disabled="true"] {
+    color: GrayText;
+  }
+}

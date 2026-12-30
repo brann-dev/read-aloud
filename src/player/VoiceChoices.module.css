@@ -1,0 +1,43 @@
+.problem {
+  padding: 0 var(--note-side, var(--choice-side, 22px)) 12px;
+}
+
+.sample {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid var(--edge);
+  border-radius: 50%;
+  font-size: 1.25rem;
+}
+
+.sample:hover {
+  border-color: var(--ink);
+}
+
+.sample:focus-visible {
+  border-radius: 50%;
+}
+
+.sample[data-sounds="true"] {
+  border-color: var(--voice);
+  background: var(--voice);
+  color: var(--on-voice);
+}
+
+.sample > span {
+  gap: 3px;
+  height: 18px;
+}
+
+.sample > span > i {
+  width: 3px;
+}
+
+@media (forced-colors: active) {
+  .sample[data-sounds="true"] {
+    border-color: Highlight;
+  }
+}

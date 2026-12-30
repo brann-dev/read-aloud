@@ -6,35 +6,38 @@ import { words } from "../words";
 import type { Control } from "./control";
 import styles from "./MainButton.module.css";
 
-type Props = { control: Control; onPress: () => void; ref: Ref<HTMLButtonElement> };
+type Props = {
+  control: Control;
+  /** The id of the words under the button, which say what the sign on it cannot. */
+  saysId: string;
+  onPress: () => void;
+  ref: Ref<HTMLButtonElement>;
+};
 
 /**
- * Play, pause, try again, or how far the voices are. It is one button in all its states, so
- * that the focus stays on it when it turns from one into another.
+ * Play, pause, once more, try again. It is one button in all its states, so that the focus
+ * stays on it when it turns from one into another.
  */
-export function MainButton({ control, onPress, ref }: Props) {
+export function MainButton({ control, saysId, onPress, ref }: Props) {
   const { kind } = control;
   const label = labelOf(control);
   return (
     <button
       ref={ref}
-      className={label === null ? styles.wide : styles.round}
+      className={label === null ? "main-button" : styles.round}
       type="button"
       data-kind={kind}
       aria-label={label ?? undefined}
+      aria-describedby={saysId}
       aria-disabled={kind === "waiting"}
       onClick={onPress}
     >
-      {kind === "waiting" && (
-        <>
-          <Ring share={fetchedShare(control)} />
-          <span>{words.setup.almostReady(control.doneBytes, control.totalBytes)}</span>
-        </>
-      )}
-      {(kind === "retry-setup" || kind === "retry-play") && words.tryAgain}
+      {label === null && words.tryAgain}
+      {kind === "waiting" && <Ring share={fetchedShare(control)} />}
       {kind === "preparing" && <Ring share={0.28} />}
       {(kind === "preparing" || kind === "pause") && <Icon name="pause" />}
-      {kind === "play" && <Icon name="play" />}
+      {(kind === "play" || kind === "waiting") && <Icon name="play" />}
+      {kind === "again" && <Icon name="again" />}
     </button>
   );
 }
@@ -43,11 +46,13 @@ export function MainButton({ control, onPress, ref }: Props) {
 function labelOf({ kind }: Control): string | null {
   switch (kind) {
     case "play":
+    case "waiting":
       return words.player.play;
+    case "again":
+      return words.text.listenAgain;
     case "pause":
     case "preparing":
       return words.player.pause;
-    case "waiting":
     case "retry-setup":
     case "retry-play":
       return null;
@@ -56,13 +61,13 @@ function labelOf({ kind }: Control): string | null {
 
 function Ring({ share }: { share: number }) {
   return (
-    <svg className={styles.ring} viewBox="0 0 56 56" aria-hidden="true">
-      <circle className={styles.bed} cx="28" cy="28" r="26" />
+    <svg className={styles.ring} viewBox="0 0 72 72" aria-hidden="true">
+      <circle className={styles.bed} cx="36" cy="36" r="33.5" />
       <circle
         className={styles.arc}
-        cx="28"
-        cy="28"
-        r="26"
+        cx="36"
+        cy="36"
+        r="33.5"
         pathLength="100"
         strokeDasharray={`${100 * share} 100`}
       />

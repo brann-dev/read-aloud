@@ -27,6 +27,7 @@ describe("the large button", () => {
     expect(control(ready, { state: "paused", ...spoken }).kind).toBe("play");
     expect(control(ready, { state: "playing", ...spoken }).kind).toBe("pause");
     expect(control(ready, { state: "preparing", ...at(2) }).kind).toBe("preparing");
+    expect(control(ready, { state: "finished" }).kind).toBe("again");
     expect(control(ready, { state: "failed", ...at(2), problem })).toEqual({
       kind: "retry-play",
       problem,
@@ -44,7 +45,7 @@ describe("what a screen reader is told", () => {
     expect(said(ready, { state: "playing", ...spoken })).toBe("Playing");
     expect(said(ready, { state: "paused", ...spoken })).toBe("Paused");
     expect(said(ready, { state: "preparing", ...at(0) })).toBe("Getting ready…");
-    expect(said(ready, { state: "finished" })).toBe("That’s the end.");
+    expect(said(ready, { state: "finished" })).toBe("The end.");
     expect(said(ready, { state: "failed", ...at(0), problem })).toBe(
       "No speakers or headphones were found.",
     );

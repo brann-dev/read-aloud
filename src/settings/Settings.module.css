@@ -1,0 +1,78 @@
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.close {
+  margin-left: auto;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  mask-image: linear-gradient(#000 calc(100% - 34px), transparent calc(100% - 8px));
+  scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
+}
+
+.inner {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 0 32px 56px;
+}
+
+.inner h1 {
+  font-size: var(--t-talk);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+
+.part {
+  display: grid;
+  gap: 10px;
+  margin-top: 34px;
+  /* The rows of a list go nearly to the edges of the column, and what is said above them
+     begins where the headings do. */
+  --choice-side: 4px;
+  --note-side: 0;
+}
+
+/* Six voices and a half: the half says that there are more, and the settings under them are
+   not a long way down. */
+.voices {
+  display: flex;
+  flex-direction: column;
+  max-height: 27.5rem;
+}
+
+.part h2 {
+  font-size: var(--t-pop);
+  font-weight: 700;
+}
+
+.promise {
+  color: var(--ink-2);
+}
+
+@media (max-width: 760px) {
+  .inner {
+    padding: 12px 20px 40px;
+  }
+
+  .part {
+    margin-top: 28px;
+  }
+
+  .voices {
+    max-height: 24rem;
+  }
+
+  /* The way back to the library is at the other end of the same line. */
+  .page .close {
+    display: none;
+  }
+}

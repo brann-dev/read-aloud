@@ -1,0 +1,275 @@
+.row {
+  position: relative;
+}
+
+.main {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 15px var(--column-end) 14px var(--gutter);
+}
+
+.row a.main:focus-visible {
+  outline-offset: -4px;
+}
+
+.line {
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.line > :last-child:not(:first-child) {
+  flex: none;
+  text-align: right;
+}
+
+.title {
+  font: 600 var(--t-row) / 1.25 var(--serif);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.length {
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.from,
+.status {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.status {
+  font-variant-numeric: tabular-nums;
+}
+
+/* On one line, so that a row does not grow when its status gets longer. */
+.from {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.main:hover .title {
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+}
+
+.disc {
+  position: absolute;
+  top: 16px;
+  left: 10px;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: var(--voice);
+  color: var(--on-voice);
+}
+
+/* ---------------------------------------------------------------- how far it was heard */
+
+.rule {
+  position: relative;
+  display: block;
+  height: 1px;
+  margin: 0 var(--column-end) 0 var(--gutter);
+  background: var(--hair);
+}
+
+.rule::before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: calc(var(--done) * 100%);
+  height: 3px;
+  background: var(--ink);
+}
+
+.row[data-state="finished"] .rule::before {
+  background: var(--heard);
+}
+
+.row[data-state="finished"] .title {
+  color: var(--ink-2);
+}
+
+.row[data-state="reading"] .status {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.row[data-state="reading"] .rule::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 90px;
+  height: 3px;
+  background: var(--heard);
+  animation: read-in 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes read-in {
+  to {
+    left: calc(100% - 90px);
+  }
+}
+
+/* ---------------------------------------------------------------- the one on the page */
+
+/* It joins the page it is shown on. */
+.row[data-shown="true"] {
+  z-index: 1;
+  background: var(--page);
+}
+
+.row[data-shown="true"]::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 1px;
+  background: var(--hair);
+}
+
+.row[data-shown="true"] .rule {
+  margin: 0;
+}
+
+.row[data-shown="true"] .rule::before {
+  left: var(--gutter);
+  width: calc(var(--done) * (100% - var(--gutter) - var(--column-end)));
+}
+
+.row[data-shown="true"][data-state="reading"] .rule::after {
+  animation-name: read-in-shown;
+}
+
+@keyframes read-in-shown {
+  from {
+    left: var(--gutter);
+  }
+
+  to {
+    left: calc(100% - var(--column-end) - 90px);
+  }
+}
+
+/* ---------------------------------------------------------------- what can be done with it */
+
+.more {
+  position: absolute;
+  top: 6px;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 40px;
+  color: var(--ink-2);
+  font-size: 1.125rem;
+}
+
+.more:hover,
+.more[aria-expanded="true"] {
+  color: var(--ink);
+}
+
+.more:focus-visible {
+  outline-offset: -3px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 2px var(--column-end) 16px var(--gutter);
+}
+
+.rename {
+  padding: 2px 0 0 0;
+}
+
+.rename > label,
+.rename > div:not(.actions) {
+  margin: 0 var(--column-end) 0 var(--gutter);
+}
+
+.rename .actions {
+  padding-top: 12px;
+}
+
+.row[data-state="failed"] .main {
+  padding-bottom: 9px;
+}
+
+.problem {
+  padding: 0 var(--column-end) 16px var(--gutter);
+}
+
+@media (max-width: 760px) {
+  .main {
+    padding-block: 16px 15px;
+  }
+
+  /* The dots take the end of the row, wide enough for a thumb. */
+  a.main {
+    padding-right: 48px;
+  }
+
+  .length,
+  .from,
+  .status {
+    font-size: 0.9375rem;
+  }
+
+  .more {
+    top: 4px;
+    width: 48px;
+    height: 48px;
+    font-size: 1.375rem;
+  }
+
+  .disc {
+    top: 18px;
+    left: 11px;
+  }
+
+  /* One region shows at a time, so there is no page beside it to join. */
+  .row[data-shown="true"] {
+    background: none;
+  }
+
+  .row[data-shown="true"]::before {
+    display: none;
+  }
+
+  .row[data-shown="true"] .rule {
+    margin: 0 var(--column-end) 0 var(--gutter);
+  }
+
+  .row[data-shown="true"] .rule::before {
+    left: 0;
+    width: calc(var(--done) * 100%);
+  }
+
+  .row[data-shown="true"][data-state="reading"] .rule::after {
+    animation-name: read-in;
+  }
+}
+
+@media (forced-colors: active) {
+  .rule::before {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .row[data-shown="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

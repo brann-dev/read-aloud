@@ -4,12 +4,14 @@ export type KeyAction =
   | "forward"
   | "back-paragraph"
   | "forward-paragraph"
+  | "faster"
+  | "slower"
   | "larger"
   | "smaller"
   | "leave";
 
 /** What has the focus, as far as the keys care. */
-export type Focus = "field" | "choice" | "button" | "page";
+export type Focus = "question" | "field" | "choice" | "button" | "page";
 
 export type KeyPress = {
   key: string;
@@ -22,6 +24,8 @@ export type KeyPress = {
 };
 
 export function focusOf(target: EventTarget | null): Focus {
+  // Wherever the focus is: a press beside the buttons of the question takes it out of them.
+  if (document.querySelector("dialog[open]") !== null) return "question";
   if (!(target instanceof Element)) return "page";
   if (target.closest("input[type=radio]") !== null) return "choice";
   if (target.closest("input, textarea, select, [contenteditable]") !== null) return "field";
@@ -30,11 +34,12 @@ export function focusOf(target: EventTarget | null): Focus {
 }
 
 /**
- * What a key does in the player, or null when it is not the player's to take: a button
- * answers Space itself, a list of choices answers the arrows, and Alt belongs to the window.
+ * What a key does, or null when it is not ours to take: a button answers Space itself, a list
+ * of choices answers the arrows, a question that has to be answered first answers everything,
+ * and Alt belongs to the window.
  */
 export function keyAction(press: KeyPress, focus: Focus): KeyAction | null {
-  if (press.alt || focus === "field") return null;
+  if (press.alt || focus === "field" || focus === "question") return null;
   if (press.command) return sizeAction(press.key);
   if (press.repeat) return null;
   switch (press.key) {
@@ -46,6 +51,10 @@ export function keyAction(press: KeyPress, focus: Focus): KeyAction | null {
     case "ArrowRight":
       if (focus === "choice") return null;
       return press.shift ? "forward-paragraph" : "forward";
+    case "ArrowUp":
+      return focus === "choice" ? null : "faster";
+    case "ArrowDown":
+      return focus === "choice" ? null : "slower";
     case "Escape":
       return "leave";
     default:

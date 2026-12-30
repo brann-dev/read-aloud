@@ -45,6 +45,22 @@ describe("times", () => {
   });
 });
 
+describe("where something is from", () => {
+  const from = words.library.from;
+
+  test("a site by its name, a file by its kind and who wrote it", () => {
+    expect(from({ kind: "web", source: "seriouseats.com", author: "Someone" })).toBe("seriouseats.com");
+    expect(from({ kind: "epub", source: "mm.epub", author: "George Eliot" })).toBe("EPUB, George Eliot");
+    expect(from({ kind: "pdf", source: "lease.pdf", author: null })).toBe("PDF");
+    expect(from({ kind: "pasted", source: null, author: null })).toBe("Pasted text");
+  });
+
+  test("the short story is from the app", () => {
+    expect(from({ kind: "text", source: "Read Aloud", author: null })).toBe("Read Aloud");
+    expect(from({ kind: "text", source: "notes.txt", author: null })).toBe("Text");
+  });
+});
+
 describe("problems", () => {
   test("every kind has words, and none of them says how the app is made", () => {
     const kinds = [
@@ -58,6 +74,12 @@ describe("problems", () => {
       expect(said).toMatch(/^[A-Z].*\.$/);
       expect(said).not.toMatch(/model|inference|gpu|error/i);
     }
+  });
+
+  test("of the library as a whole say what may be lost, not what it is about the voices", () => {
+    expect(words.library.problem("no-space")).not.toContain("voices");
+    expect(words.library.problem("other")).toContain("may be gone");
+    expect(words.library.problem("library-newer")).toBe(words.problem("library-newer", null));
   });
 
   test("a full disk names the space needed, when that is known", () => {

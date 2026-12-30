@@ -1,0 +1,73 @@
+/* The list may be longer than the window, and the button under it is always to be seen. */
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 34px 32px 28px;
+}
+
+.head h1 {
+  font-size: var(--t-talk);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+
+.head p {
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: var(--t-lede);
+}
+
+.form {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.voices {
+  --choice-side: 4px;
+
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin: 16px 0 22px;
+}
+
+.end {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding: 22px 20px 20px;
+  }
+
+  .head p {
+    margin-top: 4px;
+    font-size: var(--t-control);
+  }
+
+  .form,
+  .voices {
+    flex: 1;
+  }
+
+  .voices {
+    margin: 14px 0 18px;
+  }
+
+  .end button {
+    width: 100%;
+  }
+}

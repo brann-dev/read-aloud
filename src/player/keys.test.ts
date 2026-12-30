@@ -18,6 +18,8 @@ test("the keys of the player", () => {
   expect(keyAction(press("ArrowRight"), "page")).toBe("forward");
   expect(keyAction(press("ArrowLeft", { shift: true }), "page")).toBe("back-paragraph");
   expect(keyAction(press("ArrowRight", { shift: true }), "page")).toBe("forward-paragraph");
+  expect(keyAction(press("ArrowUp"), "page")).toBe("faster");
+  expect(keyAction(press("ArrowDown"), "page")).toBe("slower");
   expect(keyAction(press("Escape"), "page")).toBe("leave");
   expect(keyAction(press("a"), "page")).toBeNull();
 });
@@ -38,12 +40,19 @@ describe("what has the focus comes first", () => {
   test("a list of choices has the arrows and Space", () => {
     expect(keyAction(press("ArrowRight"), "choice")).toBeNull();
     expect(keyAction(press("ArrowLeft"), "choice")).toBeNull();
+    expect(keyAction(press("ArrowUp"), "choice")).toBeNull();
+    expect(keyAction(press("ArrowDown"), "choice")).toBeNull();
     expect(keyAction(press(" "), "choice")).toBeNull();
   });
 
   test("a text field has everything", () => {
     for (const key of [" ", "ArrowLeft", "Escape"]) expect(keyAction(press(key), "field")).toBeNull();
   });
+});
+
+test("nothing moves while a question waits for its answer", () => {
+  for (const key of [" ", "ArrowLeft", "Escape"]) expect(keyAction(press(key), "question")).toBeNull();
+  expect(keyAction(press("+", { command: true }), "question")).toBeNull();
 });
 
 test("a key held down acts once, and Alt belongs to the window", () => {

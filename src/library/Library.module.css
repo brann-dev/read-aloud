@@ -1,0 +1,149 @@
+.library {
+  position: relative;
+  display: flex;
+  grid-area: library;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.library::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 1px;
+  background: var(--hair);
+}
+
+.head {
+  display: grid;
+  flex: none;
+  gap: 16px;
+  padding: 22px var(--column-end) 14px var(--gutter);
+}
+
+.head .add {
+  width: 100%;
+  min-height: 48px;
+  border-color: var(--ink);
+  background: var(--page);
+  font-size: var(--t-control);
+}
+
+.head .add:hover {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+.hint {
+  margin-top: -8px;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  text-align: center;
+}
+
+.problem {
+  display: flex;
+  flex: none;
+  gap: 9px;
+  padding: 4px var(--column-end) 14px var(--gutter);
+  font-size: var(--t-source);
+}
+
+.problem > svg {
+  margin-top: 2px;
+  font-size: 1.1875rem;
+}
+
+.problem > div {
+  min-width: 0;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  mask-image: linear-gradient(#000 calc(100% - 40px), transparent calc(100% - 10px));
+  scrollbar-width: none;
+}
+
+.rows {
+  padding-bottom: 24px;
+}
+
+/* A file is held over the window: this is where it will go. */
+:global([data-held="true"]) .rows {
+  padding-top: 104px;
+}
+
+.blank {
+  padding: 14px var(--column-end) 0 var(--gutter);
+}
+
+.blank p {
+  padding-bottom: 14px;
+  color: var(--ink-2);
+}
+
+.blank i {
+  display: block;
+  height: 78px;
+  border-top: 1px solid var(--hair);
+}
+
+.settings {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 48px;
+  margin-right: 1px;
+  padding: 0 var(--column-end) 0 var(--gutter);
+  border-top: 1px solid var(--hair);
+}
+
+.settings:hover {
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+}
+
+.settings:focus-visible {
+  outline-offset: -4px;
+}
+
+.settings[aria-current] {
+  background: var(--page);
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .library {
+    grid-area: pane;
+  }
+
+  .library::after {
+    display: none;
+  }
+
+  .head {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 14px 16px 12px;
+  }
+
+  .head .add {
+    width: auto;
+    padding-inline: 20px 24px;
+  }
+
+  .hint {
+    display: none;
+  }
+
+  /* The words over the window need the room. */
+  :global([data-held="true"]) .rows {
+    visibility: hidden;
+  }
+
+  .settings {
+    margin-right: 0;
+  }
+}

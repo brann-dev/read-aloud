@@ -1,4 +1,6 @@
 /** The library of the made-up backend: kept in memory, and read in after a moment. */
+import { deskShelf } from "./fakeDesk";
+import type { DeskState } from "./fakeDesk";
 import { observable } from "./fakeState";
 import { splitText, titleOf } from "./fakeText";
 import type { Document, Entry, Library, Place, Problem, Progress, Sentence } from "./types";
@@ -21,6 +23,8 @@ type FailureKind = (typeof READING_FAILURES)[keyof typeof READING_FAILURES];
 export type LibraryOptions = {
   /** There is something of every sort in it from the start. */
   filled: boolean;
+  /** The library of the wireframes is in it from the start. */
+  desk: DeskState | null;
   slow: boolean;
   readingFails: FailureKind | null;
 };
@@ -33,7 +37,7 @@ type Chapter = {
 };
 
 /** An entry without what follows from its chapters and its place. */
-type Kept = Pick<Entry, "id" | "title" | "kind" | "source" | "author" | "addedAt"> & {
+export type Kept = Pick<Entry, "id" | "title" | "kind" | "source" | "author" | "addedAt"> & {
   chapters: Chapter[];
   state: "reading" | "ready" | Problem;
   place: Place | null;
@@ -77,16 +81,18 @@ After three years she was right more often than the radio.`,
   ],
 ];
 
-export function createLibrary({ filled, slow, readingFails }: LibraryOptions) {
+export function createLibrary({ filled, desk, slow, readingFails }: LibraryOptions) {
   let lastId = 0;
   /** The first is the one opened or added last. */
   let kept: Kept[] = [];
   if (filled) fill();
+  if (desk !== null) for (const entry of deskShelf(desk)) add(entry);
   const library = observable<Library>(list());
 
   function list(): Library {
     const lastOpened = kept.find(({ opened }) => opened)?.id ?? null;
-    return { entries: kept.map(entryOf), lastOpened, problem: null };
+    const damaged = desk === "desk-damaged" ? problem("library-damaged", "made up") : null;
+    return { entries: kept.map(entryOf), lastOpened, problem: damaged };
   }
 
   function add(entry: Partial<Kept> & Pick<Kept, "title" | "kind">): Kept {

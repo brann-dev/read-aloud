@@ -4,17 +4,16 @@ Turns text into narrated audio on your own computer, with the words lit as they 
 spoken. No account, no cloud, nothing leaves the device. Windows, macOS and Linux.
 
 It is being built. What works today: paste a text and hear it, with the sentence and the
-word marked as they are spoken; pause, jump to any sentence, change the voice. The voices
-(99 MB) download on first start. Built behind the screens, and waiting for the new ones,
-which are in progress on a branch: a library that keeps every text with the place you were
-at; files (EPUB, PDF, Word, Markdown, plain text) and links read into it; the speed of
-reading; samples of the voices; a sleep timer.
+word marked as they are spoken; pause, jump to any sentence, change the voice and the speed.
+The library, the text and the player are on the screen together: a library that keeps every
+text with the place you were at; files (EPUB, PDF, Word, Markdown, plain text) and links read
+into it; samples of the voices; a sleep timer. The voices (99 MB) download on first start.
 
 | Milestone | |
 | --- | --- |
 | 1. Paste text, hear it, from installers built by CI | built; each installer is installed and tried by the Build workflow, and is in its run to download |
-| 2. Library, voice picker with samples, the whole first-run flow | built behind the screens, with the speed of reading and the sleep timer; the screens are in progress on a branch |
-| 3. EPUB and web articles | built behind the screens; the screens are in progress on the same branch |
+| 2. Library, voice picker with samples, the whole first-run flow | built, with the speed of reading and the sleep timer |
+| 3. EPUB and web articles | built |
 | 4. Listening on a phone | not started |
 | 5. PDF and Word, auto-update, export | PDF and Word are read in like the others; auto-update and export are not started |
 
@@ -31,7 +30,7 @@ or newer. On Linux also what Tauri builds against (`webkit2gtk-4.1`, `libayatana
 | `npm ci` | The packages for the screens, from the lockfile, no install scripts run. |
 | `node scripts/fetch-onnxruntime.mjs` | ONNX Runtime for this computer, once (checked against a pinned SHA-256). |
 | `npm run tauri dev` | The app from its sources, reloading as they change. |
-| `npm run dev` | The screens alone in a browser at `127.0.0.1:1420`, on a made-up backend. `?fake=` in the address forces a state: `ready`, `slow`, `offline`, `interrupted`, `no-space`, `damaged`, `other`, `no-speakers`, `library` (something of every sort in it), a reason why files and links cannot be read in (`src/backend/fake.ts` lists them), or several with commas. |
+| `npm run dev` | The screens alone in a browser at `127.0.0.1:1420`, on a made-up backend. `?fake=` in the address forces a state: `ready`, `slow`, `offline`, `interrupted`, `no-space`, `damaged`, `other`, `no-speakers`, `library` (something of every sort in it), `desk` (the library of the wireframes), a reason why files and links cannot be read in (`src/backend/fake.ts` lists them), or several with commas. |
 | `npm run tauri build` | The installer for this system, in `target/release/bundle`. `-- --no-bundle` for the program alone. |
 | `npm run check` | Typecheck and tests of the screens. |
 | `read-aloud --check FILE` | The built app tries itself as a first run goes (its page comes up, it downloads its voices, it plays a sentence **aloud**), writes what it found to FILE and ends with 0 if all of it worked. The Build workflow does this with each installer it has just installed. |
@@ -50,6 +49,8 @@ The core without a window, `cargo run --release -p readaloud-cli --` and then:
 
 On Linux with PipeWire, `scripts/dev/hidden-app.sh` runs the built app in a display of
 its own with its sound going to a file: for trying it without seeing or hearing it.
+`scripts/dev/shots.sh FOLDER` takes pictures of the screens in every state, light and dark, as
+wide as a window and as a phone, from a running `npm run dev` (its address in `APP`).
 
 ## What is where
 
