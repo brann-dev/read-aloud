@@ -59,6 +59,12 @@ export function Settings() {
             )}
             <p className={styles.promise}>{words.settings.stays}</p>
             <p className={styles.promise}>{words.settings.goesOnline}</p>
+            <p className={styles.promise}>{words.settings.madeOf}</p>
+            <p>
+              <Link className="button" to="/licences">
+                {words.settings.licences}
+              </Link>
+            </p>
           </Part>
         </div>
       </div>

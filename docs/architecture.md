@@ -225,6 +225,19 @@ commands (`capabilities/`): it can ask for a look and for the restart, and nothi
   `bundle.createUpdaterArtifacts` in a file of its own (`tauri.updates.conf.json`): with it on,
   Tauri refuses to pack without the key.
 
+## The licences
+
+`src-tauri/resources/licences.txt` has the licence of the app, of LAME, of the voices and other data, and
+of every package, with the texts and copyright lines that the packages carry, each text once. It is
+made by `scripts/notices.mjs` and kept in the repository: so it is the same in the installers of
+all systems, and a change in it is seen like any other. CI fails when it is out of date, and when a
+package has no text.
+
+- **In the installers** it is beside the app's other files (`resources/licences.txt`), and on Linux
+  also where Debian looks for it, `/usr/share/doc/read-aloud/copyright`, in the `.deb` and in the AppImage.
+- **In the app** the command `licences` puts ONNX Runtime's own two files behind it, and the page shows
+  the whole as text, on a phone too.
+
 ## The voices on disk
 
 Downloaded on first run from a pinned commit on Hugging Face (`core::models`): each file

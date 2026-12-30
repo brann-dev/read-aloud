@@ -165,3 +165,7 @@ it while they are listening.
 | Anything else | "Could not check just now. Try again later." |
 
 On a phone there is none of this: what it shows comes from the computer.
+
+**Under it**, in three short paragraphs: what stays on the computer; the three times the app goes
+online; that it is free software and has LAME in it. Then **Licences**, a page with one long text to
+scroll, also by the arrow keys once it has the focus. Escape and **Back to Settings** lead back.

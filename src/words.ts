@@ -275,9 +275,14 @@ export const words = {
       const where = here === "phone" ? "on your computer and this phone" : "on this computer";
       return `What you add and what you listen to stays ${where}. Read Aloud reports nothing about you or your documents to anybody.`;
     },
+    madeOf:
+      "Read Aloud is free software under the Apache License 2.0. It writes MP3 files with LAME, under the GNU Lesser General Public License.",
+    licences: "Licences",
+    licencesLede: "Everything Read Aloud is made of, and the terms it comes with.",
+    toSettings: "Back to Settings",
     get goesOnline() {
       const who = here === "phone" ? "The computer" : "It";
-      return `${who} goes online for three things only: to fetch the voices, once; to fetch a page when you add its link; and, once a day at most, to see whether there is a newer version of itself, and fetch it.`;
+      return `${who} goes online for three things only: to fetch the voices, once; to fetch a page when you add its link; and, once a day at most, to see whether there is a newer version of Read Aloud, and fetch it.`;
     },
   },
 

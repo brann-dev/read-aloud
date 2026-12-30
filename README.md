@@ -39,7 +39,8 @@ or newer. On Linux also what Tauri builds against (`webkit2gtk-4.1`, `libayatana
 | `read-aloud --check FILE` | The built app tries itself as a first run goes (its page comes up, it downloads its voices, it plays a sentence **aloud**), writes what it found to FILE and ends with 0 if all of it worked. The Build workflow does this with each installer it has just installed. |
 | `cargo test --workspace` | The Rust tests. They need neither the voices nor a sound device. |
 | `node scripts/make-samples.mjs` | Makes the voices' samples that come with the app again (`src-tauri/resources/samples`): after a change to how the engine speaks. Files only, nothing is played. |
-| `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check`, `node scripts/check-licences.mjs` | What CI also runs. |
+| `node scripts/notices.mjs` | Writes `src-tauri/resources/licences.txt` again, the licences that every installer carries and the app shows: **after any change of a dependency**. |
+| `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check`, `node scripts/check-licences.mjs`, `node scripts/notices.mjs --check` | What CI also runs. |
 
 ### Giving out a version
 
@@ -84,11 +85,12 @@ wide as a window and as a phone, from a running `npm run dev` (its address in `A
 | `crates/ingest` | Files and web pages into text to read: plain text, Markdown, EPUB, Word, PDF, web articles. |
 | `crates/export` | Narration written to MP3 files: names, tags, carrying on where it stopped. Not yet called by the app. |
 | `crates/cli` | `readaloud`, the core and the player on the command line. |
-| `scripts/` | What a build fetches and checks; `latest-json.mjs` writes the file by which the apps find a new version; `bench/` for the engine comparison. |
+| `scripts/` | What a build fetches and checks; `latest-json.mjs` writes the file by which the apps find a new version; `notices/` has the licence texts that packages leave out; `bench/` for the engine comparison. |
 | `.github/workflows/` | `check.yml` on every push; `build.yml` builds the three installers when asked, or for a `v` tag. |
 
 More: [how it is put together](docs/architecture.md), [what it is built from](docs/dependencies.md), [what goes online](docs/privacy.md),
 what was measured ([the engines](docs/results/speech-engines.md), [the installers](docs/results/installers.md)), [what is open](docs/open-items.md),
 [the flows](docs/ux/flows.md) and [wireframes](docs/ux/wireframes/).
 
-Licence: Apache-2.0.
+Licence: Apache-2.0. The app has LAME in it, under the LGPL: [what that asks of a copy that is passed
+on](docs/dependencies.md#lame-and-the-lgpl).

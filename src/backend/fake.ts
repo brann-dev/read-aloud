@@ -49,6 +49,18 @@ export type FakeOptions = LibraryOptions &
 const TOTAL_BYTES = 99_000_000;
 const DOWNLOAD_TICK_MS = 100;
 
+/** As long as the real one is, so that the page is seen to bear it. */
+const LICENCES = `${"=".repeat(40)}
+Read Aloud, and what it is made of
+${"=".repeat(40)}
+
+Read Aloud is free software under the Apache License, version 2.0. This text is made up:
+<b>it is no markup</b>, and stays as it is written.
+
+${"Permission is hereby granted, free of charge, to any person obtaining a copy of this software.\n".repeat(11_000)}
+The end of the licences.
+`;
+
 const VOICES: Voice[] = [
   { id: "af_heart", name: "Heart", accent: "american", speaker: "woman" },
   { id: "bf_emma", name: "Emma", accent: "british", speaker: "woman" },
@@ -138,6 +150,8 @@ export function createFakeBackend(options: FakeOptions): Backend {
 
     phones: options.phone ? null : createPhoneDoor(options),
     updates: options.phone ? null : createUpdater(options),
+
+    licences: async () => LICENCES,
   };
 }
 

@@ -6,7 +6,7 @@ The app says it under Settings, About:
 > or your documents to anybody.
 >
 > It goes online for three things only: to fetch the voices, once; to fetch a page when you add its
-> link; and, once a day at most, to see whether there is a newer version of itself, and fetch it.
+> link; and, once a day at most, to see whether there is a newer version of Read Aloud, and fetch it.
 
 `src/words.ts` has the same words, and a test holds the two together.
 

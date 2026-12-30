@@ -374,6 +374,9 @@ export interface Backend {
 
   /** Null on a phone: what it shows comes from the computer. */
   readonly updates: Updater | null;
+
+  /** The licences of everything the app is made of: about a megabyte of plain text. */
+  licences(): Promise<string>;
 }
 
 /**
@@ -415,6 +418,7 @@ export interface Backend {
  * | updates.look  | `look_for_update` |                                        |
  * | updates.restart | `restart_to_update` |                                    |
  * | updates.openPage | `open_update_page` |                                    |
+ * | licences      | `licences`        |                                        |
  *
  * A file is sent as the raw body of the call, since as JSON every byte would be a number
  * written out, and a body that comes as JSON is refused. Its name goes in the header,

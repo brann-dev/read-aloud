@@ -101,5 +101,7 @@ export function createTauriBackend(): Backend {
       restart: () => invoke<void>("restart_to_update"),
       openPage: () => invoke<void>("open_update_page"),
     },
+
+    licences: () => invoke<string>("licences"),
   };
 }

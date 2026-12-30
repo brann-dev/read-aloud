@@ -193,6 +193,11 @@ fn forget_phone(phones: State<'_, Arc<Phones>>, id: PhoneId) -> Result<(), Probl
     phones.forget(id)
 }
 
+#[tauri::command(async)]
+fn licences(session: Held<'_>) -> Result<String, Problem> {
+    session.licences()
+}
+
 #[tauri::command]
 fn updates(updates: State<'_, Arc<Updates>>) -> contract::Updates {
     updates.state()
@@ -237,6 +242,10 @@ fn places(app: &AppHandle, checking: bool) -> Result<Places, tauri::Error> {
         },
         runtime,
         samples: resources.join("samples"),
+        // ONNX Runtime comes with its own, which are as long again.
+        licences: ["licences.txt", "onnxruntime/LICENSE.txt", "onnxruntime/ThirdPartyNotices.txt"]
+            .map(|file| resources.join(file))
+            .to_vec(),
         settings: paths.app_config_dir()?.join("settings.json"),
         waiting: paths.app_cache_dir()?.join("waiting"),
     })
@@ -346,7 +355,8 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         updates,
         look_for_update,
         restart_to_update,
-        open_update_page
+        open_update_page,
+        licences
     ]
 }
 

@@ -35,6 +35,7 @@ export const keys = {
   sleepTimer: ["sleep-timer"],
   phones: ["phones"],
   updates: ["updates"],
+  licences: ["licences"],
 } as const;
 
 export function createQueryClient(): QueryClient {
@@ -148,6 +149,10 @@ export function updatesQuery(updater: Updater) {
     queryKey: keys.updates,
     queryFn: async (context): Promise<Updates> => newest(context, await updater.state()),
   });
+}
+
+export function licencesQuery(backend: Backend) {
+  return queryOptions({ queryKey: keys.licences, queryFn: () => backend.licences() });
 }
 
 export function voicesQuery(backend: Backend) {

@@ -42,7 +42,7 @@ export function CheckForUpdates({ updater }: { updater: Updater }) {
             {words.updates.check}
           </button>
           {problem === null ? (
-            <p>{answer(newer)}</p>
+            newer.state !== "unknown" && <p>{answer(newer)}</p>
           ) : (
             <ProblemText problem={problem} says={words.updates.problem(problem.kind)} />
           )}

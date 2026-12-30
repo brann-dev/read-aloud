@@ -230,6 +230,12 @@ const STATES = {
     await page.see(/American woman/);
     await page.scrollDown();
   }],
+  licences: ["desk", async (page) => {
+    await page.go("#/settings");
+    await page.press("Licences");
+    await page.see(/made up/);
+  }],
+  "phone-about": ["desk,phone", (page) => about(page)],
   "update-ready": ["desk,update", async (page) => {
     await listenTo(page, MIDDLEMARCH);
     if (page.narrow) await page.go("#/library");

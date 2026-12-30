@@ -249,10 +249,17 @@ jobs:
       # release that has been published: a draft is found by nobody.
       - name: latest.json, by which the installed apps find this version
         run: node scripts/latest-json.mjs installers "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
+      - name: The source of LAME, which its licence wants beside the installers
+        run: node scripts/lame-source.mjs installers
       - name: A draft release with the installers, for a person to look at and publish
         env:
           GH_TOKEN: ${{ github.token }}
+          # Put before what GitHub writes by itself. The LGPL asks for the way to LAME's source.
+          NOTES: |
+            To install it, take the file for your computer: `-setup.exe` for Windows, `.dmg` for a Mac with Apple silicon, `.deb` for Debian, Ubuntu and Mint, `.AppImage` for any other Linux. [What each system asks](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/install.md). An app that is installed already finds this version by itself.
+
+            Read Aloud uses [LAME](https://lame.sourceforge.io/) under the GNU Lesser General Public License. Its source is in the two files whose names begin with `lame-source`, and all other source in "Source code" below. [How to build the app with a changed LAME](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/dependencies.md#lame-and-the-lgpl).
         run: |
           # The signatures are in latest.json.
           rm -f installers/*.sig
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME" --generate-notes installers/*
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME" --generate-notes --notes "$NOTES" installers/*

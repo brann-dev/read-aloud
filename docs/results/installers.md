@@ -33,6 +33,7 @@ server on the same computer.
 | 0.2.0, signed with another key | Fetched, refused, thrown away. The app and its file stayed as they were. |
 | 0.0.9 with its right signature, announced as 0.2.0 | Fetched, refused, thrown away. |
 | 0.0.9, announced as 0.0.9 | Not fetched: "You have the newest version." |
+| 0.2.0, to the program out of the `.deb` (unpacked, not installed) | Asked, fetched nothing, said that it is out; **Get it** called the system's browser with the page's address. |
 | No server | Nothing on the screen; only Settings say that nobody was reached. |
 
 What the server was sent is in [privacy.md](../privacy.md), header by header.

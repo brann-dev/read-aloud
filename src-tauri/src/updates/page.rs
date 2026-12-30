@@ -1,7 +1,9 @@
 //! The page with the installers, in the person's own browser.
 
 use std::io;
-use std::process::{Command, Stdio};
+#[cfg(target_os = "linux")]
+use std::process::Command;
+use std::process::Stdio;
 
 use crate::contract::Problem;
 
