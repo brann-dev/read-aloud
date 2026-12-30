@@ -24,6 +24,7 @@ use readaloud_word_times::WordTimes;
 
 use self::model::{Heard, Model, More};
 use super::stretch::Stretch;
+use crate::pauses;
 use crate::runtime;
 use crate::speech::kokoro::Fallbacks;
 use crate::speech::kokoro::phonemes::{Phonemizer, Written};
@@ -31,10 +32,6 @@ use crate::speech::{
     Accent, OwnWords, Piece, Speaker, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice,
     WordTiming, speak_unless_stopped,
 };
-
-/// The silence kept around a sentence, as with Kokoro: two in a row are 0.4 s apart. At normal speed.
-const SILENCE_BEFORE_MS: u32 = 100;
-const SILENCE_AFTER_MS: u32 = 300;
 
 /// Of the time that somebody waits, so much goes to speaking, and the rest to finding the words.
 const SPEAKING: f64 = 0.85;
@@ -116,6 +113,9 @@ impl Phonon {
     /// processor threads one sentence may use, unless [`use_threads`] has said so before.
     pub fn load(files: &PhononFiles, fallbacks: Fallbacks, threads: usize) -> Result<Self, SpeechError> {
         use_threads(threads);
+        // The runtime would keep a second copy of the weights for each thread that has spoken, as long as
+        // that thread is there: up to 256 MB, also of an engine that was closed. Without, it takes 6% longer.
+        xn_gemm::packed_cache::set_budget_mb(0);
         let failed = |reason: String| SpeechError::ModelFile { path: files.model.clone(), reason };
         let model = Model::open(&files.config, &files.tokenizer, &files.model).map_err(failed)?;
         let has_file = |voice: &Voice| voice_file(&files.voices, &voice.id).is_file();
@@ -368,7 +368,10 @@ impl Spoken<'_> {
         self.given.heard += utterance.samples.len();
         self.given.made = cut;
         let silence = |is_end: bool, ms: u32| if is_end { self.speed.shorten(ms) } else { u32::MAX };
-        utterance.trim_silence(silence(is_first, SILENCE_BEFORE_MS), silence(self.over, SILENCE_AFTER_MS));
+        utterance.trim_silence(silence(is_first, pauses::BEFORE_MS), silence(self.over, pauses::AFTER_MS));
+        if self.over {
+            utterance.fill_quiet_after(self.speed.shorten(pauses::AFTER_MS));
+        }
         utterance.louder(self.gain);
         utterance
     }
@@ -433,7 +436,7 @@ mod tests {
     }
 
     /// What Phonon is handed for some hundred sentences, in one number.
-    const DIGEST: &str = "b6596b70556dcdba";
+    const DIGEST: &str = "76ead3b3cc58d167";
 
     #[test]
     fn another_text_that_is_handed_over_has_another_number() {
@@ -445,7 +448,9 @@ mod tests {
             "On 14 March 1849 it cost $12,500, or 50% of \u{a3}2.75; the 1980s were \u{2014} well \u{2014} 3.5 times worse.",
             "\u{201c}Dr. Shaw\u{2019}s from St. Louis,\u{201d} said Mr. Hill, \u{201c}isn\u{2019}t he?\u{201d} (Louis XIV.)",
         ];
-        for sentence in sentences.chain(numbers) {
+        let names = include_str!("../kokoro/respelled.txt").lines().filter(|line| !line.starts_with('#'));
+        let names = names.filter_map(|line| line.split('\t').next());
+        for sentence in sentences.chain(numbers).chain(names) {
             for accent in [Accent::American, Accent::British] {
                 hash.update(spoken(&phonemizer.write(&sentence.replace('*', ""), accent, &[]).unwrap().text));
                 hash.update("\n");

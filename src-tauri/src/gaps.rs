@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use readaloud_core::kept::{Keeping, Kept};
+use readaloud_core::levels::{self, Given, sensible_threads};
 use readaloud_core::speech::{
     OwnWords, Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, speak_unless_stopped,
 };
@@ -113,7 +114,7 @@ struct Heard {
 }
 
 /// At the computer.
-fn played(document: &library::Document, engine: Arc<Tone>, speed: Speed) -> Heard {
+fn played(document: &library::Document, engine: Arc<dyn SpeechEngine>, voice: &str, speed: Speed) -> Heard {
     let opened = Opened::new(document.clone());
     let given = Arc::<Mutex<Vec<f32>>>::default();
     let lengths = Arc::new(Mutex::new(vec![0; opened.lines().len()]));
@@ -123,14 +124,14 @@ fn played(document: &library::Document, engine: Arc<Tone>, speed: Speed) -> Hear
         let recorder = Recorder { silent: Silent::new(1000.0), given: giving.clone() };
         Ok(Box::new(recorder) as Box<dyn Output>)
     };
-    let player = Player::start(speakers, "v".to_string(), move |report: Report<'_>| match report {
+    let player = Player::start(speakers, voice.to_string(), move |report: Report<'_>| match report {
         Report::Status(_, Status::Playing(spoken)) => {
             noting.lock().unwrap()[spoken.sentence] = spoken.duration_ms;
         }
         Report::Status(_, Status::Finished) => drop(tell.send(())),
         _ => {}
     });
-    player.set_engine(engine, "v".to_string());
+    player.set_engine(engine, voice.to_string());
     player.set_speed(speed);
     player.load(opened.lines(), 0);
     player.play(None);
@@ -140,9 +141,15 @@ fn played(document: &library::Document, engine: Arc<Tone>, speed: Speed) -> Hear
 }
 
 /// On a phone: every piece after the other.
-fn listened(document: &library::Document, engine: Arc<Tone>, kept: &Arc<Kept>, speed: Speed) -> Heard {
+fn listened(
+    document: &library::Document,
+    engine: Arc<dyn SpeechEngine>,
+    voice: &str,
+    kept: &Arc<Kept>,
+    speed: Speed,
+) -> Heard {
     let opened = Opened::new(document.clone());
-    let voices = move || Some(engine.clone() as Arc<dyn SpeechEngine>);
+    let voices = move || Some(engine.clone());
     let store = kept.clone();
     let pieces = Pieces::start(
         Box::new(voices),
@@ -152,7 +159,7 @@ fn listened(document: &library::Document, engine: Arc<Tone>, kept: &Arc<Kept>, s
     );
     let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
     let mut heard = Heard { samples: Vec::new(), lengths_ms: Vec::new() };
-    for outline in pieces.list(&opened, "v", speed) {
+    for outline in pieces.list(&opened, voice, speed) {
         let made = runtime
             .block_on(async { tokio::time::timeout(PATIENCE, pieces.piece(1, &outline.id)).await })
             .expect("it comes")
@@ -166,10 +173,15 @@ fn listened(document: &library::Document, engine: Arc<Tone>, kept: &Arc<Kept>, s
 }
 
 /// In the files that are saved: every chapter after the other, as the encoder is given them.
-fn saved(document: &library::Document, engine: Arc<Tone>, kept: &Arc<Kept>) -> Heard {
+fn saved(
+    document: &library::Document,
+    engine: Arc<dyn SpeechEngine>,
+    voice: &str,
+    kept: &Arc<Kept>,
+) -> Heard {
     let book = Book::new(document.clone(), "T".to_string(), None, &OwnWords::default());
     let stop = Stop::default();
-    let speaker = Speaker::new(Keeping::new(engine, kept.clone()), "v", &stop);
+    let speaker = Speaker::new(Keeping::new(engine, kept.clone()), voice, &stop);
     let mut heard = Heard { samples: Vec::new(), lengths_ms: Vec::new() };
     for chapter in 0..book.document.chapters.len() {
         for sentence in book.sound(chapter, &speaker) {
@@ -220,10 +232,10 @@ fn between_two_sentences_it_is_as_quiet_at_the_computer_on_a_phone_and_in_a_save
     let kept = Arc::new(Kept::open(&folder.path().join("speech"), 1 << 30));
     let (document, engine) = (document(), Arc::new(Tone::default()));
     let normal = Speed::NORMAL;
-    let played = played(&document, engine.clone(), normal);
+    let played = played(&document, engine.clone(), "v", normal);
     engine.yes.store(0, Ordering::SeqCst);
-    let listened = listened(&document, engine.clone(), &kept, normal);
-    let saved = saved(&document, engine.clone(), &kept);
+    let listened = listened(&document, engine.clone(), "v", &kept, normal);
+    let saved = saved(&document, engine.clone(), "v", &kept);
 
     for (what, heard) in [("the computer", &played), ("a phone", &listened), ("a file", &saved)] {
         assert_eq!(gaps(&heard.samples), GAPS, "{what}");
@@ -240,8 +252,71 @@ fn at_twice_the_speed_every_gap_is_half_as_long() {
     let kept = Arc::new(Kept::open(&folder.path().join("speech"), 1 << 30));
     let (document, engine) = (document(), Arc::new(Tone::default()));
     let twice = Speed::try_from(2.0).unwrap();
-    assert_eq!(gaps(&played(&document, engine.clone(), twice).samples), GAPS.map(|gap| gap / 2));
-    assert_eq!(gaps(&listened(&document, engine, &kept, twice).samples), GAPS.map(|gap| gap / 2));
+    assert_eq!(gaps(&played(&document, engine.clone(), "v", twice).samples), GAPS.map(|gap| gap / 2));
+    assert_eq!(gaps(&listened(&document, engine, "v", &kept, twice).samples), GAPS.map(|gap| gap / 2));
+}
+
+/// How long it is quiet around the end of each sentence but the last, in milliseconds. A voice is never quite
+/// silent: what it does between two sentences is under this, and so is the end of many a word, which counts
+/// for the gap here.
+fn quiet_between(heard: &Heard) -> Vec<u32> {
+    let is_quiet = |sample: &&f32| sample.abs() < 0.014;
+    let mut end = 0;
+    let ends = heard.lengths_ms.iter().map(|ms| {
+        end += samples_in(*ms);
+        end.min(heard.samples.len())
+    });
+    let ends: Vec<usize> = ends.collect();
+    let around = ends[..ends.len() - 1].iter().map(|&end| {
+        let before = heard.samples[..end].iter().rev().take_while(is_quiet).count();
+        let after = heard.samples[end..].iter().take_while(is_quiet).count();
+        ((before + after) * 1000 / SAMPLE_RATE as usize) as u32
+    });
+    around.collect()
+}
+
+/// With the voices themselves, for what the made-up one takes for granted: that every engine leaves the
+/// same quiet around what it says. Needs the voices of each set that is to be tried:
+/// `READALOUD_MODELS=FOLDER READALOUD_ONNXRUNTIME=FILE cargo test --release -p readaloud-app --lib --
+/// --ignored --nocapture the_voices_of_every_set`
+#[test]
+#[ignore = "needs the voices"]
+fn the_voices_of_every_set_leave_the_same_gaps() {
+    let from = |name: &str| std::path::PathBuf::from(std::env::var(name).expect(name));
+    let (files, library) = (from("READALOUD_MODELS"), from("READALOUD_ONNXRUNTIME"));
+    let (mut document, own_words) = (document(), Arc::default());
+    // Long enough for a phone: a piece that is too short for one gets more quiet at its end.
+    const LONG: &str = "It rose and it fell for as long as anybody could stand there and look at it, and nobody who \
+         had ever stood there could say when it had begun, or whether it would be over before the spring.";
+    let sea = &mut document.chapters[2].text;
+    *sea = sea.replace("It rose.", LONG);
+    let mut tried = 0;
+    for level in levels::all() {
+        let given =
+            Given { files: &files, library: &library, threads: sensible_threads(), own_words: &own_words };
+        let Ok(engine) = (level.open)(&given) else { continue };
+        tried += 1;
+        for speed in [Speed::NORMAL, Speed::try_from(2.0).unwrap()] {
+            let folder = Folder::new("gaps-voices");
+            let kept = Arc::new(Kept::open(&folder.path().join("speech"), 1 << 30));
+            let voice = engine.voices()[0].id.clone();
+            let mut all = vec![
+                ("the computer", played(&document, engine.clone(), &voice, speed)),
+                ("a phone", listened(&document, engine.clone(), &voice, &kept, speed)),
+            ];
+            if speed == Speed::NORMAL {
+                all.push(("a file", saved(&document, engine.clone(), &voice, &kept)));
+            }
+            for (what, heard) in &all {
+                let gaps = quiet_between(heard);
+                println!("{} at {}x, {what}: {gaps:?}", level.id, speed.factor());
+                for (gap, wanted) in gaps.iter().zip(GAPS.map(|gap| speed.shorten(gap))) {
+                    assert!(gap.abs_diff(wanted) <= 100, "{} at {what}: {gaps:?}", level.id);
+                }
+            }
+        }
+    }
+    assert!(tried > 0, "no voices in {}", files.display());
 }
 
 #[test]

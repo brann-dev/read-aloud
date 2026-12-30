@@ -221,6 +221,7 @@ fn plain(sounds: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::respelled::names;
     use super::*;
     use crate::speech::OwnWord;
     use crate::speech::kokoro::phonemes::Phonemizer;
@@ -231,6 +232,35 @@ mod tests {
         let phonemizer = Phonemizer::new(None, None).unwrap();
         for (text, words) in cases {
             assert_eq!(phonemizer.write(text, accent, &own).unwrap().text, *words);
+        }
+    }
+
+    #[test]
+    fn names_that_phonon_gets_wrong_are_in_letters_that_it_gets_right() {
+        check(
+            Accent::American,
+            &[],
+            &[
+                ("Niamh met Enrique at Leigh's.", "Neev met Enreekay at Leigh's."),
+                ("Isla's crepe, touché.", "Eyela's crepe, tooshay."),
+                ("NIAMH was there.", "NIAMH was there."),
+            ],
+        );
+        check(
+            Accent::British,
+            &[("Isla", "is-la")],
+            &[("Leigh saw Isla in Derby.", "Lee saw isla in Dahbee.")],
+        );
+    }
+
+    /// One that is not said there as the list has it would never be found: it would be of no use.
+    #[test]
+    fn every_name_in_the_list_is_said_in_a_sentence_as_the_list_has_it() {
+        let phonemizer = Phonemizer::new(None, None).unwrap();
+        for name in names() {
+            let text = format!("We talked about {} for an hour.", name.word);
+            let written = phonemizer.write(&text, name.accent, &[]).unwrap().text;
+            assert_eq!(written, format!("We talked about {} for an hour.", name.written), "{}", name.word);
         }
     }
 

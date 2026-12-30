@@ -164,6 +164,14 @@ impl Utterance {
         }
     }
 
+    /// Adds what is missing until it is quiet for `ms` at the end, after an engine that stops right
+    /// behind the last word. Audio that is silent throughout is left as it is.
+    pub fn fill_quiet_after(&mut self, ms: u32) {
+        let Some(last) = self.samples.iter().rposition(|sample| sample.abs() >= QUIET) else { return };
+        let length = last + 1 + ms_to_samples(ms, self.sample_rate);
+        self.samples.resize(length.max(self.samples.len()), 0.0);
+    }
+
     /// Makes it louder by `decibels`, or quieter when that is less than 0, and holds what
     /// would then stand out over [`LOUDEST`] down to it.
     pub fn louder(&mut self, decibels: f32) {
@@ -327,6 +335,16 @@ mod tests {
         utterance.trim_silence(100, 250);
         assert_eq!(utterance.duration_ms(), 50 + 1000 + 50);
         assert_eq!(utterance.words[0].start_ms, 50);
+    }
+
+    #[test]
+    fn an_engine_that_stops_short_gets_the_quiet_that_is_left_at_the_end_of_a_sentence() {
+        let mut utterance = padded(50, 1000);
+        utterance.fill_quiet_after(300);
+        assert_eq!(utterance.duration_ms(), 50 + 1000 + 300);
+        assert_eq!(utterance.words, padded(50, 1000).words);
+        utterance.fill_quiet_after(200);
+        assert_eq!(utterance.duration_ms(), 1350, "it only ever adds");
     }
 
     #[test]

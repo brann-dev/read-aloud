@@ -3593,6 +3593,7 @@ dependencies = [
  "unicode-normalization",
  "ureq",
  "xn",
+ "xn-gemm",
 ]
 
 [[package]]

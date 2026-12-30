@@ -20,6 +20,7 @@ sentencex = "0.1"
 # card, no C. Exact versions, since their insides are used and not their one-call interface.
 ptts = { version = "=0.10.2", default-features = false }
 xn = { version = "=0.2.16", default-features = false }
+xn-gemm = { version = "=0.20.2", default-features = false }
 sha2 = "0.10"
 unicode-normalization = "0.1"
 # Downloads over HTTPS, with rustls and its default back end (aws-lc: rustls marks ring as

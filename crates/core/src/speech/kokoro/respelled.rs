@@ -46,16 +46,44 @@ const LIST: &[(&str, &str, &str, &str)] = &[
     ("Mobile", "mObˈil", "mQbˈiːl", "Mobeel"),
 ];
 
+/// Names and words that no dictionary has, in the same way: a word, its accent, its sounds, what to write.
+const NAMES: &str = include_str!("respelled.txt");
+
 /// What to write for a word that is said so. `None` where it stays as it is.
 pub(super) fn respelled(word: &str, sounds: &str, accent: Accent) -> Option<String> {
+    if let Some(owner) = word.strip_suffix("'s").or_else(|| word.strip_suffix('s')?.strip_suffix('\u{2019}'))
+    {
+        let without = ["ᵻz", "ɪz", "z", "s"].iter().filter_map(|end| sounds.strip_suffix(end));
+        let owner = without.filter_map(|sounds| respelled(owner, sounds, accent)).next()?;
+        return Some(format!("{owner}'s"));
+    }
     let small = word.to_lowercase();
-    let is_it = |(known, american, british, _): &&(&str, &str, &str, &str)| {
+    let is_it = |known: &str, said: &str| said == sounds && (known == word || known == small);
+    let two_ways = LIST.iter().find_map(|(known, american, british, written)| {
         let said = if accent == Accent::American { american } else { british };
-        *said == sounds && (*known == word || *known == small)
-    };
-    let (.., written) = LIST.iter().find(is_it)?;
+        is_it(known, said).then_some(*written)
+    });
+    let written = two_ways.or_else(|| {
+        names().find(|name| name.accent == accent && is_it(name.word, name.sounds)).map(|name| name.written)
+    })?;
     let has_capital = word.starts_with(char::is_uppercase);
     let mut letters = written.chars();
     let first = letters.next().map(|first| if has_capital { first.to_ascii_uppercase() } else { first });
     Some(first.into_iter().chain(letters).collect())
+}
+
+pub(super) struct Name {
+    pub(super) word: &'static str,
+    pub(super) accent: Accent,
+    pub(super) sounds: &'static str,
+    pub(super) written: &'static str,
+}
+
+pub(super) fn names() -> impl Iterator<Item = Name> {
+    NAMES.lines().filter(|line| !line.starts_with('#')).filter_map(|line| {
+        let mut parts = line.split('\t');
+        let (word, accent) = (parts.next()?, parts.next()?);
+        let accent = if accent == "en-us" { Accent::American } else { Accent::British };
+        Some(Name { word, accent, sounds: parts.next()?, written: parts.next()? })
+    })
 }
