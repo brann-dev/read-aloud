@@ -4,7 +4,9 @@
 //! the one implementation so far ([`kokoro::Kokoro`]).
 
 pub mod kokoro;
+mod pieces;
 mod speed;
+mod stop;
 
 use std::ops::Range;
 
@@ -13,7 +15,10 @@ use serde::Serialize;
 use crate::loudness::{loudness, peak};
 use crate::runtime::RuntimeError;
 
+pub(crate) use pieces::Whole;
+pub use pieces::{Piece, Speaking, speak_unless_stopped};
 pub use speed::{NoSuchSpeed, Speed};
+pub use stop::Stop;
 
 /// A model that speaks.
 pub trait SpeechEngine: Send + Sync {
@@ -34,6 +39,20 @@ pub trait SpeechEngine: Send + Sync {
     /// and its silences are shorter or longer in the same measure. The words' times are those
     /// of the audio that is returned.
     fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError>;
+
+    /// Begins the same sentence, to be handed over in pieces for somebody who waits to hear it.
+    /// There is at least one piece. Where there was time for all of it at once, that is what
+    /// [`speak`](Self::speak) gives; where there was not, it has a few cuts more.
+    ///
+    /// An engine that does not know how to do this makes all of it here.
+    fn begin<'a>(
+        &'a self,
+        text: &str,
+        voice: &str,
+        speed: Speed,
+    ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
+        Ok(Box::new(Whole(Some(self.speak(text, voice, speed)?))))
+    }
 }
 
 /// A voice of a speech engine.
@@ -75,9 +94,22 @@ pub struct Utterance {
 }
 
 impl Utterance {
+    /// One in which nothing is said yet.
+    pub fn nothing(sample_rate: u32) -> Self {
+        Self { samples: Vec::new(), sample_rate, words: Vec::new(), skipped: Vec::new() }
+    }
+
     /// How long the audio is, in milliseconds.
     pub fn duration_ms(&self) -> u32 {
         samples_to_ms(self.samples.len(), self.sample_rate)
+    }
+
+    /// Adds what is said after it. The words' places are taken to be those in one text.
+    pub fn append(&mut self, next: Self) {
+        let offset_ms = self.duration_ms();
+        self.words.extend(next.words.into_iter().map(|word| word.later(offset_ms)));
+        self.samples.extend_from_slice(&next.samples);
+        self.skipped.extend(next.skipped);
     }
 
     /// Cuts the silence at both ends down to `keep_before_ms` and `keep_after_ms`, and
@@ -183,6 +215,13 @@ pub struct WordTiming {
     pub end_ms: u32,
 }
 
+impl WordTiming {
+    /// The same word, when so much is said before the utterance it is in.
+    pub fn later(self, ms: u32) -> Self {
+        Self { start_ms: self.start_ms + ms, end_ms: self.end_ms + ms, ..self }
+    }
+}
+
 /// Why a sentence could not be spoken.
 #[derive(Debug, thiserror::Error)]
 pub enum SpeechError {
@@ -198,6 +237,8 @@ pub enum SpeechError {
     Phonemes(String),
     #[error("the speech model failed: {0}")]
     Model(String),
+    #[error("it was stopped")]
+    Stopped,
     #[error(transparent)]
     Runtime(#[from] RuntimeError),
 }
@@ -240,6 +281,17 @@ mod tests {
         assert_eq!(utterance.duration_ms(), 100 + 1000 + 250);
         assert_eq!((utterance.words[0].start_ms, utterance.words[0].end_ms), (100, 600));
         assert_eq!((utterance.words[1].start_ms, utterance.words[1].end_ms), (600, 1100));
+    }
+
+    #[test]
+    fn what_is_added_is_said_after_it() {
+        let mut utterance = padded(300, 1000);
+        utterance.skipped.push("Xyzzy".to_string());
+        utterance.append(Utterance { skipped: vec!["Qzxwv".to_string()], ..padded(100, 500) });
+        assert_eq!(utterance.duration_ms(), 1600 + 700);
+        let times: Vec<_> = utterance.words.iter().map(|word| (word.start_ms, word.end_ms)).collect();
+        assert_eq!(times, [(300, 800), (800, 1300), (1700, 1950), (1950, 2200)]);
+        assert_eq!(utterance.skipped, ["Xyzzy", "Qzxwv"]);
     }
 
     #[test]

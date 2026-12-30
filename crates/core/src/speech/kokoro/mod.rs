@@ -5,6 +5,7 @@
 //! are made from.
 
 mod fallback;
+mod pace;
 mod phonemes;
 mod timing;
 mod voices;
@@ -12,21 +13,30 @@ mod voices;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use misaki_rs::Fallback;
-use ort::session::Session;
+use ort::session::{RunOptions, Session};
 use ort::value::Tensor;
 
-use self::phonemes::{Phonemized, Phonemizer};
+use self::pace::Pace;
+use self::phonemes::{BreakKind, Phonemized, Phonemizer, Room};
 use self::voices::{STYLE_WIDTH, VoicePack};
 use crate::runtime::OnnxRuntime;
-use crate::speech::{Accent, Speaker, SpeechEngine, SpeechError, Speed, Utterance, Voice, WordTiming};
+use crate::speech::{
+    Accent, Piece, Speaker, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, WordTiming,
+    speak_unless_stopped,
+};
 
-/// The silence kept around a sentence, and where a long sentence was spoken in two parts.
-/// Two sentences in a row are then 0.4 s apart. These are at normal speed.
+/// The silence kept around a sentence. Two sentences in a row are then 0.4 s apart. These are
+/// at normal speed.
 const SILENCE_BEFORE_MS: u32 = 100;
 const SILENCE_AFTER_MS: u32 = 300;
+/// The silence where a sentence was cut at a comma or the like: as long as Kokoro itself is
+/// quiet there in a sentence that is not cut (docs/results/speech-engines.md).
+const SILENCE_AT_PAUSE_MS: u32 = 400;
+/// And where it was cut between two words: a breath.
 const SILENCE_INSIDE_MS: u32 = 200;
 
 const SAMPLE_RATE: u32 = 24_000;
@@ -90,7 +100,12 @@ pub struct Kokoro {
     phonemizer: Mutex<Phonemizer>,
     voices: Vec<Voice>,
     packs: HashMap<String, VoicePack>,
+    pace: Mutex<Pace>,
 }
+
+/// Said to nobody when the voices are opened, to find out how fast this computer is before
+/// somebody waits for a sentence. It is short: on a slow one it takes most of a second.
+const TRIAL: &str = "One, two, three.";
 
 impl Kokoro {
     /// Opens the model and every catalogue voice found in the voices folder.
@@ -128,13 +143,16 @@ impl Kokoro {
             return Err(SpeechError::NoVoices(files.voices.clone()));
         }
 
-        Ok(Self {
+        let kokoro = Self {
             id: format!("kokoro-82m-v1.0-{}", model_kind(&files.model)),
             session: Mutex::new(session),
             phonemizer: Mutex::new(Phonemizer::new(fallbacks.american, fallbacks.british)?),
             voices,
             packs,
-        })
+            pace: Mutex::new(Pace::default()),
+        };
+        kokoro.speak(TRIAL, &kokoro.voices[0].id, Speed::NORMAL)?;
+        Ok(kokoro)
     }
 
     /// How many threads to give one sentence on this computer: as many as it runs at
@@ -146,7 +164,13 @@ impl Kokoro {
 
     /// The audio, and how many frames of it each token has, the padding token at each end
     /// included.
-    fn run(&self, tokens: &[i64], style: &[f32], speed: Speed) -> Result<(Vec<f32>, Vec<f32>), SpeechError> {
+    fn run(
+        &self,
+        tokens: &[i64],
+        style: &[f32],
+        speed: Speed,
+        stop: &Stop,
+    ) -> Result<(Vec<f32>, Vec<f32>), SpeechError> {
         let failed = |error: ort::Error| SpeechError::Model(error.to_string());
         let mut padded = Vec::with_capacity(tokens.len() + 2);
         padded.push(0);
@@ -154,15 +178,62 @@ impl Kokoro {
         padded.push(0);
         let input_ids = Tensor::from_array(([1, padded.len()], padded)).map_err(failed)?;
         let style = Tensor::from_array(([1, STYLE_WIDTH], style.to_vec())).map_err(failed)?;
-        let speed = Tensor::from_array(([1], vec![speed.factor() as f32])).map_err(failed)?;
+        let factor = Tensor::from_array(([1], vec![speed.factor() as f32])).map_err(failed)?;
+        let inputs = ort::inputs!["input_ids" => input_ids, "style" => style, "speed" => factor];
 
+        // The model stops between two of its steps, which are some milliseconds each.
+        let options = Arc::new(RunOptions::new().map_err(failed)?);
+        let running = options.clone();
+        let interrupt = move || {
+            // If it cannot be stopped, it ends by itself.
+            let _ = running.terminate();
+        };
+
+        // Whoever has waited here for another sentence may not be wanted any more: `stop` is
+        // looked at after that.
         let mut session = self.session.lock().map_err(|_| poisoned())?;
-        let outputs = session
-            .run(ort::inputs!["input_ids" => input_ids, "style" => style, "speed" => speed])
-            .map_err(failed)?;
+        let started = Instant::now();
+        let outputs = match stop.during(interrupt, || session.run_with_options(inputs, &options)) {
+            Some(Ok(outputs)) => outputs,
+            Some(Err(error)) if !stop.is_asked() => return Err(failed(error)),
+            Some(Err(_)) | None => return Err(SpeechError::Stopped),
+        };
+        self.pace().note(tokens.len(), speed, started.elapsed());
         let (_, waveform) = outputs["waveform"].try_extract_tensor::<f32>().map_err(failed)?;
         let (_, durations) = outputs["durations"].try_extract_tensor::<f32>().map_err(failed)?;
         Ok((waveform.to_vec(), durations.iter().copied().map(timing::frames).collect()))
+    }
+
+    fn pace(&self) -> MutexGuard<'_, Pace> {
+        self.pace.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// As much as can be made in this time, and in two fifths more. When nothing of a sentence
+    /// has been heard, a longer wait is better than a wait in the middle of it: its first piece
+    /// is long enough for the next one to be made meanwhile, which may be one that is not cut.
+    fn room(&self, patience: Duration, speed: Speed, is_first: bool) -> Room {
+        let pace = self.pace();
+        let longer = patience.saturating_add(patience / 5 * 2);
+        let (well, at_most) = (pace.sounds_in(patience, speed), pace.sounds_in(longer, speed));
+        let least = if is_first { pace.heard_while_making(phonemes::UNCUT) } else { 0 };
+        Room { least, well, at_most: at_most.max(least / 2 * 3) }
+    }
+
+    fn sentence(&self, text: &str, voice: &str, speed: Speed) -> Result<Sentence<'_>, SpeechError> {
+        let unknown = || SpeechError::UnknownVoice(voice.to_string());
+        let pack = self.packs.get(voice).ok_or_else(unknown)?;
+        let accent = self.voices.iter().find(|known| known.id == voice).ok_or_else(unknown)?.accent;
+        let sounds = self.phonemizer.lock().map_err(|_| poisoned())?.phonemize(text, accent)?;
+        Ok(Sentence {
+            kokoro: self,
+            pack,
+            gain: gain_of(voice),
+            speed,
+            sounds,
+            made: 0,
+            made_ms: 0,
+            over: false,
+        })
     }
 }
 
@@ -180,59 +251,91 @@ impl SpeechEngine for Kokoro {
     }
 
     fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
-        let unknown = || SpeechError::UnknownVoice(voice.to_string());
-        let pack = self.packs.get(voice).ok_or_else(unknown)?;
-        let accent = self.voices.iter().find(|known| known.id == voice).ok_or_else(unknown)?.accent;
-        let spoken: Phonemized = {
-            let phonemizer = self.phonemizer.lock().map_err(|_| poisoned())?;
-            phonemizer.phonemize(text, accent)?
-        };
+        speak_unless_stopped(self, text, voice, speed, &Stop::default())
+    }
 
-        let mut utterance = Utterance {
-            samples: Vec::new(),
-            sample_rate: SAMPLE_RATE,
-            words: Vec::with_capacity(spoken.words.len()),
-            skipped: spoken.skipped.clone(),
-        };
-        let pieces = phonemes::pieces(&spoken);
-        for (number, piece) in pieces.iter().enumerate() {
-            let tokens = &spoken.tokens[piece.clone()];
-            let (samples, durations) = self.run(tokens, pack.style(tokens.len()), speed)?;
-            let words: Vec<_> = spoken.words.iter().filter(|word| inside(&word.tokens, piece)).collect();
-            let spans: Vec<Range<usize>> = words
-                .iter()
-                .map(|word| word.tokens.start - piece.start..word.tokens.end - piece.start)
-                .collect();
-            let times = timing::word_times(&durations, samples.len(), SAMPLE_RATE, &spans);
-            let mut part = Utterance {
-                samples,
-                sample_rate: SAMPLE_RATE,
-                words: (words.iter().zip(times))
-                    .map(|(word, (start_ms, end_ms))| WordTiming {
-                        text: word.text.clone(),
-                        start_ms,
-                        end_ms,
-                    })
-                    .collect(),
-                skipped: Vec::new(),
-            };
-            // Kokoro puts about 0.3 s of silence before what it says and 0.5 s after.
-            // Where a long sentence was cut in two, that would be a pause nobody wrote.
-            let before = if number == 0 { SILENCE_BEFORE_MS } else { SILENCE_INSIDE_MS / 2 };
-            let after = if number + 1 == pieces.len() { SILENCE_AFTER_MS } else { SILENCE_INSIDE_MS / 2 };
-            part.trim_silence(speed.shorten(before), speed.shorten(after));
+    fn begin<'a>(
+        &'a self,
+        text: &str,
+        voice: &str,
+        speed: Speed,
+    ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
+        Ok(Box::new(self.sentence(text, voice, speed)?))
+    }
+}
 
-            let offset_ms = utterance.duration_ms();
-            utterance.words.extend(part.words.into_iter().map(|word| WordTiming {
-                start_ms: offset_ms + word.start_ms,
-                end_ms: offset_ms + word.end_ms,
-                ..word
-            }));
-            utterance.samples.extend_from_slice(&part.samples);
+/// A sentence, spoken as far as it was asked for.
+struct Sentence<'a> {
+    kokoro: &'a Kokoro,
+    pack: &'a VoicePack,
+    gain: f32,
+    speed: Speed,
+    sounds: Phonemized,
+    /// How many of its sounds have been spoken, and how long that took to say.
+    made: usize,
+    made_ms: u32,
+    over: bool,
+}
+
+impl Speaking for Sentence<'_> {
+    fn next(&mut self, patience: Duration, stop: &Stop) -> Result<Option<Piece>, SpeechError> {
+        if self.over {
+            return Ok(None);
         }
-        // Last, and here, so that the reading, the samples and a file all sound the same.
-        utterance.louder(gain_of(voice));
-        Ok(utterance)
+        let all = self.sounds.tokens.len();
+        let is_first = self.made == 0;
+        let room = self.kokoro.room(patience, self.speed, is_first);
+        let sounds = phonemes::next_piece(&self.sounds, self.made, room);
+        let is_last = sounds.end == all;
+        let mut utterance =
+            if sounds.is_empty() { Utterance::nothing(SAMPLE_RATE) } else { self.say(&sounds, stop)? };
+        // Kokoro puts about 0.3 s of silence before what it says and 0.5 s after. Where a
+        // sentence was cut in two, that would be a pause nobody wrote.
+        let before = if is_first { SILENCE_BEFORE_MS } else { self.silence_at(sounds.start) / 2 };
+        let after = if is_last { SILENCE_AFTER_MS } else { self.silence_at(sounds.end) / 2 };
+        utterance.trim_silence(self.speed.shorten(before), self.speed.shorten(after));
+        // Here, so that the reading, the samples and a file all sound the same.
+        utterance.louder(self.gain);
+        if is_first {
+            utterance.skipped = std::mem::take(&mut self.sounds.skipped);
+        }
+
+        self.made = sounds.end;
+        self.made_ms = self.made_ms.saturating_add(utterance.duration_ms());
+        self.over = is_last;
+        // As fast as it was so far.
+        let rest_ms = u64::from(self.made_ms) * (all - self.made) as u64 / self.made.max(1) as u64;
+        let rest_ms = (!is_last).then(|| u32::try_from(rest_ms).unwrap_or(u32::MAX));
+        Ok(Some(Piece { utterance, rest_ms }))
+    }
+}
+
+impl Sentence<'_> {
+    /// How long the voice is quiet at this cut.
+    fn silence_at(&self, cut: usize) -> u32 {
+        let pauses = |known: &phonemes::Break| known.at == cut && known.kind == BreakKind::Pause;
+        if self.sounds.breaks.iter().any(pauses) { SILENCE_AT_PAUSE_MS } else { SILENCE_INSIDE_MS }
+    }
+
+    /// These sounds as Kokoro says them, with its own silence around them.
+    fn say(&self, sounds: &Range<usize>, stop: &Stop) -> Result<Utterance, SpeechError> {
+        let tokens = &self.sounds.tokens[sounds.clone()];
+        let (samples, durations) =
+            self.kokoro.run(tokens, self.pack.style(tokens.len()), self.speed, stop)?;
+        let words: Vec<_> = self.sounds.words.iter().filter(|word| inside(&word.tokens, sounds)).collect();
+        let spans: Vec<Range<usize>> = words
+            .iter()
+            .map(|word| word.tokens.start - sounds.start..word.tokens.end - sounds.start)
+            .collect();
+        let times = timing::word_times(&durations, samples.len(), SAMPLE_RATE, &spans);
+        Ok(Utterance {
+            samples,
+            sample_rate: SAMPLE_RATE,
+            words: (words.iter().zip(times))
+                .map(|(word, (start_ms, end_ms))| WordTiming { text: word.text.clone(), start_ms, end_ms })
+                .collect(),
+            skipped: Vec::new(),
+        })
     }
 }
 

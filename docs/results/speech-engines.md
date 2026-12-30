@@ -19,14 +19,33 @@ are the same four threads held to 200% and 130% of a core, to stand in for a slo
   Windows, each one core of a Xeon Platinum 8573C running two threads, **0.62 and 0.65**,
   first sentence after 3.8 s and 4.0 s; macOS on an Apple M2 Pro (virtual, 5 processors), 0.18, first sentence after 1.2 s. One such core is
   well below the four-core laptop this is meant for, and is the slowest this has run on:
-  it speaks faster than it is heard, keeps up with 1.5× and not with 2×.
+  it speaks faster than it is heard, and that is so at every speed (see the work, below).
 - **The app's own engine matches Python on the same file**: 0.137 from Rust, 0.137 from
   `onnxruntime` in Python.
 - **Threads.** 4 threads on 4 cores 0.137; 2 threads 0.218; 4 threads on 2 cores that run
   two threads each 0.222 (as fast as 2); 4 threads on 2 single-thread cores 0.364; 8 on 8
   cores 0.104. Hence the rule: as many as the computer runs at once, four at most.
-- **Speed of listening.** The real-time factor must stay under 1 divided by the listening
-  speed. At "a third" (0.43) Kokoro keeps up with 2× only from what it prepared ahead.
+- **The work follows the length of the audio**, at every speed and for pieces of every size:
+  0.13 to 0.16 of it for 10 to 380 sounds at 1×, 1.5× and 2×, and 0.66 to 0.67 at the three
+  speeds on this computer held to one thread and 64% of a core ("slow" below). The voice keeps
+  up while that is less than 1. (2026-12-29)
+- **From Play to the first sound** (2026-12-29, `readaloud wait`, with other work going on), for
+  sentences of 11, 35, 64 and 117 words: 0.4, 1.5, 1.5 and 1.5 s; slow, 1.7, 2.1, 3.0 and 2.5 s.
+  Made whole, the longest takes 5.5 s, and 20 s slow. After three quick skips over it the next
+  one, of 32 words, is heard as soon as after Play: 1.3 s, and 2.4 s slow.
+- **Told to stop, the model ends** within 0.04 s, wherever it is. Beside another sentence on the
+  same four cores one takes 2.3 times as long. (2026-12-29)
+- **A few words alone are said in another way** than in their sentence (596 pieces, three
+  voices, 2026-12-29). Medians: under 15 sounds take 1.8 times as long before a cut, and are 3
+  semitones higher and 5 dB louder after one; 20 to 40 sounds after a cut are 1 to 2 semitones
+  and 2 to 4 dB over; from 50 on it is a semitone at most and under 2 dB, and the length is
+  within 6% at a pause, and up to 16% more before a cut where nobody pauses.
+- **At a comma the voice is quiet** for 0.2 to 0.55 s, mostly about 0.4 s. A cut there leaves 0.4 s.
+- **Joins** (51 of them, four voices at 1×, 1.5× and 2×, slow, 2026-12-29): with its sentences
+  in pieces a text is 0.99 to 1.02 times as long as whole; no step between two samples within
+  20 ms of a join is over 0.003, where one in a hundred in speech is over 0.12; none is quiet for
+  more than 0.40 s; every word's time follows the one before; no piece was late in the middle of
+  a sentence. Nobody has listened to them.
 - **Kokoro 16-bit** was no faster (0.169) and its output was four times louder than the
   others: not used.
 - **sherpa-onnx 2.0.4** left out a word it had no pronunciation for ("arrived") and only

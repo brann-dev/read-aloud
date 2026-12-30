@@ -98,7 +98,8 @@ phones allow with the screen off. `src/phone/player.ts` has the rules it goes by
 - **What was spoken is kept** (`core::kept`): a file for each sentence in the app's cache folder,
   named by a hash of the text, the voice, the speed, the engine and the app's version; 512 MB at
   most, and what was used longest ago goes first. `kept::Keeping` is a `SpeechEngine` in front of
-  another, so the player here or an export can have it by being given that engine.
+  another, so the player here or an export can have it by being given that engine. A sentence that
+  was cut because somebody waited for it is not kept: the next listener may have no hurry.
 
 **What is whose.** The library, with the place in every document, is the computer's; a phone
 asks the same commands as the window (`phones/commands.rs`) and is told of changes over one long
