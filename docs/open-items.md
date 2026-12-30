@@ -93,3 +93,10 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     `https://github.com/brann-dev/read-aloud/releases/latest/download/latest.json` in a browser.
 33. **Updates are fetched whole**: 33 to 110 MB each time, also over a phone's connection. The system
     does not tell the app that a connection is paid for by the megabyte.
+34. **Opening a file with the app from the file manager** is not built ([flows.md](ux/flows.md), section 2, names
+    it). Three things to know first. Tauri's `fileAssociations` make the app the *default* for each kind on
+    Windows (its installer writes the kind's own entry): to be offered only, it needs an installer hook that
+    writes `OpenWithProgids`. On a Mac it is `rank: Alternate`, on Linux the `mimeType`s. And
+    `tauri-plugin-single-instance`, which hands a second start's file to the first, finds the first by the
+    app's identifier on the whole session: a hidden trial run would hand its files to the app somebody has
+    open, so `hidden-app.sh` and `--check` have to be kept apart from it.

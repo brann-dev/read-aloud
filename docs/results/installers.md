@@ -34,6 +34,7 @@ server on the same computer.
 | 0.0.9 with its right signature, announced as 0.2.0 | Fetched, refused, thrown away. |
 | 0.0.9, announced as 0.0.9 | Not fetched: "You have the newest version." |
 | 0.2.0, to the program out of the `.deb` (unpacked, not installed) | Asked, fetched nothing, said that it is out; **Get it** called the system's browser with the page's address. |
+| Nothing yet, at the real address on GitHub | Nothing on the screen; Settings say that it could not check just now. |
 | No server | Nothing on the screen; only Settings say that nobody was reached. |
 
 What the server was sent is in [privacy.md](../privacy.md), header by header.
