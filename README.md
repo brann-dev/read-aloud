@@ -4,7 +4,7 @@ Turns text into narrated audio on your own computer, with the words lit as they 
 spoken. No account, no cloud, nothing about you or your documents leaves the device
 ([what goes online, and when](docs/privacy.md)). Windows, macOS and Linux.
 
-Version 0.2.0 is the newest release. What works: paste a text and hear it, with the sentence and the
+Version 0.3.0 is the newest release. What works: paste a text and hear it, with the sentence and the
 word marked as they are spoken; pause, jump to any sentence, change the voice and the speed.
 The library, the text and the player are on the screen together: a library that keeps every
 text with the place you were at; files (EPUB, PDF, Word, Markdown, plain text) and links read

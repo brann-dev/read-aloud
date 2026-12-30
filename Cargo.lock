@@ -3550,7 +3550,7 @@ dependencies = [
 
 [[package]]
 name = "readaloud-app"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "getrandom 0.4.4",
@@ -3581,7 +3581,7 @@ dependencies = [
 
 [[package]]
 name = "readaloud-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "readaloud-core",
  "readaloud-player",
@@ -3590,7 +3590,7 @@ dependencies = [
 
 [[package]]
 name = "readaloud-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fs4",
  "misaki-rs",
@@ -3611,7 +3611,7 @@ dependencies = [
 
 [[package]]
 name = "readaloud-export"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mp3lame-encoder",
  "serde",
@@ -3623,7 +3623,7 @@ dependencies = [
 
 [[package]]
 name = "readaloud-g2p-fallback"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3632,7 +3632,7 @@ dependencies = [
 
 [[package]]
 name = "readaloud-helper"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libloading",
  "serde",
@@ -3642,7 +3642,7 @@ dependencies = [
 
 [[package]]
 name = "readaloud-ingest"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dom_query",
  "dom_smoothie",
@@ -3661,7 +3661,7 @@ dependencies = [
 
 [[package]]
 name = "readaloud-library"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rusqlite",
  "thiserror 2.0.27",
@@ -3669,7 +3669,7 @@ dependencies = [
 
 [[package]]
 name = "readaloud-player"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "readaloud-core",
  "rodio",
@@ -3678,7 +3678,7 @@ dependencies = [
 
 [[package]]
 name = "readaloud-voices"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "readaloud-core",
  "readaloud-helper",
@@ -3688,7 +3688,7 @@ dependencies = [
 
 [[package]]
 name = "readaloud-word-times"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
