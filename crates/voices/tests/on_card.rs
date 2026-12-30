@@ -280,6 +280,21 @@ fn a_sentence_with_words_left_out_is_said_again_if_nobody_has_heard_it() {
 }
 
 #[test]
+fn of_a_long_sentence_only_the_piece_that_lacks_words_is_said_again() {
+    // Too long to be said in one go: it is cut after the first three.
+    let text = [THIS, THIS, THIS, HELLO, THIS].join(" ");
+    let whole = trial("well").say(&text, &[]);
+    let trial = trial("skips");
+    let mended = trial.say(&text, &[]);
+    assert!(mended.duration_ms().abs_diff(whole.duration_ms()) <= 30, "{} ms", mended.duration_ms());
+    assert_eq!(words(&text, &mended), words(&text, &whole));
+    // It skips in what begins with "Hello" alone.
+    let asked = trial.asked();
+    assert_eq!(asked.len(), 3, "{asked:?}");
+    assert!(asked[2].starts_with("1 Hello") && asked[1][1..] == asked[2][1..], "{asked:?}");
+}
+
+#[test]
 fn one_that_never_has_all_of_its_words_is_taken_as_it_is_after_the_third_time() {
     let trial = trial("always-skips");
     let text = format!("{HELLO} {THIS}");

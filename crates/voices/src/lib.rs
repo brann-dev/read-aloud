@@ -20,6 +20,7 @@ pub mod levels;
 mod run;
 mod running;
 mod speaker;
+mod taking;
 
 pub use engine::{Neighbours, OnCard, OneVoice, REST_AFTER, Set};
 pub use readaloud_helper::protocol::{Card, CardKind, EngineKind, Failure, SAMPLE_RATE, Step};

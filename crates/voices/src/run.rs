@@ -92,6 +92,9 @@ struct Made {
     looked: usize,
     looked_at: Option<Instant>,
     since: Option<Instant>,
+    /// What the engine was given at a time, and the sample that the sound of it ends with. More than one only of
+    /// a sentence that is too long by itself.
+    pieces: Vec<(String, usize)>,
     over: Option<Result<(), Broken>>,
 }
 
@@ -140,6 +143,23 @@ impl Run {
     pub fn add(&self, sound: &[f32]) {
         self.made().sound.extend_from_slice(sound);
         self.changed.notify_all();
+    }
+
+    /// All of the sound of this piece has been added.
+    pub fn end_piece(&self, piece: &str) {
+        let mut made = self.made();
+        let end = made.sound.len();
+        made.pieces.push((piece.to_string(), end));
+    }
+
+    /// What was given to the engine at a time, each with its sound.
+    pub fn pieces(&self) -> Vec<(String, Vec<f32>)> {
+        let made = self.made();
+        let mut from = 0;
+        let piece = |(text, end): &(String, usize)| {
+            (text.clone(), made.sound[std::mem::replace(&mut from, *end)..*end].to_vec())
+        };
+        made.pieces.iter().map(piece).collect()
     }
 
     pub fn end(&self, how: Result<(), Broken>) {
@@ -303,9 +323,9 @@ fn certain(sound: &[f32], sounds: &[&str], times: &WordTimes) -> Vec<Said> {
     more[..count].to_vec()
 }
 
-/// How many words of a sentence seem to be left out: the sound has no time for them.
-pub(crate) fn left_out(said: &[Said], sounds: &[&str]) -> usize {
-    hurried(said, sounds).count()
+/// The words of a sentence that seem to be left out: the sound has no time for them.
+pub(crate) fn left_out(said: &[Said], sounds: &[&str]) -> Vec<Said> {
+    hurried(said, sounds).map(|at| said[at]).collect()
 }
 
 /// The first of each two words in a row for which there is less time than anybody needs to say them: they were
