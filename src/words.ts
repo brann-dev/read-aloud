@@ -270,6 +270,49 @@ export const words = {
     },
     about: "About",
     version: (version: string) => `Version ${version}`,
+    /** The same words are in docs/privacy.md, which has the particulars. A test compares them. */
+    get stays() {
+      const where = here === "phone" ? "on your computer and this phone" : "on this computer";
+      return `What you add and what you listen to stays ${where}. Read Aloud reports nothing about you or your documents to anybody.`;
+    },
+    get goesOnline() {
+      const who = here === "phone" ? "The computer" : "It";
+      return `${who} goes online for three things only: to fetch the voices, once; to fetch a page when you add its link; and, once a day at most, to see whether there is a newer version of itself, and fetch it.`;
+    },
+  },
+
+  /** A newer version of the app. */
+  updates: {
+    check: "Check for updates",
+    looking: "Looking for a newer version…",
+    newest: "You have the newest version.",
+    fetching: (version: string, doneBytes: number, totalBytes: number | null) =>
+      totalBytes === null
+        ? `Read Aloud ${version} is on its way: ${megabytes(doneBytes)} MB so far`
+        : `Read Aloud ${version} is on its way: ${megabytes(doneBytes)} of ${megabytes(totalBytes)} MB`,
+    ready: (version: string) => `Read Aloud ${version} is ready.`,
+    restart: "Restart to update",
+    restarting: "Restarting…",
+    /** Where the app does not replace itself. */
+    out: (version: string) => `Read Aloud ${version} is out.`,
+    stuck: (version: string) =>
+      `Read Aloud ${version} couldn’t be put in the place of this version. Get it, and install it as you installed this one.`,
+    get: "Get it",
+    noBrowser: "The page couldn’t be opened. It is github.com/brann-dev/read-aloud/releases/latest",
+    problem: (kind: Problem["kind"]): string => {
+      switch (kind) {
+        case "offline":
+          return "The newest version couldn’t be looked up. Check that this computer is online.";
+        case "interrupted":
+          return "The newer version didn’t arrive whole. Check for updates to try again.";
+        case "damaged":
+          return "What arrived was not the right file, so it was thrown away. Try again tomorrow. This version goes on working.";
+        case "no-space":
+          return "There isn’t enough free space for the newer version. Free some, and check again.";
+        default:
+          return "Could not check just now. Try again later.";
+      }
+    },
   },
 
   /** At the computer: letting phones in. */

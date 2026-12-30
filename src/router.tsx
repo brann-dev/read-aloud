@@ -19,6 +19,7 @@ import {
   readingQuery,
   setupQuery,
   sleepTimerQuery,
+  updatesQuery,
 } from "./backend/live";
 import { speedQuery } from "./backend/speed";
 import type { Backend } from "./backend/types";
@@ -116,6 +117,9 @@ const readRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => deskRoute,
   path: "/settings",
+  beforeLoad: async ({ context: { backend, queryClient } }) => {
+    if (backend.updates !== null) await queryClient.ensureQueryData(updatesQuery(backend.updates));
+  },
   component: Settings,
 });
 

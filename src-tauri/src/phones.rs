@@ -325,7 +325,8 @@ impl Inner {
             | Event::Playback(_)
             | Event::Sample(_)
             | Event::SleepTimer(_)
-            | Event::Phones(_) => {}
+            | Event::Phones(_)
+            | Event::Updates(_) => {}
         }
     }
 

@@ -71,5 +71,6 @@ test("say what the app is", async () => {
   await screen.findByRole("heading", { name: "Settings" });
   expect(part("About").textContent).toContain("Read Aloud");
   expect(part("About").textContent).toContain(`Version ${version}`);
-  expect(part("About").textContent).toContain("Everything stays on this computer.");
+  expect(part("About").textContent).toContain("stays on this computer.");
+  expect(part("About").textContent).toContain("goes online for three things only");
 });

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
 import { words } from "./words";
@@ -58,6 +59,18 @@ describe("where something is from", () => {
   test("the short story is from the app", () => {
     expect(from({ kind: "text", source: "Read Aloud", author: null })).toBe("Read Aloud");
     expect(from({ kind: "text", source: "notes.txt", author: null })).toBe("Text");
+  });
+});
+
+describe("what stays and what goes out", () => {
+  test("is said in Settings as docs/privacy.md says it", () => {
+    const quoted = readFileSync("docs/privacy.md", "utf8")
+      .split("\n")
+      .filter((line) => line.startsWith(">"))
+      .map((line) => line.slice(1).trim())
+      .join(" ")
+      .split("  ");
+    expect(quoted).toEqual([words.settings.stays, words.settings.goesOnline]);
   });
 });
 

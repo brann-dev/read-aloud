@@ -35,6 +35,24 @@ Intel Macs are not supported.
   `chmod +x`) and run it. It is three times the size of the package because it carries
   its own copy of the web view.
 
+## New versions
+
+Read Aloud looks for a newer version once a day and says so at the foot of the library when it has
+one ready. **Restart to update** puts it in place, and the library, the voices and the settings stay.
+
+- **Windows:** a small window with a progress bar, and the app opens again. The blue box of the first
+  time should not come back, since no browser fetched the file. On a computer with Smart App
+  Control it would be refused, as the first one was.
+- **macOS:** the app must be in **Applications**, not in the window it came in. It should open
+  without another **Open Anyway**. macOS may ask once whether Read Aloud may change apps on this
+  Mac, and again whether it may accept incoming connections: allow both.
+- **Linux, AppImage:** the file itself is replaced and keeps its name, also if there is an older
+  number in it.
+- **Linux, `.deb`:** Read Aloud says that a new version is out, and **Get it** shows the page. Install
+  the new `.deb` like the first one.
+
+Windows and macOS have not been tried yet ([open-items.md](open-items.md), item 31).
+
 ## Listening on a phone
 
 When **Listen on my phone** is turned on for the first time, the system may ask whether Read
@@ -54,4 +72,4 @@ local network in its settings. Guest Wi-Fi often keeps devices apart too.
 ## First start
 
 The app downloads its voices once (99 MB) and says how far it is. After that it needs no
-internet, and nothing you give it to read leaves the computer.
+internet, and nothing you give it to read leaves the computer ([privacy.md](privacy.md)).

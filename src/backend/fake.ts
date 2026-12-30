@@ -16,6 +16,10 @@
  *   list, `used` lets another in, with `no-network` it is in none, and with `phones-fail`
  *   none can be let in
  * - `?fake=tap`         the voice stops after a sentence, as on a phone that wants a tap
+ * - `?fake=update`      a newer version is ready; with `update-by-hand` the person has to get it,
+ *   with `update-stuck` it cannot be put in place, and Check for updates finds one with
+ *   `update-comes`, and fails with `update-offline`, `update-interrupted`, `update-damaged`,
+ *   `update-no-space` and `update-other`
  *
  * It follows the Rust side where the contract leaves room: a sentence paused before it was
  * ready has a length of 0 and no words.
@@ -27,6 +31,8 @@ import { createPhoneDoor } from "./fakePhones";
 import type { PhonesOptions } from "./fakePhones";
 import { createPlayer } from "./fakePlayer";
 import type { PlayerOptions } from "./fakePlayer";
+import { createUpdater, UPDATE_STATES } from "./fakeUpdates";
+import type { UpdateOptions } from "./fakeUpdates";
 import { observable } from "./observable";
 import type { Backend, Setup, Voice } from "./types";
 
@@ -34,7 +40,8 @@ const DOWNLOAD_FAILURES = ["offline", "interrupted", "no-space", "damaged", "oth
 
 export type FakeOptions = LibraryOptions &
   PhonesOptions &
-  PlayerOptions & {
+  PlayerOptions &
+  UpdateOptions & {
     ready: boolean;
     downloadFails: (typeof DOWNLOAD_FAILURES)[number] | null;
   };
@@ -77,6 +84,7 @@ export function fakeOptions(search: string): FakeOptions {
     phonesFail: asked.has("phones-fail"),
     used: asked.has("used"),
     wantsTap: asked.has("tap"),
+    update: UPDATE_STATES.find((state) => asked.has(state)) ?? null,
   };
 }
 
@@ -129,6 +137,7 @@ export function createFakeBackend(options: FakeOptions): Backend {
     onSleepTimer: player.sleep.onChange,
 
     phones: options.phone ? null : createPhoneDoor(options),
+    updates: options.phone ? null : createUpdater(options),
   };
 }
 

@@ -25,6 +25,13 @@
       "csp": "default-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
     }
   },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/brann-dev/read-aloud/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg0MjZDREUyODRERkNEQkYKUldTL3pkK0U0czBtaFBFSGFDbXpOeDhjSkZjNiszYlNyQnlWQVVjZndxS1FnL1RyOWovcFNQYjkK",
+      "requireSignedVersion": true
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis", "dmg", "app", "appimage", "deb"],

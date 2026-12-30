@@ -16,6 +16,6 @@ export default defineConfig({
     watch: { ignored: ["**/target/**", "**/vendor/**", "**/crates/**", "**/src-tauri/**"] },
   },
   test: {
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],
   },
 });

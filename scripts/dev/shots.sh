@@ -230,7 +230,46 @@ const STATES = {
     await page.see(/American woman/);
     await page.scrollDown();
   }],
+  "update-ready": ["desk,update", async (page) => {
+    await listenTo(page, MIDDLEMARCH);
+    if (page.narrow) await page.go("#/library");
+    await page.see("Read Aloud 0.2.0 is ready.");
+  }],
+  "update-by-hand": ["desk,update-by-hand", async (page) => {
+    if (page.narrow) await page.go("#/library");
+    await page.see("Read Aloud 0.2.0 is out.");
+  }],
+  "update-stuck": ["desk,update-stuck", async (page) => {
+    if (page.narrow) await page.go("#/library");
+    await page.press("Restart to update");
+    await page.see(/couldn’t be put/);
+  }],
+  "update-restarting": ["desk,update", async (page) => {
+    if (page.narrow) await page.go("#/library");
+    await page.press("Restart to update");
+    await page.see("Restarting…");
+  }],
+  "settings-update-fetching": ["desk,update-comes", (page) => check(page, /is on its way: [1-9]\d of/)],
+  "settings-update-ready": ["desk,update", (page) => about(page)],
+  "settings-update-newest": ["desk", (page) => check(page, "You have the newest version.")],
+  "settings-update-offline": ["desk,update-offline", (page) => check(page, /couldn’t be looked up/)],
+  "settings-update-damaged": ["desk,update-damaged", (page) => check(page, /not the right file/)],
+  "settings-update-other": ["desk,update-other", (page) => check(page, /Try again later/)],
 };
+
+async function about(page) {
+  await page.go("#/settings");
+  await page.see(/American woman/);
+  await page.scrollDown();
+}
+
+/** Presses "Check for updates", and waits for an answer. */
+async function check(page, answer) {
+  await about(page);
+  await page.press("Check for updates");
+  await page.see(answer);
+  await page.scrollDown();
+}
 
 async function listenTo(page, address) {
   await page.go(address);

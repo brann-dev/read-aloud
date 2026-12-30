@@ -14,6 +14,7 @@ import type {
   SleepTimer,
   Speed,
   Unsubscribe,
+  Updates,
   Voice,
 } from "./types";
 
@@ -91,6 +92,14 @@ export function createTauriBackend(): Backend {
       turn: (on) => invoke<void>("set_phones", { on }),
       newCode: () => invoke<void>("new_phone_code"),
       forget: (id) => invoke<void>("forget_phone", { id }),
+    },
+
+    updates: {
+      state: () => current<Updates>("updates"),
+      onChange: (listener) => subscribe<Updates>(TAURI_EVENTS.updates, listener),
+      look: () => invoke<void>("look_for_update"),
+      restart: () => invoke<void>("restart_to_update"),
+      openPage: () => invoke<void>("open_update_page"),
     },
   };
 }

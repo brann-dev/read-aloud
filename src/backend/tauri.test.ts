@@ -44,6 +44,10 @@ test("every call is the command and the arguments of the contract", async () => 
   await backend.phones?.turn(true);
   await backend.phones?.newCode();
   await backend.phones?.forget(3);
+  await backend.updates?.state();
+  await backend.updates?.look();
+  await backend.updates?.restart();
+  await backend.updates?.openPage();
   expect(calls).toEqual([
     ["setup", {}],
     ["start_setup", {}],
@@ -77,6 +81,10 @@ test("every call is the command and the arguments of the contract", async () => 
     ["set_phones", { on: true }],
     ["new_phone_code", {}],
     ["forget_phone", { id: 3 }],
+    ["updates", {}],
+    ["look_for_update", {}],
+    ["restart_to_update", {}],
+    ["open_update_page", {}],
   ]);
 });
 

@@ -11,6 +11,7 @@ import { nothingHasFocus } from "../ui/focus";
 import { AlertIcon, Icon } from "../ui/Icon";
 import { ProblemText } from "../ui/ProblemText";
 import { Wordmark } from "../ui/Wordmark";
+import { UpdateLine } from "../updates/UpdateLine";
 import { words } from "../words";
 import styles from "./Library.module.css";
 import { inOrder } from "./order";
@@ -93,6 +94,7 @@ export function Library({ now, shown, asking, settings, ref }: Props) {
           </ul>
         )}
       </div>
+      {settings && backend.updates !== null && <UpdateLine updater={backend.updates} />}
       {settings && atComputer && (
         <Link className={styles.foot} to="/phones">
           {words.phones.title}
