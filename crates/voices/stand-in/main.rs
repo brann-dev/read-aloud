@@ -102,6 +102,9 @@ fn main() {
         },
         "ends-at-once" => {
             eprintln!("libvulkan is not what it was");
+            for (name, _) in std::env::vars().filter(|(name, _)| name.starts_with("GGML_")) {
+                eprintln!("{name} is set");
+            }
             std::process::exit(7);
         }
         "is-older" => {

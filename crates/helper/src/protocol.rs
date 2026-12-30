@@ -54,8 +54,8 @@ pub enum Ask {
     ///
     /// No piece is said in the light of those before it. For one to be said once more in another way, it is
     /// asked for by itself with another `take`: 0, and then 1, 2 and so on. Ming says the same piece in the
-    /// same take alike to the sample, every time. Qwen does so only if the helper has spoken the same
-    /// things since its start: what it made room for before changes the last digits, and those the draw.
+    /// same take alike to the sample, every time. Qwen was seen to do so only if the helper had spoken the
+    /// same things since its start.
     Speak { id: u32, voice: String, pieces: Vec<String>, take: u32 },
     /// Leaves off speaking `id` and everything before it. Nothing happens when that has been said.
     Stop { id: u32 },

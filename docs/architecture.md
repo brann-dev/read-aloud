@@ -189,9 +189,10 @@ chosen before is there again on the way back. What such a level still needs is i
 
 ## The voices that ask for a graphics card
 
-Ming and Qwen3-TTS sound more like a person than Kokoro does, and are ten times its work. They are spoken
-by [audio.cpp](https://github.com/0xShug0/audio.cpp) on a graphics card, through Vulkan on Windows and
-Linux and Metal on a Mac. **Nothing in the app uses them yet** ([open-items.md](open-items.md), item 81).
+Ming and Qwen3-TTS sound more like a person than Kokoro does, and are more work than a processor can do in
+time. They are spoken by [audio.cpp](https://github.com/0xShug0/audio.cpp) on a graphics card, through
+Vulkan on Windows and Linux and Metal on a Mac. **Nothing in the app uses them yet**
+([open-items.md](open-items.md), item 81).
 What was measured is in [results/helper.md](results/helper.md).
 
 ```

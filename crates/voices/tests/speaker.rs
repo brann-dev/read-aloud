@@ -265,10 +265,10 @@ fn a_helper_that_cannot_be_used_is_an_error_and_not_a_wait() {
     type IsIt = fn(&VoicesError) -> bool;
     let cases: [(&str, IsIt); 4] = [
         ("never-greets", |error| matches!(error, VoicesError::Silent { doing: "starting", .. })),
-        (
-            "ends-at-once",
-            |error| matches!(error, VoicesError::Died { printed, .. } if printed.contains("libvulkan")),
-        ),
+        ("ends-at-once", |error| {
+            matches!(error, VoicesError::Died { printed, .. }
+                    if printed.contains("libvulkan") && printed.contains("GGML_NO_BACKTRACE"))
+        }),
         ("is-older", |error| matches!(error, VoicesError::OtherVersion(_))),
         ("is-another-program", |error| matches!(error, VoicesError::NotUnderstood(_))),
     ];

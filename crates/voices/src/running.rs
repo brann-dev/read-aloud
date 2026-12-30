@@ -92,6 +92,9 @@ impl Running {
         let mut command = Command::new(&program.helper);
         command.arg("--library").arg(&program.library).arg("--voices").arg(&program.voices);
         command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        // Before it gives up, audio.cpp's library says why. After that it would call a debugger, and print
+        // where it was in so many lines that the reason is not among the last ones.
+        command.env("GGML_NO_BACKTRACE", "1");
         #[cfg(target_os = "linux")]
         if let Some(folder) = &program.driver_cache {
             // Without the folder a driver keeps nothing: no reason not to speak.
