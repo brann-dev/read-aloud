@@ -48,6 +48,11 @@
   overflow-wrap: anywhere;
 }
 
+.both {
+  display: flex;
+  gap: 12px;
+}
+
 .hear {
   display: grid;
   flex: none;
@@ -118,6 +123,14 @@
   flex: none;
   margin-top: 1px;
   font-size: 1.25rem;
+}
+
+/* Where a line is too short for all of it, the two buttons stand under the word. */
+@media (max-width: 560px) {
+  .both {
+    flex-basis: 100%;
+    padding-left: 56px;
+  }
 }
 
 @media (forced-colors: active) {

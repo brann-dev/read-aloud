@@ -80,23 +80,25 @@ export function OwnWordsPart({ ownWords }: { ownWords: OwnWords }) {
                   <HearButton own={own} hearing={hearing} />
                   <span className={styles.word}>{own.word}</span>{" "}
                   <span className={styles.said}>{words.ownWords.quoted(own.said)}</span>
-                  <button
-                    className="button little"
-                    type="button"
-                    data-of={own.word}
-                    aria-label={words.ownWords.changeWord(own.word)}
-                    onClick={() => setWriting({ of: own.word })}
-                  >
-                    {words.ownWords.change}
-                  </button>
-                  <button
-                    className="button little"
-                    type="button"
-                    aria-label={words.ownWords.removeWord(own.word)}
-                    onClick={() => remove(own)}
-                  >
-                    {words.ownWords.remove}
-                  </button>
+                  <div className={styles.both}>
+                    <button
+                      className="button little"
+                      type="button"
+                      data-of={own.word}
+                      aria-label={words.ownWords.changeWord(own.word)}
+                      onClick={() => setWriting({ of: own.word })}
+                    >
+                      {words.ownWords.change}
+                    </button>
+                    <button
+                      className="button little"
+                      type="button"
+                      aria-label={words.ownWords.removeWord(own.word)}
+                      onClick={() => remove(own)}
+                    >
+                      {words.ownWords.remove}
+                    </button>
+                  </div>
                 </div>
               )}
             </li>

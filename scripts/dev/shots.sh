@@ -255,6 +255,23 @@ const STATES = {
     await page.see(/American woman/);
     await page.scrollDown();
   }],
+  "settings-words": ["desk,words", async (page) => {
+    await ownWords(page);
+    await page.press("Hear how Saoirse is said");
+  }],
+  "settings-words-add": ["desk", async (page) => {
+    await ownWords(page);
+    await page.press("Add a word");
+  }],
+  "settings-words-change": ["desk,words", async (page) => {
+    await ownWords(page);
+    await page.press("Change Saoirse");
+  }],
+  "settings-words-wrong": ["desk", async (page) => {
+    await ownWords(page);
+    await page.press("Add a word");
+    await page.press("Save");
+  }],
   licences: ["desk", async (page) => {
     await page.go("#/settings");
     await page.press("Licences");
@@ -299,6 +316,12 @@ async function about(page) {
   await page.go("#/settings");
   await page.see(/American woman/);
   await page.scrollDown();
+}
+
+/** The words that a person has written down as they sound. */
+async function ownWords(page) {
+  await page.go("#/settings");
+  await page.show("How words are said");
 }
 
 /** Presses "Check for updates", and waits for an answer. */
@@ -434,6 +457,12 @@ async function openPage(fake, theme, [width, height]) {
         hold();
         setInterval(hold, 50);
       }`),
+    /** Brings the heading that says this to the top. */
+    show: async (heading) => {
+      const it = `[...document.querySelectorAll("h1, h2, h3")].find((one) => one.textContent === ${JSON.stringify(heading)})`;
+      await until(`${it} !== undefined`);
+      await run(`${it}.scrollIntoView({ block: "start" })`);
+    },
     scrollDown: () =>
       run(`for (const one of document.querySelectorAll("main, main *")) one.scrollTop = 1e6`),
     pause: sleep,
