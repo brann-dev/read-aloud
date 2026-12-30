@@ -32,3 +32,6 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     `Reach::Anywhere`, into the home network. Keep it with the entry before a phone can add one.
 13. **Files wait in memory.** Everything that is dropped at once is held whole, up to 256 MB a
     file, until its turn comes. Twenty scanned books would take gigabytes for some seconds.
+14. **LAME is under the LGPL**, the one exception to the rule in [dependencies.md](dependencies.md),
+    decided by the builder and for the owner to confirm. Before an installer with it goes to other
+    people, the repository must be public (item 8) and the app carry the notice and licence texts.

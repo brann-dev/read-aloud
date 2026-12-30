@@ -62,6 +62,7 @@ its own with its sound going to a file: for trying it without seeing or hearing 
 | `crates/library` | What was added to listen to, and the place in it, in one SQLite file. |
 | `crates/g2p-fallback` | Pronunciations for words no dictionary has: a small network in plain Rust. |
 | `crates/ingest` | Files and web pages into text to read: plain text, Markdown, EPUB, Word, PDF, web articles. |
+| `crates/export` | Narration written to MP3 files: names, tags, carrying on where it stopped. Not yet called by the app. |
 | `crates/cli` | `readaloud`, the core and the player on the command line. |
 | `scripts/` | What a build fetches and checks; `bench/` for the engine comparison. |
 | `.github/workflows/` | `check.yml` on every push; `build.yml` builds the three installers when asked, or for a `v` tag. |

@@ -1,9 +1,11 @@
 # What it is built from
 
 The rule: open source only, MIT or Apache-2.0 where there is a choice, nothing under GPL,
-AGPL, LGPL or a non-commercial licence in what we ship as our own code.
+AGPL, LGPL or a non-commercial licence in what we ship as our own code. There is one exception,
+[LAME, which is under the LGPL](#lame-and-the-lgpl): decided by the builder, to be confirmed by
+the owner ([open-items.md](open-items.md), item 14).
 `node scripts/check-licences.mjs` holds every Rust and npm package to the list of allowed
-licences (651 packages on 2026-12-29), and CI runs it.
+licences (659 packages on 2026-12-29) and lets LAME's two through by name; CI runs it.
 
 ## The model and other data
 
@@ -33,6 +35,8 @@ licences (651 packages on 2026-12-29), and CI runs it.
 | `flate2`, `zlib-rs` | Measures what a PDF's parts unpack to before they are. Already here through Tauri. | MIT OR Apache-2.0; Zlib | all three | |
 | `encoding_rs` | Files and pages that are not UTF-8. | (Apache-2.0 OR MIT) AND BSD-3-Clause | all three | Guessing the encoding as well (`chardetng`): what is not marked is taken for Windows-1252, and the voices read English. |
 | `unicode-normalization`, `url`, `percent-encoding` | Accents in one piece; addresses; a file's name on its way from the page. Already here through others. | MIT OR Apache-2.0 (the first also Unicode-3.0) | all three | |
+| `mp3lame-encoder` 0.3 on `mp3lame-sys` 0.2, which has LAME 4.1's C source in it, the same as LAME's own release | Writes MP3 files. Compiled in, with a C compiler and nothing else, and without LAME's code for particular processors. | LGPL-3.0; LAME itself LGPL-2.0 or later | all three | The MP3 encoders under a permissive licence (`rusty_mp3`, `oxideav-mp3`): months old, and where their code comes from is unchecked. Shine: LGPL as well. M4B: every AAC encoder is encumbered (`fdk-aac`), abandoned (`vo-aacenc`) or months old, and Linux has none of its own. |
+| `symphonia` 0.6 (tests only) | Reads the MP3 files back. | MPL-2.0 | all three | Trusting the encoder. |
 | `tauri` 2 | The window, on the system's web view. | Apache-2.0 OR MIT | all three | The brief's choice. |
 | `serde`, `serde_json`, `thiserror` | JSON, error types. | MIT OR Apache-2.0 | all three | |
 
@@ -55,11 +59,29 @@ scripts run (`.npmrc`).
 
 | Licence | Where | What it asks |
 | --- | --- | --- |
-| MPL-2.0 | `selectors`, `cssparser`, `cssparser-macros`, `dtoa-short` (Tauri's HTML handling), `option-ext` (Tauri's folders), and `lightningcss` (Vite's CSS tool, build only) | Changes to those files stay MPL. We change none, so naming where their source is suffices. It does not reach our code. |
+| MPL-2.0 | `selectors`, `cssparser`, `cssparser-macros`, `dtoa-short` (Tauri's HTML handling), `option-ext` (Tauri's folders), and, never shipped, `lightningcss` (Vite's CSS tool) and `symphonia` (tests) | Changes to those files stay MPL. We change none, so naming where their source is suffices. It does not reach our code. |
 | Unicode-3.0 | ICU data packages (`icu_*`, `zerovec`, ...) through Tauri's URL handling | Keep the notice. |
 | CDLA-Permissive-2.0 | `webpki-roots`: the list of certificate authorities for HTTPS | Keep the notice. |
 | Zlib | `foldhash`, `zlib-rs` | Keep the notice. |
 | Unlicense | `isbot`, through TanStack Router | Nothing. |
+| LGPL-3.0 | `mp3lame-encoder`, `mp3lame-sys` | See below. |
+
+### LAME and the LGPL
+
+LAME is linked into the program, which the LGPL allows. Our own code stays Apache-2.0; the
+program as a whole is no longer under permissive licences alone. Every copy of the app that has
+LAME in it needs:
+
+- a notice in plain sight that it uses LAME, under the LGPL, with a link to
+  <https://lame.sourceforge.io/>;
+- the texts of the LGPL and of the GPL, version 3 of both. The two wrapper crates are under
+  LGPL-3.0, which is written as an addition to the GPL and asks for both; LAME alone would
+  allow version 2;
+- the app's complete source, public at the commit of each release with `Cargo.lock`, so that
+  anyone can build it again with a changed LAME.
+
+None of this is in the app yet (item 14). To leave LAME out, use `readaloud-export` with
+`default-features = false`.
 
 ## What the system brings, and an installer may carry
 
