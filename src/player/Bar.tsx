@@ -13,6 +13,7 @@ import { words } from "../words";
 import styles from "./Bar.module.css";
 import { announcement, voicesReady, waitingWords } from "./control";
 import type { Control } from "./control";
+import { KeepingUp } from "./KeepingUp";
 import { MainButton } from "./MainButton";
 import { QuietBar } from "./QuietBar";
 import { SleepSetting } from "./SleepSetting";
@@ -63,6 +64,7 @@ function ReadingBar({ now, transport, onScreen }: ReadingBarProps) {
   return (
     <section className={styles.bar} aria-label={words.player.controls} data-on-screen={onScreen} data-kind={control.kind}>
       <Strip line={line} heard={heard} onSeek={voicesReady(control) ? transport.seek : null} />
+      <KeepingUp />
       <Link
         className={styles.now}
         to="/read/$id"

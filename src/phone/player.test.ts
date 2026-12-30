@@ -390,6 +390,58 @@ describe("a sample", () => {
   });
 });
 
+describe("another voice quality, chosen at the computer", () => {
+  const NEW = PIECES.map((piece) => ({ ...piece, id: `${piece.id}2` }));
+
+  test("lets the piece that is heard end, and goes on with the next of the new ones", async () => {
+    const here = stage();
+    const told = follow(here);
+    await here.listen();
+    here.sound.at(1000);
+    here.computer.pieces.mockResolvedValue(NEW);
+    here.player.takeNewPieces();
+    await settle();
+    expect(here.sound.given).toEqual(["/audio/a"]);
+    expect(here.computer.times).toHaveBeenLastCalledWith("b2");
+    here.sound.end();
+    // In the moment the last one ends, as always: a phone with its screen off allows only this.
+    expect(here.sound.given).toEqual(["/audio/a", "/audio/b2"]);
+    expect(told).not.toContain("preparing 0.3");
+  });
+
+  test("changes nothing that is seen while it is paused, and is heard on Play from another place", async () => {
+    const here = stage();
+    await here.listen();
+    here.player.pause();
+    here.computer.pieces.mockResolvedValue(NEW);
+    here.player.takeNewPieces();
+    await settle();
+    expect(short(here.player.playback.get())).toBe("paused 0.0");
+    here.player.play(place(3));
+    expect(here.sound.src).toBe("/audio/b2");
+  });
+
+  test("is waited for by whoever has pressed Play before the first pieces came", async () => {
+    const here = stage();
+    let answer: (pieces: typeof PIECES) => void = () => undefined;
+    here.computer.pieces.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    here.computer.pieces.mockResolvedValue(NEW);
+    await here.player.open(1);
+    here.player.play();
+    here.player.takeNewPieces();
+    answer(PIECES);
+    await settle();
+    expect(here.sound.given).toEqual(["/audio/a2"]);
+  });
+
+  test("is nothing to a phone on which nothing is open", async () => {
+    const here = stage();
+    here.player.takeNewPieces();
+    await settle();
+    expect(here.computer.pieces).not.toHaveBeenCalled();
+  });
+});
+
 describe("the sleep timer", () => {
   /** Plays a piece whose sentences last so many minutes each. */
   async function listenTo(minutes: readonly number[]) {

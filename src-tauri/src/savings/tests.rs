@@ -1,6 +1,8 @@
 use std::fs::File;
 
-use readaloud_core::speech::{Piece, Speaking, SpeechError, Speed, Utterance, Voice, speak_unless_stopped};
+use readaloud_core::speech::{
+    Piece, Speaking, SpeechEngine, SpeechError, Speed, Utterance, Voice, speak_unless_stopped,
+};
 use readaloud_library::{Arrival, Chapter, Contents, Kind};
 
 use super::*;
@@ -56,7 +58,7 @@ struct Engine(Arc<Speaker>);
 
 impl SpeechEngine for Engine {
     fn id(&self) -> &str {
-        "speaker"
+        "fake"
     }
     fn sample_rate(&self) -> u32 {
         24_000
@@ -409,7 +411,10 @@ fn the_plan_says_what_is_made_and_what_is_there_already() {
     desk.session.set_voice("bf_emma").unwrap();
     let plan = desk.session.saving_plan(id).unwrap();
     assert_eq!(plan.there, 0);
-    assert_eq!(plan.replaces, Some(Replaced { files: 1, voices: vec!["af_heart".to_string()] }));
+    assert_eq!(
+        plan.replaces,
+        Some(Replaced { files: 1, voices: vec!["af_heart".to_string()], levels: vec!["standard"] })
+    );
     desk.session.begin_saving(id).unwrap();
     desk.until_saved(id);
     let plan = desk.session.saving_plan(id).unwrap();
@@ -543,6 +548,7 @@ fn how_soon_play_sounds_while_something_is_saved() {
     use crate::contract::{Place, Setup};
     use crate::session::{Places, Session};
     use crate::shelf::LibraryPlace;
+    use readaloud_core::levels;
     use readaloud_player::Silent;
     use std::sync::mpsc::channel;
 
@@ -564,7 +570,8 @@ fn how_soon_play_sounds_while_something_is_saved() {
     let (tell, events) = channel();
     let tell = Mutex::new(tell);
     let tell: Tell = Arc::new(move |event| drop(tell.lock().unwrap().send(event)));
-    let session = Session::start_with(places, tell, || Ok(Box::new(Silent::new(1.0)))).unwrap();
+    let session =
+        Session::start_with(places, levels::all(), tell, || Ok(Box::new(Silent::new(1.0)))).unwrap();
     while session.setup() != Setup::Ready {
         std::thread::sleep(Duration::from_millis(50));
     }

@@ -289,6 +289,22 @@ mark { background: none; color: inherit; }
 .choices label:has(:disabled) { color: var(--ink-2); cursor: default; padding-block: 7px; }
 .choices label:has(:checked), .voice label:has(:checked) .voice-name { font-weight: 700; }
 
+/* ------------------------------------------------------------ voice quality, in Settings */
+
+.set { max-width: 640px; margin: 0 auto; padding: 34px 32px 56px; display: grid; gap: 10px; }
+.set h1 { font-size: 34px; letter-spacing: -.015em; }
+.set h2 { font-size: 20px; margin-top: 24px; }
+.levels { border-block: 1px solid var(--hair); }
+.level { display: flex; gap: 14px; padding: 14px 4px; }
+.level + .level { border-top: 1px solid var(--hair); }
+.level-what { flex: 1; display: grid; gap: 4px; }
+.level-what label { position: relative; display: flex; justify-content: space-between; cursor: pointer; }
+.level-what input { position: absolute; opacity: 0; inset: 0; width: 100%; margin: 0; }
+.level-acts { display: flex; gap: 10px; }
+.level-acts:not(:empty) { margin-top: 6px; }
+.level-rule { position: relative; inset: auto; margin: 10px 0 0; }
+.behind { grid-column: 1 / -1; order: -1; display: flex; gap: 14px; align-items: center; justify-content: center; padding: 10px 20px; border-bottom: 1px solid var(--hair); }
+
 /* ------------------------------------------------------------ voices */
 
 .voice label {

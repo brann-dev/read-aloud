@@ -165,7 +165,7 @@ pub fn fetch(asset: &Asset, root: &Path, progress: &mut dyn FnMut(u64, u64) -> G
     Ok(())
 }
 
-fn part_path(place: &Path) -> PathBuf {
+pub(super) fn part_path(place: &Path) -> PathBuf {
     let mut name = place.file_name().unwrap_or_default().to_os_string();
     name.push(".part");
     place.with_file_name(name)

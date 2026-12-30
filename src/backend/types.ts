@@ -61,6 +61,8 @@ export type Problem = {
     | "folder-gone" // the folder cannot be reached: its disk may not be plugged in
     | "folder-locked" // nothing can be written in the folder
     | "name-taken" // something else in the folder has the name that was to be made
+    // Why a voice quality cannot be removed (docs/ux/flows.md, section 6):
+    | "still-needed" // something is still to be saved as MP3 in it
     // On a phone only:
     | "computer-gone" // the computer does not answer
     | "needs-tap" // the phone plays only after another tap: press the button to carry on
@@ -249,6 +251,72 @@ export interface PhoneDoor {
   forget(id: number): Promise<void>;
 }
 
+/**
+ * The levels of voice quality, in the order to offer them. The first is on every computer. The
+ * screens have words for each (`words.quality.levels`).
+ */
+export const LEVELS = ["standard", "better"] as const;
+export type LevelId = (typeof LEVELS)[number];
+
+/** How well this computer keeps up with somebody who listens: "just" may wait now and then. */
+export type Keeps = "well" | "just" | "not";
+
+export type Level = {
+  id: LevelId;
+  /** What is downloaded for it, and the room it takes. */
+  bytes: number;
+  /** Whether the word that is being said is marked. The sentence is with every level. */
+  marksWords: boolean;
+  /**
+   * Listening at normal speed, and at twice that. It is an estimate, from how fast another level
+   * speaks here, unless `measured`. Null until this computer has spoken long enough to tell: `find`
+   * sees to that.
+   */
+  keepsUp: { normal: Keeps; double: Keeps; measured: boolean } | null;
+} & (
+  | { state: "absent" }
+  | { state: "fetching"; doneBytes: number }
+  /** A part of it may be here. `problem` is why it is not whole, and null when somebody stopped it. */
+  | { state: "stopped"; doneBytes: number; problem: Problem | null }
+  | { state: "here" }
+);
+
+export type Quality = {
+  levels: Level[];
+  /** The one that speaks. */
+  using: LevelId;
+  /** The one that will speak as soon as it is here and ready. */
+  next: LevelId | null;
+  /** The one that speaks does not keep up with the listener, and this one, which is here, would. */
+  goBackTo: LevelId | null;
+};
+
+/** How good the voices are, against how much they ask of the computer. */
+export interface QualityChooser {
+  state(): Promise<Quality>;
+  /** All of it again when anything has changed. */
+  onChange(listener: (quality: Quality) => void): Unsubscribe;
+  /**
+   * Has it speak, from the sentence being spoken on. One that is not here is downloaded first, and
+   * speaks as soon as it is, unless another has been chosen by then. Returns at once.
+   */
+  choose(id: LevelId): Promise<void>;
+  /** Leaves off downloading it. What is here stays, and `choose` carries on from there. */
+  stop(id: LevelId): Promise<void>;
+  /** Not the first. If it speaks, the first one does from then on. Refused with "still-needed". */
+  remove(id: LevelId): Promise<void>;
+  /**
+   * Plays the recording of the chosen voice in this level, as `Backend.sample` plays those of the
+   * voices: `onSample` then has the id of the level. They come with the app, also for a level that
+   * is not here.
+   */
+  sample(id: LevelId): Promise<void>;
+  /** Finds out how fast this computer is, if that is not known. Nothing is heard of it. */
+  find(): Promise<void>;
+  /** Stays with the level that does not keep up: nothing more is said of it (`goBackTo`). */
+  stay(): Promise<void>;
+}
+
 /** What saving a document as MP3 files would come to, with the folder and the voice of now. */
 export type SavingPlan = {
   /** Where it goes: the folder's own name, and its whole path. */
@@ -260,16 +328,21 @@ export type SavingPlan = {
   name: string;
   /** How many files it becomes. A chapter without words, a picture say, does not become one. */
   chapters: number;
-  /** How many of them are there already, in this voice. They are kept, and not made again. */
+  /**
+   * How many of them are there already, in this voice and quality. They are kept, and not made
+   * again.
+   */
   there: number;
   /**
    * Files of this document that are there and do not fit: from another voice (`voices` has the
-   * id of each), or from a version of the app that spoke otherwise. They are deleted when the
-   * first new one is ready.
+   * id of each), in another quality (`levels`), or from a version of the app that spoke otherwise.
+   * They are deleted when the first new one is ready.
    */
-  replaces: { files: number; voices: string[] } | null;
+  replaces: { files: number; voices: string[]; levels: LevelId[] } | null;
   /** The id of the voice that reads it, which is the one that is chosen now. */
   voice: string;
+  /** The voice quality that is in use now. */
+  level: LevelId;
   /** A guess at the length of the whole, at normal speed: it is always read at that. */
   estimatedMs: number;
   /** A guess at the room that the whole of it takes. */
@@ -328,7 +401,7 @@ export interface Saver {
   start(id: number): Promise<void>;
   /** The chapters that are whole stay. */
   stop(id: number): Promise<void>;
-  /** Goes on with one that was stopped or has failed: in the folder and the voice it had. */
+  /** Goes on with one that was stopped or has failed: in the folder, voice and quality it had. */
   carryOn(id: number): Promise<void>;
   /** Takes it off the list. The files stay. */
   dismiss(id: number): Promise<void>;
@@ -401,7 +474,7 @@ export interface Backend {
    */
   sample(voiceId: string): Promise<void>;
   stopSample(): Promise<void>;
-  /** The id of the voice whose sample sounds now, or null when none does any more. */
+  /** The id of the voice (or of the level) whose sample sounds now, or null when none does any more. */
   onSample(listener: (voiceId: string | null) => void): Unsubscribe;
   speed(): Promise<Speed>;
   /** Takes effect as a new voice does, and is kept for the next start. */
@@ -477,6 +550,8 @@ export interface Backend {
 
   /** Null on a phone: what it shows comes from the computer. */
   readonly updates: Updater | null;
+  /** Null on a phone: the voices are the computer's. */
+  readonly quality: QualityChooser | null;
 
   /** The licences of everything the app is made of: about a megabyte of plain text. */
   licences(): Promise<string>;
@@ -530,6 +605,13 @@ export interface Backend {
  * | updates.look  | `look_for_update` |                                        |
  * | updates.restart | `restart_to_update` |                                    |
  * | updates.openPage | `open_update_page` |                                    |
+ * | quality.state | `quality`         |                                        |
+ * | quality.choose | `choose_quality` | `{ id }`                               |
+ * | quality.stop  | `stop_quality`    | `{ id }`                               |
+ * | quality.remove | `remove_quality` | `{ id }`                               |
+ * | quality.sample | `sample_quality` | `{ id }`                               |
+ * | quality.find  | `try_quality`     |                                        |
+ * | quality.stay  | `stay_with_quality` |                                      |
  * | licences      | `licences`        |                                        |
  *
  * A file is sent as the raw body of the call, since as JSON every byte would be a number
@@ -538,8 +620,7 @@ export interface Backend {
  *
  * Events: `setup` carries a `Setup`, `library` a `Library`, `reading` a `Reading` or null,
  * `playback` a `Playback`, `sample` a voice's id or null, `sleep-timer` a `SleepTimer`,
- * `phones` a `Phones`, `savings` a list of `Saving`.
- * `phones` a `Phones`, `updates` an `Updates`.
+ * `phones` a `Phones`, `savings` a list of `Saving`, `updates` an `Updates`, `quality` a `Quality`.
  *
  * On a phone the commands about the library go to the computer as `POST /api/COMMAND`, with
  * the same arguments and answers. What is played there is the page's own affair:
@@ -555,4 +636,5 @@ export const TAURI_EVENTS = {
   phones: "phones",
   savings: "savings",
   updates: "updates",
+  quality: "quality",
 } as const;

@@ -9,6 +9,8 @@ export type News = {
   onSetup: (listener: (setup: Setup) => void) => Unsubscribe;
   onLibrary: (listener: (library: Library) => void) => Unsubscribe;
   onHeard: (listener: (heard: HeardElsewhere) => void) => Unsubscribe;
+  /** The id of the voice quality that the computer speaks with: at first, and when it is another. */
+  onQuality: (listener: (quality: string) => void) => Unsubscribe;
 };
 
 const AGAIN_AFTER_MS = 3000;
@@ -25,6 +27,7 @@ export function createNews(
   const setup = observable<Setup | null>(null);
   const library = observable<Library | null>(null);
   const heard = observable<HeardElsewhere | null>(null);
+  const quality = observable<string | null>(null);
 
   function listen(): void {
     const source = open();
@@ -35,6 +38,7 @@ export function createNews(
     hear<Setup>("setup", setup);
     hear<Library>("library", library);
     hear<HeardElsewhere>("heard", heard);
+    hear<string>("quality", quality);
     source.addEventListener("error", () => {
       // After most errors the browser tries again by itself. This is for when it has given up.
       if (source.readyState !== source.CLOSED) return;
@@ -47,5 +51,10 @@ export function createNews(
     <Told>(of: { onChange: (listener: (told: Told | null) => void) => Unsubscribe }) =>
     (listener: (told: Told) => void): Unsubscribe =>
       of.onChange((now) => now !== null && listener(now));
-  return { onSetup: told(setup), onLibrary: told(library), onHeard: told(heard) };
+  return {
+    onSetup: told(setup),
+    onLibrary: told(library),
+    onHeard: told(heard),
+    onQuality: told(quality),
+  };
 }

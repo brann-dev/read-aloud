@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
+import type { Keeps } from "./backend/types";
 import { words } from "./words";
 
 describe("sizes", () => {
@@ -71,10 +72,37 @@ describe("saving as MP3", () => {
   });
 
   test("names those who read what is replaced", () => {
-    expect(saving.replaces(86, ["Emma"])).toMatch(/^The 86 files that are there are read by Emma\./);
-    expect(saving.replaces(1, ["Emma"])).toMatch(/^The file that is there is read by Emma\. It is/);
-    expect(saving.replaces(3, ["Emma", "George"])).toContain("read by Emma and George");
-    expect(saving.replaces(3, [])).toContain("were made by another version of Read Aloud");
+    expect(saving.replaces(86, ["Emma"], [])).toMatch(/^The 86 files that are there are read by Emma\./);
+    expect(saving.replaces(1, ["Emma"], [])).toMatch(/^The file that is there is read by Emma\. It is/);
+    expect(saving.replaces(3, ["Emma", "George"], [])).toContain("read by Emma and George");
+    expect(saving.replaces(3, [], [])).toContain("were made by another version of Read Aloud");
+  });
+
+  test("names the quality of what is replaced, where it is the same voice", () => {
+    expect(saving.replaces(86, [], ["standard"])).toMatch(/^The 86 files that are there are in Standard quality\./);
+    expect(saving.replaces(1, [], ["better"])).toMatch(/^The file that is there is in Better quality\. It is/);
+    expect(saving.replaces(3, ["Emma"], ["standard"])).toContain("are read by Emma.");
+  });
+});
+
+describe("how well this computer keeps up with a voice quality", () => {
+  const says = (normal: Keeps, double: Keeps, measured: boolean): string =>
+    words.quality.keepsUp({ normal, double, measured });
+
+  test("is said as it was measured, and with less certainty where it is an estimate", () => {
+    expect(says("well", "well", true)).toBe("This computer keeps up with it well, also at 2×.");
+    expect(says("well", "well", false)).toBe("This computer should keep up with it well, also at 2×.");
+    expect(says("just", "just", true)).toMatch(/^This computer only just keeps up with it\./);
+    expect(says("just", "just", false)).toMatch(/^This computer may only just keep up with it\./);
+    expect(says("not", "not", true)).toMatch(/^This computer is too slow for it\./);
+    expect(says("not", "not", false)).toMatch(/^This computer is probably too slow for it\./);
+  });
+
+  test("says so where it is another matter at twice the speed", () => {
+    expect(says("well", "not", true)).toBe("This computer keeps up with it at normal speed, but not at 2×.");
+    expect(says("well", "just", false)).toBe(
+      "This computer should keep up with it at normal speed, but only just at 2×.",
+    );
   });
 });
 

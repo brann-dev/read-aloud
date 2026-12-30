@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use readaloud_core::levels::{Fit, Keeps};
 use readaloud_core::models::FetchError;
 use readaloud_core::speech::{Accent, Speaker};
 use readaloud_library::{DocumentId, FailureKind, LibraryError, SavingFailureKind};
@@ -25,6 +26,7 @@ pub enum Event {
     Phones(Phones),
     Savings(Vec<Saving>),
     Updates(Updates),
+    Quality(Quality),
 }
 
 pub type Tell = Arc<dyn Fn(Event) + Send + Sync>;
@@ -76,6 +78,7 @@ pub enum ProblemKind {
     FolderGone,
     FolderLocked,
     NameTaken,
+    StillNeeded,
     Other,
 }
 
@@ -444,6 +447,69 @@ pub enum PhoneKind {
     Other,
 }
 
+/// The levels of voice quality, and which one speaks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Quality {
+    /// In the order to offer them. The first is there on every computer.
+    pub levels: Vec<Level>,
+    pub using: &'static str,
+    /// The one that is to speak as soon as it is here and open.
+    pub next: Option<&'static str>,
+    /// The one that speaks does not keep up with the listener, and this one would.
+    pub go_back_to: Option<&'static str>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Level {
+    pub id: &'static str,
+    /// What is fetched for it, and the room it takes.
+    pub bytes: u64,
+    /// Whether the word that is being said can be marked.
+    pub marks_words: bool,
+    /// `None` until this computer has spoken long enough to tell.
+    pub keeps_up: Option<KeepsUp>,
+    #[serde(flatten)]
+    pub state: LevelState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+pub enum LevelState {
+    Absent,
+    Fetching {
+        done_bytes: u64,
+    },
+    /// It is not whole: somebody has stopped it, or `problem` did.
+    Stopped {
+        done_bytes: u64,
+        problem: Option<Problem>,
+    },
+    Here,
+}
+
+/// How well this computer keeps up with a level at normal speed, and at twice that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeepsUp {
+    pub normal: &'static str,
+    pub double: &'static str,
+    /// Otherwise it is an estimate, from how fast another level speaks here.
+    pub measured: bool,
+}
+
+impl From<Fit> for KeepsUp {
+    fn from(Fit { normal, double, measured }: Fit) -> Self {
+        let word = |keeps| match keeps {
+            Keeps::Well => "well",
+            Keeps::Just => "just",
+            Keeps::Not => "not",
+        };
+        Self { normal: word(normal), double: word(double), measured }
+    }
+}
+
 /// What saving a document as MP3 files would come to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -456,6 +522,8 @@ pub struct SavingPlan {
     pub there: usize,
     pub replaces: Option<Replaced>,
     pub voice: String,
+    /// The level of voice quality, by its id.
+    pub level: &'static str,
     pub estimated_ms: u64,
     pub bytes: u64,
     pub takes_ms: Option<u64>,
@@ -477,6 +545,8 @@ pub struct Replaced {
     pub files: usize,
     /// Who reads them, each voice once.
     pub voices: Vec<String>,
+    /// In which levels of voice quality, each once. None of a level that there is no more.
+    pub levels: Vec<&'static str>,
 }
 
 /// A document that is being saved as MP3 files, is to be, or was.
@@ -544,6 +614,7 @@ pub enum Newer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use readaloud_core::levels;
     use readaloud_core::speech::Speed;
     use readaloud_library::{Failure, Kind, Progress as Kept, State};
     use serde_json::json;
@@ -750,8 +821,13 @@ mod tests {
             name: "Book".to_string(),
             chapters: 3,
             there: 0,
-            replaces: Some(Replaced { files: 2, voices: vec!["bf_emma".to_string()] }),
+            replaces: Some(Replaced {
+                files: 2,
+                voices: vec!["bf_emma".to_string()],
+                levels: vec!["standard"],
+            }),
             voice: "af_heart".to_string(),
+            level: "better",
             estimated_ms: 60_000,
             bytes: 720_000,
             takes_ms: Some(9000),
@@ -761,11 +837,46 @@ mod tests {
             serde_json::to_value(plan).unwrap(),
             json!({
                 "folder": {"name": "Music", "path": "/home/ruth/Music"}, "name": "Book", "chapters": 3,
-                "there": 0, "replaces": {"files": 2, "voices": ["bf_emma"]}, "voice": "af_heart",
+                "there": 0, "replaces": {"files": 2, "voices": ["bf_emma"], "levels": ["standard"]},
+                "voice": "af_heart", "level": "better",
                 "estimatedMs": 60_000, "bytes": 720_000, "takesMs": 9000,
                 "problem": {"kind": "name-taken", "detail": "x"}
             })
         );
+    }
+
+    #[test]
+    fn the_voice_quality_is_written_as_the_window_reads_it() {
+        let written = |state| {
+            let fit = Fit { normal: Keeps::Well, double: Keeps::Just, measured: false };
+            let level =
+                Level { id: "better", bytes: 9, marks_words: true, keeps_up: Some(fit.into()), state };
+            let quality =
+                Quality { levels: vec![level], using: "standard", next: Some("better"), go_back_to: None };
+            serde_json::to_value(quality).unwrap()
+        };
+        assert_eq!(
+            written(LevelState::Fetching { done_bytes: 3 }),
+            json!({
+                "levels": [{
+                    "id": "better", "bytes": 9, "marksWords": true, "state": "fetching", "doneBytes": 3,
+                    "keepsUp": {"normal": "well", "double": "just", "measured": false}
+                }],
+                "using": "standard", "next": "better", "goBackTo": null
+            })
+        );
+        assert_eq!(written(LevelState::Absent)["levels"][0]["state"], "absent");
+        assert_eq!(written(LevelState::Here)["levels"][0]["state"], "here");
+        let stopped = LevelState::Stopped { done_bytes: 4, problem: Some(Problem::other("x")) };
+        assert_eq!(written(stopped)["levels"][0]["problem"]["detail"], "x");
+    }
+
+    /// The window has words for every level, by its id.
+    #[test]
+    fn the_window_knows_every_level_of_voice_quality() {
+        let ids: Vec<String> = levels::all().iter().map(|level| format!("{:?}", level.id)).collect();
+        let known = format!("LEVELS = [{}]", ids.join(", "));
+        assert!(include_str!("../../src/backend/types.ts").contains(&known), "{known}");
     }
 
     #[test]

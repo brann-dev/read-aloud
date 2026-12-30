@@ -118,13 +118,14 @@ impl Pieces {
         Self { shared, worker }
     }
 
-    /// The pieces of a document, in their order.
-    pub fn list(&self, opened: &Opened, voice: &str, speed: Speed) -> Vec<Outline> {
-        if let Some(list) = lock(&self.shared.state).list_of(opened.id, voice, speed) {
+    /// The pieces of a document, in their order, as they are spoken by `engine` (the id of one). They
+    /// are cut in the same places whatever speaks.
+    pub fn list(&self, opened: &Opened, voice: &str, speed: Speed, engine: &str) -> Vec<Outline> {
+        if let Some(list) = lock(&self.shared.state).list_of(opened.id, voice, speed, engine) {
             return list.outlines();
         }
         // Not while everything is locked: a whole book is gone through.
-        let list = Arc::new(List::new(opened, voice, speed, &self.shared.salt));
+        let list = Arc::new(List::new(opened, voice, speed, engine, &self.shared.salt));
         let mut state = lock(&self.shared.state);
         state.lists.push_front(list.clone());
         state.lists.truncate(LISTS);
@@ -143,6 +144,12 @@ impl Pieces {
             }
             news.changed().await.ok()?;
         }
+    }
+
+    /// Another engine speaks. What a phone was given before can still be had, and nothing more is
+    /// made ready of it: its page asks for the new pieces.
+    pub fn speak_otherwise(&self) {
+        self.leave_all();
     }
 
     /// Nothing more is made ready for this phone.
@@ -218,8 +225,16 @@ impl Shared {
 }
 
 impl State {
-    fn list_of(&mut self, document: DocumentId, voice: &str, speed: Speed) -> Option<Arc<List>> {
-        let is_it = |list: &Arc<List>| (list.document, &*list.voice, list.speed) == (document, voice, speed);
+    fn list_of(
+        &mut self,
+        document: DocumentId,
+        voice: &str,
+        speed: Speed,
+        engine: &str,
+    ) -> Option<Arc<List>> {
+        let is_it = |list: &Arc<List>| {
+            (list.document, &*list.voice, list.speed, &*list.engine) == (document, voice, speed, engine)
+        };
         let at = self.lists.iter().position(is_it)?;
         let list = self.lists.remove(at)?;
         self.lists.push_front(list.clone());

@@ -8,6 +8,7 @@ mod fetch;
 
 use std::path::{Path, PathBuf};
 
+use fetch::part_path;
 pub use fetch::{FetchError, Go, fetch, fetch_all};
 
 /// One file to download.
@@ -32,6 +33,14 @@ impl Asset {
     pub fn is_present(&self, root: &Path) -> bool {
         std::fs::metadata(self.path(root)).is_ok_and(|found| found.is_file() && found.len() == self.bytes)
     }
+
+    /// How much of it is here: all of it, or what a download that was broken off has left.
+    pub fn arrived(&self, root: &Path) -> u64 {
+        if self.is_present(root) {
+            return self.bytes;
+        }
+        std::fs::metadata(part_path(&self.path(root))).map_or(0, |part| part.len().min(self.bytes))
+    }
 }
 
 /// Of `assets`, those that are not in place under `root`.
@@ -39,12 +48,27 @@ pub fn missing<'a>(assets: &'a [Asset], root: &Path) -> Vec<&'a Asset> {
     assets.iter().filter(|asset| !asset.is_present(root)).collect()
 }
 
+/// Gives back the room that these files take, with what there is of those that are not whole.
+pub fn remove(assets: &[Asset], root: &Path) -> std::io::Result<()> {
+    for asset in assets {
+        let place = asset.path(root);
+        for path in [part_path(&place), place] {
+            match std::fs::remove_file(path) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 const KOKORO_REPOSITORY: &str = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX-timestamped/resolve/dd4401a9add81ac692d20e240d22ec9dda82cc29";
 
 /// The folder, under the files' root, that [`kokoro`]'s files go into.
 pub const KOKORO_FOLDER: &str = "kokoro-82m-v1.0";
-/// The model file's name in that folder.
+/// The model files' names in that folder: the 8-bit one, and the one with all of its 32 bits.
 pub const KOKORO_MODEL: &str = "model_quantized.onnx";
+pub const KOKORO_FULL_MODEL: &str = "model.onnx";
 
 const KOKORO_VOICES: &[(&str, &str)] = &[
     ("af_heart", "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b"),
@@ -64,12 +88,8 @@ const KOKORO_VOICES: &[(&str, &str)] = &[
 /// Kokoro-82M v1.0 with its durations output, 8-bit weights, and twelve English voices:
 /// 98.6 MB in all. Apache-2.0.
 pub fn kokoro() -> Vec<Asset> {
-    let mut assets = vec![Asset {
-        file: format!("{KOKORO_FOLDER}/{KOKORO_MODEL}"),
-        url: format!("{KOKORO_REPOSITORY}/onnx/{KOKORO_MODEL}"),
-        sha256: "c0c02b3299fd97c34ea92a98e6d41eaa1a739c8f77bf685aac34bd7b34c1132c".to_string(),
-        bytes: 92_361_055,
-    }];
+    let sha256 = "c0c02b3299fd97c34ea92a98e6d41eaa1a739c8f77bf685aac34bd7b34c1132c";
+    let mut assets = vec![kokoro_model(KOKORO_MODEL, sha256, 92_361_055)];
     assets.extend(KOKORO_VOICES.iter().map(|(voice, sha256)| Asset {
         file: format!("{KOKORO_FOLDER}/voices/{voice}.bin"),
         url: format!("{KOKORO_REPOSITORY}/voices/{voice}.bin"),
@@ -77,6 +97,22 @@ pub fn kokoro() -> Vec<Asset> {
         bytes: 522_240,
     }));
     assets
+}
+
+/// The same with weights of 32 bits, as it was trained: 326 MB. It has no voices with it, being for
+/// those that [`kokoro`] brings. Apache-2.0.
+pub fn kokoro_full() -> Vec<Asset> {
+    let sha256 = "651ea8291843a92276a4a003581a215cb07d15e47dde6fcfb1b768f9a1682054";
+    vec![kokoro_model(KOKORO_FULL_MODEL, sha256, 325_532_171)]
+}
+
+fn kokoro_model(name: &str, sha256: &str, bytes: u64) -> Asset {
+    Asset {
+        file: format!("{KOKORO_FOLDER}/{name}"),
+        url: format!("{KOKORO_REPOSITORY}/onnx/{name}"),
+        sha256: sha256.to_string(),
+        bytes,
+    }
 }
 
 #[cfg(test)]
@@ -98,7 +134,7 @@ mod tests {
 
     #[test]
     fn every_asset_is_pinned() {
-        for asset in kokoro() {
+        for asset in kokoro().into_iter().chain(kokoro_full()) {
             assert!(asset.url.starts_with("https://"), "{}", asset.url);
             assert!(
                 asset.url.contains("/resolve/dd4401a9add81ac692d20e240d22ec9dda82cc29/"),
@@ -123,5 +159,29 @@ mod tests {
         assert!(asset.is_present(&root));
         assert!(missing(std::slice::from_ref(&asset), &root).is_empty());
         std::fs::remove_dir_all(&root).expect("removing the test folder");
+    }
+
+    #[test]
+    fn what_was_broken_off_counts_as_far_as_it_came_and_goes_with_the_rest() {
+        let root = std::env::temp_dir().join(format!("readaloud-remove-{}", std::process::id()));
+        let asset = |file: &str| Asset {
+            file: file.to_string(),
+            url: String::new(),
+            sha256: String::new(),
+            bytes: 3,
+        };
+        let (whole, begun, other) = (asset("a/whole.bin"), asset("a/begun.bin"), asset("a/other.bin"));
+        std::fs::create_dir_all(root.join("a")).expect("a folder in the temporary folder");
+        std::fs::write(whole.path(&root), b"123").expect("a file");
+        std::fs::write(root.join("a/begun.bin.part"), b"12").expect("a file");
+        std::fs::write(other.path(&root), b"123").expect("a file");
+        assert_eq!([&whole, &begun, &asset("a/none.bin")].map(|asset| asset.arrived(&root)), [3, 2, 0]);
+
+        let both = [whole, begun];
+        remove(&both, &root).expect("they can be removed");
+        assert_eq!(both.map(|asset| asset.arrived(&root)), [0, 0]);
+        assert_eq!(std::fs::read_dir(root.join("a")).expect("the folder").count(), 1, "the other stays");
+        std::fs::remove_dir_all(&root).expect("removing the test folder");
+        remove(&[other], &root).expect("what is not there is as good as removed");
     }
 }

@@ -2,6 +2,7 @@
 //! that is read, the player. It tells whoever listens (the window) through a function, and
 //! knows nothing of Tauri.
 
+mod choosing;
 #[cfg(test)]
 mod tests;
 
@@ -11,11 +12,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use readaloud_core::kept::Kept;
+use readaloud_core::levels::{self, Level, STANDARD};
 use readaloud_core::models::{self, Go};
-use readaloud_core::runtime::OnnxRuntime;
-use readaloud_core::speech::kokoro::{self, Fallbacks, Kokoro, KokoroFiles};
 use readaloud_core::speech::{SpeechEngine, SpeechError, Speed};
-use readaloud_core::turns::{First, Patient, Turns};
+use readaloud_core::turns::{First, Turns};
 use readaloud_core::{text, wav};
 use readaloud_library::{Arrival, Chapter, Contents, Device, DocumentId, Kind, LibraryError};
 use readaloud_player::{Output, OutputError, Player, Report, Speakers, Status};
@@ -27,6 +27,7 @@ use crate::contract::{
 use crate::intake::Intake;
 use crate::lock;
 use crate::opened::{self, Opened};
+use crate::quality::{Quality, threw_away};
 use crate::reading::Reader;
 use crate::savings::{self, Savings, SpeechStore};
 use crate::settings::Settings;
@@ -35,9 +36,9 @@ use crate::shelf::{LibraryPlace, Shelf};
 /// For somebody who has nothing at hand to listen to. Its first line is its title.
 const STORY: &str = include_str!("story.txt");
 /// How often a download that stops by itself is started again before the person is asked.
-const DOWNLOAD_TRIES: u32 = 3;
+pub const DOWNLOAD_TRIES: u32 = 3;
 /// The window hears of the download's progress this often at most.
-const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+pub const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 /// How much speech is kept on disk, for phones and for saving: three hours at normal speed.
 const SPEECH_BYTES: u64 = 512 * 1024 * 1024;
 
@@ -48,7 +49,8 @@ pub struct Places {
     pub voices: PathBuf,
     /// ONNX Runtime's library file, which comes with the app.
     pub runtime: PathBuf,
-    /// The folder of the voices' samples, which come with the app: a file `ID.wav` for each.
+    /// The folder of the voices' samples, which come with the app: a file `ID.wav` for each, and
+    /// `LEVEL-ID.wav` for each in a better level.
     pub samples: PathBuf,
     /// The licences of what the app is made of, in the order to show them.
     pub licences: Vec<PathBuf>,
@@ -83,6 +85,11 @@ pub struct Session {
     engine: Mutex<Option<Arc<dyn SpeechEngine>>>,
     /// Has what is listened to spoken before what is saved.
     turns: Arc<Turns>,
+    quality: Arc<Quality>,
+    /// Held by whoever has another level speak: one at a time.
+    switching: Mutex<()>,
+    /// The computer is saying something to nobody, to find out how fast it is.
+    trying: AtomicBool,
     speech: Arc<SpeechStore>,
     savings: Savings,
 }
@@ -106,12 +113,14 @@ impl Session {
     /// If the voices are on disk already, they are opened at once, on another thread.
     pub fn start(places: Places, tell: Tell) -> Result<Arc<Self>, LibraryError> {
         let speakers = || Speakers::open().map(|speakers| Box::new(speakers) as Box<dyn Output>);
-        Self::start_with(places, tell, speakers)
+        Self::start_with(places, levels::all(), tell, speakers)
     }
 
-    /// With something else than the computer's speakers to play through.
+    /// With something else than the computer's speakers to play through, and other levels of voice
+    /// quality.
     pub(crate) fn start_with(
         places: Places,
+        levels: Vec<Level>,
         tell: Tell,
         speakers: impl Fn() -> Result<Box<dyn Output>, OutputError> + Send + 'static,
     ) -> Result<Arc<Self>, LibraryError> {
@@ -121,16 +130,24 @@ impl Session {
         let sleep_timer = Arc::new(Mutex::new(SleepTimer::from(None)));
         let turns = Arc::new(Turns::default());
         let speech = Arc::new(SpeechStore::new(places.speech.clone(), SPEECH_BYTES));
+        let quality = Arc::new(Quality::start(
+            levels,
+            &settings.quality,
+            (places.voices.clone(), places.runtime.clone()),
+            turns.clone(),
+            tell.clone(),
+        ));
         let savings = Savings::start(savings::Parts {
             shelf: shelf.clone(),
             turns: turns.clone(),
             store: speech.clone(),
             tell: tell.clone(),
-            engine_id: kokoro::id(Path::new(models::KOKORO_MODEL)),
+            quality: quality.clone(),
             claim: places.saving.clone(),
         });
         let hearing = reader.clone();
         let taking_turns = turns.clone();
+        let suiting = quality.clone();
         let noting = sleep_timer.clone();
         let telling = tell.clone();
         let player =
@@ -138,6 +155,7 @@ impl Session {
                 Report::Status(text, status) => {
                     taking_turns.awaited(matches!(status, Status::Preparing { .. }));
                     hearing.hear(text, status);
+                    suiting.hear(status);
                 }
                 Report::Sample(voice) => telling(Event::Sample(voice.map(str::to_string))),
                 Report::Sleep(timer) => {
@@ -148,9 +166,9 @@ impl Session {
             });
         player.set_speed(settings.speed);
 
-        let assets = models::kokoro();
-        let total_bytes = assets.iter().map(|asset| asset.bytes).sum();
-        let on_disk = models::missing(&assets, &places.voices).is_empty();
+        let standard = quality.standard();
+        let total_bytes = standard.bytes();
+        let on_disk = standard.is_here(&places.voices);
         // On disk they are only to be opened: a download with everything there, so that the
         // window never asks for a download that is not needed.
         let setup = if on_disk {
@@ -172,6 +190,9 @@ impl Session {
             player,
             engine: Mutex::new(None),
             turns,
+            quality,
+            switching: Mutex::new(()),
+            trying: AtomicBool::new(false),
             speech,
             savings,
         });
@@ -202,14 +223,14 @@ impl Session {
     }
 
     fn set_up(&self) {
-        let assets = models::kokoro();
-        let total_bytes: u64 = assets.iter().map(|asset| asset.bytes).sum();
+        let standard = self.quality.standard();
+        let (assets, total_bytes) = (&standard.assets, standard.bytes());
         let mut done_bytes = total_bytes
-            - models::missing(&assets, &self.places.voices).iter().map(|asset| asset.bytes).sum::<u64>();
+            - models::missing(assets, &self.places.voices).iter().map(|asset| asset.bytes).sum::<u64>();
         self.say_setup(Setup::Downloading { done_bytes, total_bytes });
 
         let mut told = Instant::now();
-        let fetched = models::fetch_all(&assets, &self.places.voices, DOWNLOAD_TRIES, &mut |done, total| {
+        let fetched = models::fetch_all(assets, &self.places.voices, DOWNLOAD_TRIES, &mut |done, total| {
             done_bytes = done;
             if told.elapsed() >= PROGRESS_EVERY || done == total {
                 told = Instant::now();
@@ -225,35 +246,40 @@ impl Session {
             Ok(engine) => {
                 self.set_engine(engine);
                 self.say_setup(Setup::Ready);
+                self.quality.say_again();
             }
             Err(error) => {
                 // A file of the right size that is not what it should be: without this it
                 // would be found "already there" at every new try.
-                let damaged = match &error {
-                    SpeechError::ModelFile { path, .. } | SpeechError::VoiceFile { path, .. } => {
-                        std::fs::remove_file(path).is_ok()
-                    }
-                    _ => false,
-                };
-                let kind = if damaged { ProblemKind::Damaged } else { ProblemKind::Other };
+                let kind = if threw_away(&error) { ProblemKind::Damaged } else { ProblemKind::Other };
                 let problem = Problem { kind, detail: error.to_string() };
                 self.say_setup(Setup::Failed { problem, done_bytes: total_bytes, total_bytes });
             }
         }
     }
 
-    fn open_voices(&self) -> Result<Arc<Kokoro>, SpeechError> {
-        let runtime = OnnxRuntime::load(&self.places.runtime)?;
-        let folder = self.places.voices.join(models::KOKORO_FOLDER);
-        let files = KokoroFiles { model: folder.join(models::KOKORO_MODEL), voices: folder.join("voices") };
-        Kokoro::load(&files, runtime, Fallbacks::guessing()?, Kokoro::sensible_threads()).map(Arc::new)
+    /// Those of the level that was chosen, or the standard ones when they cannot be opened.
+    fn open_voices(&self) -> Result<Arc<dyn SpeechEngine>, SpeechError> {
+        self.quality.look_for_standard();
+        let chosen = self.quality.using().id;
+        let opened = self.quality.engine(chosen);
+        match opened {
+            Err(error) if chosen != STANDARD => {
+                self.quality.use_now(STANDARD);
+                self.quality.could_not_open(chosen, &error);
+                self.quality.engine(STANDARD)
+            }
+            opened => opened,
+        }
     }
 
+    /// What speaks from now on, in the voice that is chosen: the engine of the level in use.
     pub(crate) fn set_engine(&self, engine: Arc<dyn SpeechEngine>) {
-        let first: Arc<dyn SpeechEngine> = Arc::new(First::new(engine.clone(), self.turns.clone()));
+        self.quality.adopt(&engine);
+        let first: Arc<dyn SpeechEngine> = Arc::new(First::new(engine, self.turns.clone()));
         *lock(&self.engine) = Some(first.clone());
-        self.player.set_engine(first);
-        self.savings.set_engine(Arc::new(Patient::new(engine, self.turns.clone())));
+        self.player.set_engine(first, self.voice());
+        self.savings.voices_are_ready();
     }
 
     /// What speaks, for whoever plays the sound elsewhere and wants some of it now. `None` until
@@ -269,6 +295,12 @@ impl Session {
         &self.shelf
     }
 
+    /// For tests that make the computer faster or slower than it is.
+    #[cfg(test)]
+    pub(crate) fn turns(&self) -> &Turns {
+        &self.turns
+    }
+
     /// The speech that is kept on disk.
     pub fn kept(&self) -> Arc<Kept> {
         self.speech.get()
@@ -279,38 +311,66 @@ impl Session {
         (self.tell)(Event::Setup(setup));
     }
 
-    /// In the order to offer them. All of them are downloaded together, so they are known
-    /// before they are there.
+    /// In the order to offer them: those of the level that speaks. All of them are downloaded
+    /// together, so they are known before they are there.
     pub fn voices(&self) -> Vec<Voice> {
-        kokoro::catalogue().map(|voice| Voice::from(&voice)).collect()
+        self.quality.using().voices.iter().map(Voice::from).collect()
+    }
+
+    /// Whatever comes from a page is made part of a file's name only when it is a voice's id.
+    pub fn known(&self, voice: &str) -> Result<(), Problem> {
+        if self.has(voice) {
+            Ok(())
+        } else {
+            Err(Problem::other(SpeechError::UnknownVoice(voice.to_string())))
+        }
+    }
+
+    fn has(&self, voice: &str) -> bool {
+        self.quality.using().voices.iter().any(|known| known.id == voice)
     }
 
     /// Plays the recording of a voice that comes with the app. What is being read pauses.
     pub fn sample(&self, voice: &str) -> Result<(), Problem> {
-        known(voice)?;
-        let file = self.places.samples.join(format!("{voice}.wav"));
-        let sound = wav::read(&file)
+        self.known(voice)?;
+        self.play_sample(voice, &self.sample_at(self.quality.using().id, voice))
+    }
+
+    /// `name` is what the window knows it by.
+    fn play_sample(&self, name: &str, file: &Path) -> Result<(), Problem> {
+        let sound = wav::read(file)
             .map_err(|error| Problem::other(format!("the sample at {}: {error}", file.display())))?;
-        self.player.sample(voice.to_string(), sound).map_err(|problem| (&problem).into())
+        self.player.sample(name.to_string(), sound).map_err(|problem| (&problem).into())
+    }
+
+    fn sample_at(&self, level: &str, voice: &str) -> PathBuf {
+        let name = if level == STANDARD { format!("{voice}.wav") } else { format!("{level}-{voice}.wav") };
+        self.places.samples.join(name)
     }
 
     /// The same recording as the file it is, to be played elsewhere.
     pub fn sample_file(&self, voice: &str) -> Result<Vec<u8>, Problem> {
-        known(voice)?;
-        std::fs::read(self.places.samples.join(format!("{voice}.wav"))).map_err(Problem::other)
+        self.known(voice)?;
+        std::fs::read(self.sample_at(self.quality.using().id, voice)).map_err(Problem::other)
     }
 
     pub fn stop_sample(&self) {
         self.player.stop_sample();
     }
 
+    /// The one that was chosen, or the first where the level that speaks does not have it.
     pub fn voice(&self) -> String {
-        lock(&self.settings).voice.clone()
+        let chosen = lock(&self.settings).voice.clone();
+        if self.has(&chosen) {
+            return chosen;
+        }
+        self.quality.using().voices.first().map_or(chosen, |voice| voice.id.clone())
     }
 
     pub fn set_voice(&self, id: &str) -> Result<(), Problem> {
-        known(id)?;
+        self.known(id)?;
         let saved = self.change_settings(|settings| settings.voice = id.to_string());
+        self.quality.asked();
         self.turns.give_way();
         self.player.set_voice(id.to_string());
         saved
@@ -324,6 +384,7 @@ impl Session {
     pub fn set_speed(&self, factor: f64) -> Result<(), Problem> {
         let speed = Speed::try_from(factor).map_err(Problem::other)?;
         let saved = self.change_settings(|settings| settings.speed = speed);
+        self.quality.asked();
         self.turns.give_way();
         self.player.set_speed(speed);
         saved
@@ -492,6 +553,7 @@ impl Session {
     /// From `place`, or from where it was when none is given. A place the document does not
     /// have is not gone to.
     pub fn play(&self, place: Option<Place>) {
+        self.quality.asked();
         self.turns.give_way();
         match place {
             None => self.player.play(self.reader.moved()),
@@ -531,15 +593,6 @@ impl Session {
         self.player.pause();
         self.reader.keep_place();
         self.savings.close();
-    }
-}
-
-/// Whatever comes from a page is made part of a file's name only when it is a voice's id.
-pub fn known(voice: &str) -> Result<(), Problem> {
-    if kokoro::catalogue().any(|known| known.id == voice) {
-        Ok(())
-    } else {
-        Err(Problem::other(SpeechError::UnknownVoice(voice.to_string())))
     }
 }
 

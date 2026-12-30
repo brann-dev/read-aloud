@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Writes first-run.html, add.html, player.html, save.html and index.html of the "desk" direction.
+"""Writes first-run.html, add.html, player.html, save.html, quality.html and index.html of the "desk"
+direction.
 
 The pages share one frame (library column, page, player bar), so the frame is
 written once here. Each state is a <template> in its page; state.js shows the one named
@@ -535,6 +536,81 @@ def save_page():
             ("no-room", "No room left", full)]
 
 
+def quality_page():
+    """Voice quality in Settings, and the line in the player when the better one is too slow."""
+    links = "".join(f'<a class="foot-link">{name}</a>' for name in ("Listen on my phone", "Settings"))
+    lib = library(lighthouse("Playing, 3 min 50 left", .361, playing=True) + rest(), foot=links)
+    player = bar(title=LIGHT, sub="Pasted text", pos=36.1, ready=60, ticks=PARAGRAPHS, time="2:10 · 3 min 50 left")
+
+    def btn(label, go=""):
+        goto = f' data-go="quality.html?state={go}"' if go else ""
+        return f'<button class="btn small"{goto}>{label}</button>'
+
+    def level(name, about, fits, acts="", on=False, here=True, done=None):
+        fill = "" if done is None else f'<span class="rule level-rule" style="--done:{done}"></span>'
+        off = "" if here else " disabled"
+        return f"""
+          <li class="level">
+            <button class="voice-play" aria-label="Play a sample in {name} quality">{icon("play")}</button>
+            <div class="level-what"><label><input type="radio" name="level"{" checked" if on else ""}{off}><span class="voice-name">{name}</span>
+              <span class="voice-check">{icon("check")}</span></label>
+              <p>{about}</p><p class="small">{fits}</p>
+              <div class="level-acts">{acts}</div>{fill}</div>
+          </li>"""
+
+    well = "This computer keeps up with it well, also at 2×."
+    guess = "This computer should keep up with it well, also at 2×."
+    slow = "This computer is probably too slow for it. The reading would stop again and again."
+    std_about = "Comes with Read Aloud, and suits every computer."
+    better_about = "The same voices in full detail. Standard is a smaller copy of them."
+    estimate = ("What is said of a quality that you do not have yet is an estimate, from how fast this computer "
+                "speaks now.")
+
+    def standard(on=True, fits=well):
+        return level("Standard", std_about, fits, on=on)
+
+    def shown(levels, note="", over="", foot=player):
+        note = f'<p class="small">{note}</p>' if note else ""
+        page = f"""
+    <main class="page" aria-label="Settings">
+      <div class="scroll"><section class="set">
+        <h1>Settings</h1>
+        <h2>Voice</h2>
+        <p class="small">The twelve voices, as they are.</p>
+        <h2>Voice quality</h2>
+        <ul class="levels" role="radiogroup" aria-label="Voice quality">{"".join(levels)}
+        </ul>{note}
+        <h2>Text size</h2>
+      </section></div>
+    </main>"""
+        return desk("page", lib, page, foot, over)
+
+    better = lambda **more: level("Better", better_about, **more)  # noqa: E731
+    first = shown([standard(), better(fits=guess, acts=btn("Get it (326 MB)", "on-its-way"), here=False)], estimate)
+    too_slow = shown([standard(fits="This computer only just keeps up with it. There may be a wait now and then."),
+                      better(fits=slow, acts=btn("Get it (326 MB)", "on-its-way"), here=False)], estimate)
+    coming = shown([standard(), better(fits="On its way: 120 of 326 MB. It is used as soon as it is here.",
+                                       acts=btn("Stop", "stopped"), here=False, done=.368)])
+    stopped = shown([standard(), better(fits="120 of 326 MB are here.",
+                                        acts=btn("Carry on", "on-its-way") + btn("Remove", "choose"), here=False)])
+    both = shown([standard(on=False), better(fits=well, acts=btn("Remove", "remove"), on=True)])
+    remove = shown([standard(on=False), better(fits=well, acts=btn("Remove"), on=True)], over="""
+    <div class="veil"><section class="ask" role="dialog" aria-modal="true" aria-labelledby="ask-h">
+      <h1 id="ask-h">Remove Better from this computer?</h1>
+      <p>That gives back 326 MB. To use it again you would have to download it again. Reading goes on in Standard.</p>
+      <div class="ask-end"><button class="btn" data-focus data-go="quality.html?state=both">Keep it</button><button class="btn main" data-go="quality.html?state=choose">Remove</button></div>
+    </section></div>""")
+    behind_bar = bar(LIGHT, "Pasted text", 60, 60, PARAGRAPHS, "3:36 · 2 min 24 left", mode="catching").replace(
+        '<div class="options">', f"""<div class="behind"><p>This computer doesn’t keep up with Better.</p>
+        <button class="btn small" data-go="quality.html?state=both">Go back to Standard</button>
+        <button class="x" aria-label="Stay with Better">{icon("close")}</button></div>
+      <div class="options">""")
+    behind = desk("page", lib, document(LIGHT, "Pasted text · 6 min", text(P3[0], waiting=True)), behind_bar)
+    return [("choose", "Only Standard is here", first), ("too-slow", "On a slow computer", too_slow),
+            ("on-its-way", "On its way", coming), ("stopped", "Stopped", stopped), ("both", "Both are here", both),
+            ("remove", "Remove it", remove), ("behind", "It does not keep up", behind)]
+
+
 def page_html(title, states):
     templates = "\n".join(f'<template data-state="{k}" data-title="{t}">{body}\n</template>' for k, t, body in states)
     return f"""<!DOCTYPE html>
@@ -579,6 +655,12 @@ WHAT = {
     "stopped": "What is whole stays, and it carries on from there.",
     "saved": "What to do with it now, and the way to it.",
     "no-room": "What happened, what is not lost, and what to do.",
+    "choose": "What it is, whether this computer keeps up, and what it costs. Each can be heard first.",
+    "too-slow": "Said before 326 MB are downloaded. It can be had all the same.",
+    "on-its-way": "It is used as soon as it is here. Nothing waits for it.",
+    "both": "Two rows to choose from, like the voices.",
+    "remove": "What it gives back, what it costs, and what reads on.",
+    "behind": "A line in the player with the way back, and a cross for whoever would rather wait.",
 }
 
 
@@ -612,7 +694,8 @@ def index(pages):
 
 def main():
     pages = [("first-run.html", "First run", first_run()), ("add.html", "Library and Add", add_page()),
-             ("player.html", "Player", player_page()), ("save.html", "Save as MP3", save_page())]
+             ("player.html", "Player", player_page()), ("save.html", "Save as MP3", save_page()),
+             ("quality.html", "Voice quality", quality_page())]
     for file, title, states in pages:
         (OUT / file).write_text(page_html(title, states), encoding="utf-8")
     (OUT / "index.html").write_text(index(pages), encoding="utf-8")

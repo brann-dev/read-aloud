@@ -20,6 +20,7 @@ fn wanted(document: DocumentId) -> Saving {
         folder: "/music".to_string(),
         path: "/music/Book".to_string(),
         voice: "af_heart".to_string(),
+        level: "better".to_string(),
         chapters: 12,
         done: 0,
         state: SavingState::Wanted,

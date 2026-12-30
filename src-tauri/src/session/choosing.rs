@@ -1,0 +1,138 @@
+//! Choosing between the levels of voice quality: what has to happen in the rest of the app when
+//! another one is to speak.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use readaloud_core::levels::STANDARD;
+use readaloud_core::speech::{SpeechEngine, Speed};
+use readaloud_core::turns::Patient;
+
+use super::Session;
+use crate::contract::{self, Problem, ProblemKind, Setup};
+use crate::lock;
+
+/// Said to nobody, to find out how fast this computer is: some twelve seconds of speech.
+const TRIAL: [&str; 3] = [
+    "Every evening at six, somebody looked up at the dark lantern room and said that it was time for supper.",
+    "Nobody remembered who had started the habit, and nobody wanted to be the first to stop.",
+    "The sea, of course, did not mind either way.",
+];
+
+impl Session {
+    pub fn quality(&self) -> contract::Quality {
+        self.quality.told()
+    }
+
+    /// What the engine that speaks now calls itself, or will when the voices are open.
+    pub fn speech_id(&self) -> String {
+        self.quality.engine_id(self.quality.using().id)
+    }
+
+    /// Has this level speak, from the sentence being heard on. One that is not here is fetched
+    /// first, and speaks as soon as it is, unless something else has been chosen by then. Returns
+    /// at once: what comes of it is told.
+    pub fn choose_quality(self: &Arc<Self>, id: &str) -> Result<(), Problem> {
+        let level = self.quality.level(id)?;
+        if self.setup() != Setup::Ready {
+            return Err(Problem::other("the voices are not here yet"));
+        }
+        if self.quality.want(level) {
+            let (session, id) = (self.clone(), level.id);
+            let begun = std::thread::Builder::new().name("quality".to_string());
+            begun.spawn(move || session.bring(id)).map_err(Problem::other)?;
+        }
+        Ok(())
+    }
+
+    fn bring(&self, id: &'static str) {
+        if !self.quality.fetch(id) {
+            return;
+        }
+        let _switching = lock(&self.switching);
+        if !self.quality.is_next(id) {
+            return;
+        }
+        // What was there before goes on speaking meanwhile.
+        match self.quality.engine(id) {
+            Ok(engine) if self.quality.is_next(id) => self.speak_with(id, engine),
+            Ok(_) => {}
+            Err(error) => self.quality.could_not_open(id, &error),
+        }
+    }
+
+    fn speak_with(&self, id: &'static str, engine: Arc<dyn SpeechEngine>) {
+        self.quality.use_now(id);
+        self.set_engine(engine);
+        self.quality.say_again();
+        // If it cannot be written down, the next start speaks with the one before.
+        let _ = self.change_settings(|settings| settings.quality = id.to_string());
+    }
+
+    /// Leaves off fetching a level. What has arrived stays, and it is carried on by choosing it.
+    pub fn stop_quality(&self, id: &str) {
+        self.quality.stop(id);
+    }
+
+    /// Gives back the room that a level takes. Where it is the one that speaks, the standard one
+    /// speaks from then on. Refused while something is still to be saved in it.
+    pub fn remove_quality(&self, id: &str) -> Result<(), Problem> {
+        let level = self.quality.level(id)?;
+        if self.savings.need(level.id) {
+            let detail = format!("a document is still to be saved in {id}");
+            return Err(Problem { kind: ProblemKind::StillNeeded, detail });
+        }
+        {
+            let _switching = lock(&self.switching);
+            if self.quality.using().id == level.id && level.id != STANDARD {
+                let engine = self.quality.engine(STANDARD).map_err(Problem::other)?;
+                self.speak_with(STANDARD, engine);
+            }
+        }
+        self.quality.remove(level.id)
+    }
+
+    /// Plays the recording of the chosen voice in this level, which comes with the app: also of a
+    /// level that is not here. What is being read pauses.
+    pub fn sample_quality(&self, id: &str) -> Result<(), Problem> {
+        let level = self.quality.level(id)?;
+        let chosen = self.voice();
+        let voice = level.voices.iter().find(|voice| voice.id == chosen).or(level.voices.first());
+        let voice = voice.map_or(chosen.as_str(), |voice| voice.id.as_str());
+        self.play_sample(level.id, &self.sample_at(level.id, voice))
+    }
+
+    /// Finds out how fast this computer is, unless that is known: it says something to nobody, when
+    /// nobody waits for anything. Returns at once, and tells how the levels suit it afterwards.
+    pub fn try_quality(self: &Arc<Self>) {
+        let using = self.quality.using().id;
+        let is_known = || self.quality.share(using).is_some_and(|share| share.measured);
+        if is_known() {
+            // The window may have been told before that was.
+            return self.quality.say_again();
+        }
+        if self.setup() != Setup::Ready || self.trying.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let session = self.clone();
+        let begun = std::thread::Builder::new().name("trying".to_string()).spawn(move || {
+            if let Ok(engine) = session.quality.engine(using) {
+                let engine = Patient::new(engine, session.turns.clone());
+                let voice = session.voice();
+                for sentence in TRIAL {
+                    let _ = engine.speak(sentence, &voice, Speed::NORMAL);
+                }
+            }
+            session.trying.store(false, Ordering::SeqCst);
+            session.quality.say_again();
+        });
+        if begun.is_err() {
+            self.trying.store(false, Ordering::SeqCst);
+        }
+    }
+
+    /// The level that speaks does not keep up, and the person stays with it.
+    pub fn stay_with_quality(&self) {
+        self.quality.stay();
+    }
+}

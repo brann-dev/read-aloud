@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::Inner;
 use super::remembered::PhoneId;
 use crate::contract::{Event, Heard, Problem};
-use crate::session::{known, no_chapter};
+use crate::session::no_chapter;
 use crate::upload;
 
 #[derive(Deserialize)]
@@ -95,9 +95,9 @@ pub fn run(
         }),
         "view" => with(&sent, |View { id, chapter }| session.view(id, chapter)),
         "pieces" => with(&sent, |Pieces { id, voice, speed }| {
-            known(&voice)?;
+            session.known(&voice)?;
             let speed = Speed::try_from(speed).map_err(Problem::other)?;
-            Ok(inner.pieces.list(&*inner.text(id)?, &voice, speed))
+            Ok(inner.pieces.list(&*inner.text(id)?, &voice, speed, &session.speech_id()))
         }),
         "heard" => with(&sent, |heard: Heard| {
             session.heard_elsewhere(&*inner.text(heard.id)?, heard.place)?;

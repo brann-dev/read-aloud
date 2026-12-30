@@ -13,6 +13,8 @@ import type {
   Library,
   PhoneDoor,
   Phones,
+  Quality,
+  QualityChooser,
   Reading,
   Saver,
   Saving,
@@ -40,6 +42,7 @@ export const keys = {
   savings: ["savings"],
   savingPlan: ["saving-plan"],
   updates: ["updates"],
+  quality: ["quality"],
   licences: ["licences"],
 } as const;
 
@@ -79,6 +82,15 @@ export function connect(backend: Backend, client: QueryClient): Unsubscribe {
   const stopUpdates = backend.updates?.onChange((updates) =>
     client.setQueryData<Updates>(keys.updates, updates),
   );
+  const stopQuality = backend.quality?.onChange((quality) => {
+    const before = client.getQueryData<Quality>(keys.quality);
+    client.setQueryData<Quality>(keys.quality, quality);
+    // Another level can have other voices, and speak in another one of them.
+    if (before !== undefined && before.using !== quality.using) {
+      void client.invalidateQueries({ queryKey: keys.voices });
+      void client.invalidateQueries({ queryKey: keys.voice });
+    }
+  });
   return () => {
     stopSetup();
     stopLibrary();
@@ -88,6 +100,7 @@ export function connect(backend: Backend, client: QueryClient): Unsubscribe {
     stopPhones?.();
     stopSavings?.();
     stopUpdates?.();
+    stopQuality?.();
   };
 }
 
@@ -175,6 +188,15 @@ export function updatesQuery(updater: Updater) {
   return queryOptions({
     queryKey: keys.updates,
     queryFn: async (context): Promise<Updates> => newest(context, await updater.state()),
+  });
+}
+
+/** Without a chooser, on a phone, there is nothing to choose. */
+export function qualityQuery(chooser: QualityChooser | null) {
+  return queryOptions({
+    queryKey: keys.quality,
+    queryFn: async (context): Promise<Quality | null> =>
+      chooser === null ? null : newest(context, await chooser.state()),
   });
 }
 

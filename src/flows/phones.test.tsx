@@ -117,7 +117,7 @@ test("Escape and Close lead back", async () => {
 
 test("a phone is not asked to let phones in, nor to drop files", async () => {
   speakOn("phone");
-  const app = startApp({ fake: "desk", at: "/phones", phones: null });
+  const app = startApp({ fake: "desk", at: "/phones", phones: null, quality: null });
   await screen.findByRole("button", { name: "Play" });
   expect(app.path()).toBe("/read/5");
   expect(screen.queryByRole("link", { name: "Listen on my phone" })).toBeNull();

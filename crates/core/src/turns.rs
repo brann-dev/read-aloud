@@ -6,6 +6,7 @@
 //! the next sentence is there ([`Turns::awaited`]), a patient sentence that has been begun is
 //! given up and spoken again later: a long one can take a slow computer several seconds.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -34,7 +35,8 @@ struct State {
     awaited: bool,
     /// Ends the patient sentence that is being spoken.
     patient: Option<Arc<Stop>>,
-    pace: Pace,
+    /// By the engine's id: one takes longer over the same sentence than another.
+    paces: HashMap<String, Pace>,
 }
 
 impl Turns {
@@ -66,14 +68,19 @@ impl Turns {
         }
     }
 
-    /// How fast this computer speaks, by all that was spoken in turns.
-    pub fn pace(&self) -> Pace {
-        self.state().pace
+    /// How fast this computer speaks with the engine of this id, by all that was spoken in turns.
+    pub fn pace(&self, engine: &str) -> Pace {
+        self.state().paces.get(engine).copied().unwrap_or_default()
     }
 
-    fn note(&self, utterance: &Utterance, begun: Instant) {
+    /// So much speech was made by the engine of this id in so much time.
+    pub fn note(&self, engine: &str, made_ms: u64, took_ms: u64) {
+        self.state().paces.entry(engine.to_string()).or_default().note(made_ms, took_ms);
+    }
+
+    fn note_said(&self, engine: &str, utterance: &Utterance, begun: Instant) {
         let took_ms = u64::try_from(begun.elapsed().as_millis()).unwrap_or(u64::MAX);
-        self.state().pace.note(utterance.duration_ms().into(), took_ms);
+        self.note(engine, utterance.duration_ms().into(), took_ms);
     }
 
     /// Waits until a patient sentence may be spoken, and returns what ends it.
@@ -84,7 +91,7 @@ impl Turns {
                 return Err(SpeechError::Stopped);
             }
             let since = state.last_done.map_or(NOTHING_FOR, |done| done.elapsed());
-            if state.first > 0 || state.awaited {
+            if state.first > 0 || state.awaited || state.patient.is_some() {
                 state = self.changed.wait(state).unwrap_or_else(PoisonError::into_inner);
             } else if since < NOTHING_FOR {
                 state = match self.changed.wait_timeout(state, NOTHING_FOR - since) {
@@ -131,12 +138,13 @@ impl Drop for Ahead<'_> {
     }
 }
 
-/// A patient sentence that is being spoken, for as long as this lives.
+/// A patient sentence that is being spoken, for as long as this lives. There is one at a time.
 struct Begun<'a>(&'a Turns);
 
 impl Drop for Begun<'_> {
     fn drop(&mut self) {
         self.0.state().patient = None;
+        self.0.changed.notify_all();
     }
 }
 
@@ -177,12 +185,14 @@ impl SpeechEngine for First {
     ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
         // From here to the end of the sentence nothing patient comes in between.
         let ahead = Ahead::of(&self.turns);
-        Ok(Box::new(Aloud { speaking: self.engine.begin(text, voice, speed)?, ahead }))
+        let speaking = self.engine.begin(text, voice, speed)?;
+        Ok(Box::new(Aloud { engine: self.engine.id(), speaking, ahead }))
     }
 }
 
 /// A sentence that comes first, piece by piece.
 struct Aloud<'a> {
+    engine: &'a str,
     speaking: Box<dyn Speaking + 'a>,
     ahead: Ahead<'a>,
 }
@@ -195,7 +205,7 @@ impl Speaking for Aloud<'_> {
         let begun = Instant::now();
         let piece = self.speaking.next(patience, stop)?;
         if let Some(piece) = piece.as_ref().filter(|_| alone) {
-            turns.note(&piece.utterance, begun);
+            turns.note_said(self.engine, &piece.utterance, begun);
         }
         Ok(piece)
     }
@@ -269,7 +279,7 @@ impl Speaking for InTurn<'_> {
                 // It has given way, and is spoken from its beginning when its turn has come again.
                 Err(SpeechError::Stopped) if !stop.is_asked() => {}
                 Ok(utterance) => {
-                    turns.note(&utterance, begun);
+                    turns.note_said(engine.id(), &utterance, begun);
                     return Ok(Some(Piece { utterance, rest_ms: None }));
                 }
                 Err(error) => return Err(error),
@@ -411,7 +421,8 @@ mod tests {
         let speaking = speak(patient, "patient", &Arc::default());
         engine.let_go();
         assert_eq!(speaking.join().unwrap().unwrap().duration_ms(), 10_000);
-        assert!(turns.pace().time_for(1000).is_some(), "it was noted how long that took");
+        assert!(turns.pace("slow").time_for(1000).is_some(), "it was noted how long that took");
+        assert_eq!(turns.pace("another").time_for(1000), None, "which says nothing of another engine");
     }
 
     #[test]
@@ -479,6 +490,25 @@ mod tests {
         waiting.join().unwrap().unwrap();
         ahead.join().unwrap().unwrap();
         assert!(engine.given_up().is_empty());
+    }
+
+    #[test]
+    fn of_two_that_can_wait_one_is_spoken_at_a_time_and_each_gives_way() {
+        let Stage { engine, turns, patient, .. } = stage();
+        let one = speak(patient.clone(), "patient", &Arc::default());
+        engine.until(|state| state.begun.len() == 1);
+        let two = speak(patient, "patient", &Arc::default());
+        std::thread::sleep(2 * NOTHING_FOR);
+        assert_eq!(engine.begun().len(), 1);
+        turns.awaited(true);
+        engine.until(|state| state.given_up.len() == 1);
+        turns.awaited(false);
+        engine.let_go();
+        engine.let_go();
+        for waiting in [one, two] {
+            waiting.join().unwrap().unwrap();
+        }
+        assert_eq!(engine.begun().len(), 3);
     }
 
     #[test]

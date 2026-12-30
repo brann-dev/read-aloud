@@ -207,7 +207,8 @@ export function createPlayer(sound: AudioElement, computer: Computer) {
       () => {
         if (turn !== mine) return;
         go(to);
-        if (loaded === null) fail({ kind: "other", detail: "there is no such sentence" });
+        // Unless it asks once more, for the pieces of another voice quality.
+        if (loaded === null && open?.pieces !== null) fail({ kind: "other", detail: "there is no such sentence" });
       },
       (error: unknown) => turn === mine && fail(toProblem(error)),
     );
@@ -457,6 +458,33 @@ export function createPlayer(sound: AudioElement, computer: Computer) {
     getReady();
   }
 
+  /**
+   * The computer speaks in another quality now. What is heard goes on to the end of its piece, and
+   * then the next of the new ones is played, in the same moment as ever: they are cut the same.
+   */
+  function takeNewPieces(): void {
+    const mine = open;
+    if (mine === null) return;
+    // An answer that is on its way may still have the old ones: whoever waits for it asks again.
+    times.clear();
+    if (mine.pieces === null) {
+      fetching = null;
+      if (!wanted) getReady();
+      return;
+    }
+    computer.pieces(mine.id).then(
+      (pieces) => {
+        // The voice or the speed may be another one by now, which has brought new ones too.
+        if (open !== mine || mine.pieces === null) return;
+        mine.pieces = pieces;
+        const next = pieces[loaded === null ? pieceAt(pieces, place) : loaded.index + 1];
+        if (next !== undefined) timesOf(next.id).catch(() => undefined);
+      },
+      // The old ones can be had as long as the computer is there.
+      () => undefined,
+    );
+  }
+
   /** Has the computer make the piece that Play would begin with. */
   function getReady(): void {
     const mine = open;
@@ -579,6 +607,7 @@ export function createPlayer(sound: AudioElement, computer: Computer) {
     stopSample,
     setSleepTimer,
     speakAnew,
+    takeNewPieces,
     /** Where the listener is in the whole document, at normal speed. */
     whereabouts: () => whereabouts(open?.pieces ?? [], place),
     /**

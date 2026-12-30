@@ -5,7 +5,16 @@
  *
  * The app never says "model", "inference" or "GPU"; `docs/ux/flows.md` has the rules.
  */
-import type { Entry, Phone, Problem, Saving, SavingPlan, Voice } from "./backend/types";
+import type {
+  Entry,
+  Level,
+  LevelId,
+  Phone,
+  Problem,
+  Saving,
+  SavingPlan,
+  Voice,
+} from "./backend/types";
 import { splitDuration } from "./duration";
 
 /**
@@ -41,6 +50,15 @@ const phoneNames: Record<Phone["kind"], string> = {
   ipad: "iPad",
   android: "Android phone",
   other: "Another device",
+};
+
+/** The levels of voice quality: what each is, and what it is beside the others. */
+const levels: Record<LevelId, { name: string; about: string }> = {
+  standard: { name: "Standard", about: "Comes with Read Aloud, and suits every computer." },
+  better: {
+    name: "Better",
+    about: "The same voices in full detail. Standard is a smaller copy of them.",
+  },
 };
 
 const timeLeft = (ms: number): string => {
@@ -303,7 +321,86 @@ export const words = {
     toSettings: "Back to Settings",
     get goesOnline() {
       const who = here === "phone" ? "The computer" : "It";
-      return `${who} goes online for three things only: to fetch the voices, once; to fetch a page when you add its link; and, once a day at most, to see whether there is a newer version of Read Aloud, and fetch it.`;
+      return `${who} goes online for three things only: to fetch the voices, once, and better ones if you ask for them; to fetch a page when you add its link; and, once a day at most, to see whether there is a newer version of Read Aloud, and fetch it.`;
+    },
+  },
+
+  /** At the computer: how good the voices are, against how much they ask of it. */
+  quality: {
+    title: "Voice quality",
+    levels,
+    /** Of a level that cannot tell when each word is said. */
+    noMarks: "The word that is being said is not marked.",
+    sample: (level: LevelId) => `Play a sample in ${levels[level].name} quality`,
+    stopSample: (level: LevelId) => `Stop the sample in ${levels[level].name} quality`,
+
+    /** Whether this computer speaks it as fast as somebody listens. */
+    keepsUp: ({ normal, double, measured }: NonNullable<Level["keepsUp"]>): string => {
+      if (normal === "not") {
+        return `This computer is ${measured ? "" : "probably "}too slow for it. The reading would stop again and again.`;
+      }
+      if (normal !== double) {
+        const at2 = double === "not" ? "not at 2×" : "only just at 2×";
+        return `This computer ${measured ? "keeps" : "should keep"} up with it at normal speed, but ${at2}.`;
+      }
+      if (normal === "just") {
+        return measured
+          ? "This computer only just keeps up with it. There may be a wait now and then."
+          : "This computer may only just keep up with it. There could be a wait now and then.";
+      }
+      return `This computer ${measured ? "keeps" : "should keep"} up with it well, also at 2×.`;
+    },
+    finding: "Finding out how fast this computer is…",
+    estimate:
+      "What is said of a quality that you do not have yet is an estimate, from how fast this computer speaks now.",
+    /** On the first run, while the voices are still on their way. */
+    later: "There is a better quality to be had, once the voices are here.",
+
+    get: (bytes: number) => `Get it (${room(bytes)})`,
+    getIt: (level: LevelId) => `Get ${levels[level].name}`,
+    coming: (doneBytes: number, bytes: number, isNext: boolean) =>
+      `On its way: ${megabytes(doneBytes)} of ${megabytes(bytes)} MB.${isNext ? " It is used as soon as it is here." : ""}`,
+    comingName: (level: LevelId) => `Getting ${levels[level].name}`,
+    stop: "Stop",
+    stopIt: (level: LevelId) => `Stop getting ${levels[level].name}`,
+    partly: (doneBytes: number, bytes: number) =>
+      `${megabytes(doneBytes)} of ${megabytes(bytes)} MB are here.`,
+    carryOn: "Carry on",
+    carryOnWith: (level: LevelId) => `Carry on getting ${levels[level].name}`,
+    tryAgainWith: (level: LevelId) => `Try again to get ${levels[level].name}`,
+    gettingReady: "Getting it ready…",
+
+    remove: "Remove",
+    removeIt: (level: LevelId) => `Remove ${levels[level].name}`,
+    removeQuestion: (level: LevelId) => `Remove ${levels[level].name} from this computer?`,
+    removeNote: (bytes: number) =>
+      `That gives back ${room(bytes)}. To use it again you would have to download it again.`,
+    readsOnIn: (level: LevelId) => `Reading goes on in ${levels[level].name}.`,
+    keep: "Keep it",
+
+    /** In the player, when the reading had to stop and wait again and again. */
+    behind: (level: LevelId) => `This computer doesn’t keep up with ${levels[level].name}.`,
+    goBack: (level: LevelId) => `Go back to ${levels[level].name}`,
+    stay: (level: LevelId) => `Stay with ${levels[level].name}`,
+
+    problem: (kind: Problem["kind"], bytes: number): string => {
+      switch (kind) {
+        case "offline":
+        case "interrupted":
+          return "It couldn’t be downloaded. Check that this computer is online.";
+        case "no-space":
+          return `There isn’t enough free space for it (${room(bytes)} needed).`;
+        case "damaged":
+          return "It was damaged, so it was thrown away. Try again, or tomorrow if that keeps happening.";
+        case "still-needed":
+          return "Something is still to be saved as MP3 in this quality. Let that finish, or take it off the list under the library. Then this can be removed.";
+        default:
+          return "That didn’t work.";
+      }
+    },
+    announce: {
+      inUse: (level: LevelId) => `${levels[level].name} is in use now`,
+      removed: (level: LevelId) => `Removed: ${levels[level].name}`,
     },
   },
 
@@ -388,7 +485,10 @@ export const words = {
     folderWindow: "Where to save it",
     voice: "Voice",
     atNormalSpeed: (voice: string) => `${voice}, at normal speed`,
-    voiceNote: "The voice that is chosen in the player.",
+    voiceNote: (level: LevelId) =>
+      level === "standard"
+        ? "The voice that is chosen in the player."
+        : `The voice that is chosen in the player, in ${levels[level].name} quality.`,
     length: "Length",
     lengthAndRoom: (ms: number, bytes: number) => `${words.player.length(ms)}, about ${room(bytes)}`,
     takes: "Takes",
@@ -404,13 +504,18 @@ export const words = {
       `${there} of the ${chapters} files are there already. Only the others are made.`,
     allThere: ({ chapters }: SavingPlan) =>
       chapters === 1 ? "It is there already." : `All ${chapters} files are there already.`,
-    /** `voices` are the names of those who read what is there, without the one who reads now. */
-    replaces: (files: number, voices: readonly string[]): string => {
+    /**
+     * `voices` are the names of those who read what is there, without the one who reads now, and
+     * `others` the qualities it is in, without the one that is in use.
+     */
+    replaces: (files: number, voices: readonly string[], others: readonly LevelId[]): string => {
       const one = files === 1;
       const what =
-        voices.length === 0
-          ? `${one ? "was" : "were"} made by another version of Read Aloud`
-          : `${one ? "is" : "are"} read by ${both(voices)}`;
+        voices.length > 0
+          ? `${one ? "is" : "are"} read by ${both(voices)}`
+          : others.length > 0
+            ? `${one ? "is" : "are"} in ${both(others.map((level) => levels[level].name))} quality`
+            : `${one ? "was" : "were"} made by another version of Read Aloud`;
       return one
         ? `The file that is there ${what}. It is replaced as soon as the new one is ready.`
         : `The ${files} files that are there ${what}. They are replaced as soon as the first new one is ready.`;
@@ -533,6 +638,8 @@ export const words = {
       case "folder-locked":
       case "name-taken":
         return words.saving.problem(kind, "");
+      case "still-needed":
+        return words.quality.problem(kind, 0);
       case "computer-gone":
         return "The computer doesn’t answer. Check that Read Aloud is open on it, and that this phone is on the same Wi-Fi.";
       case "needs-tap":

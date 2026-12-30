@@ -42,6 +42,8 @@ pub struct Saving {
     pub path: String,
     /// It stays the same, whatever voice is chosen meanwhile.
     pub voice: String,
+    /// The level of voice quality, by its id. It stays the same as the voice does.
+    pub level: String,
     /// How many files it becomes, and how many of them are whole.
     pub chapters: usize,
     pub done: usize,
@@ -85,14 +87,16 @@ impl Library {
     pub fn want_saving(&mut self, saving: &Saving) -> Result<(), LibraryError> {
         self.entry(saving.document)?;
         self.connection.execute(
-            "INSERT OR REPLACE INTO saving (document, title, folder, path, voice, chapters, done, state, turn)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'wanted', (SELECT COALESCE(MAX(turn), 0) + 1 FROM saving))",
+            "INSERT OR REPLACE INTO saving (document, title, folder, path, voice, level, chapters, done, state,
+                 turn)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'wanted', (SELECT COALESCE(MAX(turn), 0) + 1 FROM saving))",
             params![
                 saving.document,
                 saving.title,
                 saving.folder,
                 saving.path,
                 saving.voice,
+                saving.level,
                 saving.chapters,
                 saving.done
             ],
@@ -149,6 +153,7 @@ fn read_saving(row: &Row<'_>) -> rusqlite::Result<Saving> {
         folder: row.get("folder")?,
         path: row.get("path")?,
         voice: row.get("voice")?,
+        level: row.get("level")?,
         chapters: row.get("chapters")?,
         done: row.get("done")?,
         state,

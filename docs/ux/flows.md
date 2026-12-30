@@ -1,8 +1,9 @@
 # User flows
 
-Five flows are designed here: first run, adding something to listen to, the player, a new
-version of the app, and saving something as MP3. The wireframes in [wireframes/](wireframes/) draw
-the first three of them in three directions, and the last in the one that was chosen, desk.
+Six flows are designed here: first run, adding something to listen to, the player, a new
+version of the app, saving something as MP3, and choosing a better voice quality. The wireframes in
+[wireframes/](wireframes/) draw the first three of them in three directions, and the last two in the
+one that was chosen, desk.
 
 ## Rules every screen follows
 
@@ -222,3 +223,65 @@ the time left (at most once a minute, so nothing of a short text), and that it i
 or why it could not be. How far it is can be read at any time on the line itself. When the sheet
 closes the focus is back on the three dots; when a line is cleared, on the next one, or else on
 what stands under them.
+
+## 6. Voice quality
+
+Goal: somebody with a good computer gets the best voices it can speak with, and somebody with an old
+one never has to know that there are others. Nobody has to know what makes the difference: there is
+"Standard", there is "Better", and one line each on what it is and what it costs.
+
+It is in Settings, under **Voice quality**, right below the voices. Nothing leads there by itself.
+
+| Step | The person sees | The person does | Behind the screen |
+| --- | --- | --- | --- |
+| 1. Look | Two rows. **Standard**: "Comes with Read Aloud, and suits every computer." **Better**: "The same voices in full detail. Standard is a smaller copy of them." Under each, whether this computer keeps up with it. The one in use has the check mark; the other one a button, **Get it (326 MB)**. A round button in front of each plays the chosen voice in that quality. | Plays both samples, reads what is said about this computer | The samples come with the app, so Better can be heard before anything is downloaded. If the app has not spoken since it was opened, it now says a few sentences to nobody, to find out how fast this computer is: some seconds, and nothing is heard. |
+| 2. Get it | In the row: "On its way: 120 of 326 MB. It is used as soon as it is here.", a line that fills, and **Stop**. | Goes on listening, or leaves Settings | It is downloaded with the same care as the voices of the first run: it carries on where it stopped, and is checked. |
+| 3. It is here | The check mark is at Better. If something is being read, it goes on at the same sentence, which is said once more in the new quality. | Listens | What was in use goes on speaking until the other one can. |
+| 4. Change over | Both rows can be chosen, like the voices. | Presses a row | The same as step 3, in a second or two. "Getting it ready…" stands in the row meanwhile. |
+| 5. Remove it | **Remove** at Better, with a question: "Remove Better from this computer?", "That gives back 326 MB. To use it again you would have to download it again.", and if it is the one in use, "Reading goes on in Standard." | **Remove**, or **Keep it** | The place in the text stays. |
+
+**Whether this computer keeps up** is said in one sentence, in every row, before anything is
+downloaded:
+
+| | Measured | An estimate |
+| --- | --- | --- |
+| With time to spare | "This computer keeps up with it well, also at 2×." | "This computer should keep up with it well, also at 2×." |
+| Just about | "This computer only just keeps up with it. There may be a wait now and then." | "This computer may only just keep up with it. There could be a wait now and then." |
+| No | "This computer is too slow for it. The reading would stop again and again." | "This computer is probably too slow for it. The reading would stop again and again." |
+| Not known yet | "Finding out how fast this computer is…" | |
+
+Where any of them is an estimate, a line under the list says so: "What is said of a quality that you
+do not have yet is an estimate, from how fast this computer speaks now." A quality that keeps up at
+normal speed and not at 2× says that. Nothing is forbidden: whoever wants Better on a slow computer,
+to save books as MP3 over night say, can have it.
+
+**When it does not keep up after all.** The reading had to stop and wait twice within five minutes,
+by itself. Then the player says in its bar "This computer doesn’t keep up with Better." with **Go back to
+Standard**, and a cross for somebody who would rather wait. It is a line in the player, no window, and
+it goes when the reading keeps up again. It is not said when Standard would be too slow as well, nor
+when the computer has time to spare and something else held it up.
+
+What can go wrong, in the row:
+
+| Situation | Message | Button |
+| --- | --- | --- |
+| No internet, or it breaks off three times | "It couldn’t be downloaded. Check that this computer is online." | **Try again**, and **Remove** if a part of it is here |
+| The disk is full | "There isn’t enough free space for it (326 MB needed)." | The same |
+| It arrived damaged twice | "It arrived damaged twice. Try again later." | **Try again** |
+| The file was damaged later, and could not be opened | "It was damaged, and was thrown away. Standard is used until you get it again." | **Get it (326 MB)** |
+| Stopped, or the app was closed meanwhile | "120 of 326 MB are here." | **Carry on**, **Remove** |
+| Something is still to be saved as MP3 in it | "Something is still to be saved as MP3 in this quality. Let that finish, or take it off the list under the library. Then this can be removed." | |
+
+**What else goes by it**
+
+- **Saving as MP3** is done in the quality that is in use when it is asked for, and stays in that one,
+  like the voice. Where the files that are there are in another one, the sheet says so before they are
+  replaced.
+- **On a phone** there is no such choice: the voices are the computer's. When the quality is changed at the
+  computer while a phone plays, what is heard goes on to the end of its passage (some half a minute at
+  most), and the next one is in the new quality. The phone needs no tap for that.
+- **The samples of the voices** are those of the quality in use.
+- **The first run** is as it was: Standard, and no question.
+
+**Told to a screen reader:** that Better is in use, or why it could not be had. How far the download is
+stands on the line itself.

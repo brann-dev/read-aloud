@@ -3,6 +3,8 @@
 //! - [`text`] splits a text into paragraphs and sentences, keeping where each came from.
 //! - [`speech`] turns a sentence into audio with the time of every word. The model sits
 //!   behind [`speech::SpeechEngine`], so another one can take its place.
+//! - [`levels`] is the list of what can speak: the standard voices, and better ones that ask more of
+//!   the computer.
 //! - [`models`] fetches the files a voice needs: resumable, checked against a SHA-256.
 //! - [`runtime`] loads ONNX Runtime from the library file shipped with the app.
 //! - [`narrate`] prepares sentences ahead of the listener.
@@ -16,6 +18,7 @@
 //! and from the command line (`crates/cli`).
 
 pub mod kept;
+pub mod levels;
 pub mod loudness;
 pub mod models;
 pub mod narrate;

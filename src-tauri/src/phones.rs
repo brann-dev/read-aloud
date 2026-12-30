@@ -97,6 +97,8 @@ struct Inner {
     /// What the window was told last.
     told: Mutex<Option<contract::Phones>>,
     texts: Mutex<VecDeque<Arc<Opened>>>,
+    /// The level of voice quality that the phones were told last to be in use.
+    quality: Mutex<&'static str>,
     /// Who sends something large has this to themselves.
     large: Semaphore,
 }
@@ -122,6 +124,7 @@ impl Phones {
             Pieces::start(Box::new(move || speaking.engine_now()), Box::new(move || keeping.kept()), salt);
         let remembered = Remembered::read(&places.remembered);
         let on = remembered.on;
+        let quality = Mutex::new(session.quality().using);
         let inner = Arc::new(Inner {
             session,
             screens,
@@ -134,6 +137,7 @@ impl Phones {
             door: Mutex::new(Door::Closed),
             told: Mutex::new(None),
             texts: Mutex::new(VecDeque::new()),
+            quality,
             large: Semaphore::new(1),
         });
         let phones = Self { inner, server: Mutex::new(None) };
@@ -304,6 +308,7 @@ impl Inner {
         self.news.listen(phone, || {
             let mut first = vec![message("setup", &self.session.setup())];
             first.extend(self.session.library().ok().map(|library| message("library", &library)));
+            first.push(message("quality", &self.session.quality().using));
             first
         })
     }
@@ -316,6 +321,14 @@ impl Inner {
                 let is_there = |id| library.entries.iter().any(|entry| entry.id == id);
                 lock(&self.texts).retain(|text| is_there(text.id));
                 self.news.tell("library", library, except);
+            }
+            // Of all that is said about it a phone is told only that another one speaks.
+            Event::Quality(quality) => {
+                let before = std::mem::replace(&mut *lock(&self.quality), quality.using);
+                if before != quality.using {
+                    self.pieces.speak_otherwise();
+                    self.news.tell("quality", &quality.using, except);
+                }
             }
             // What this computer plays, and what its window alone shows.
             Event::Reading(_)

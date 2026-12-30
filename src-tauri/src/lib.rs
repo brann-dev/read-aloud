@@ -9,6 +9,7 @@ mod contract;
 mod intake;
 mod opened;
 mod phones;
+mod quality;
 mod reading;
 mod savings;
 mod session;
@@ -260,6 +261,41 @@ fn show_planned(session: Held<'_>, id: DocumentId) -> Result<(), Problem> {
     show::show(&session.planned_path(id)?)
 }
 
+#[tauri::command]
+fn quality(session: Held<'_>) -> contract::Quality {
+    session.quality()
+}
+
+#[tauri::command(async)]
+fn choose_quality(session: Held<'_>, id: String) -> Result<(), Problem> {
+    session.choose_quality(&id)
+}
+
+#[tauri::command(async)]
+fn stop_quality(session: Held<'_>, id: String) {
+    session.stop_quality(&id);
+}
+
+#[tauri::command(async)]
+fn remove_quality(session: Held<'_>, id: String) -> Result<(), Problem> {
+    session.remove_quality(&id)
+}
+
+#[tauri::command(async)]
+fn sample_quality(session: Held<'_>, id: String) -> Result<(), Problem> {
+    session.sample_quality(&id)
+}
+
+#[tauri::command(async)]
+fn try_quality(session: Held<'_>) {
+    session.try_quality();
+}
+
+#[tauri::command]
+fn stay_with_quality(session: Held<'_>) {
+    session.stay_with_quality();
+}
+
 #[tauri::command(async)]
 fn licences(session: Held<'_>) -> Result<String, Problem> {
     session.licences()
@@ -435,6 +471,13 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         look_for_update,
         restart_to_update,
         open_update_page,
+        quality,
+        choose_quality,
+        stop_quality,
+        remove_quality,
+        sample_quality,
+        try_quality,
+        stay_with_quality,
         licences
     ]
 }
@@ -466,6 +509,7 @@ pub fn run() -> Result<(), tauri::Error> {
                     Event::Phones(phones) => handle.emit("phones", phones),
                     Event::Savings(savings) => handle.emit("savings", savings),
                     Event::Updates(updates) => handle.emit("updates", updates),
+                    Event::Quality(quality) => handle.emit("quality", quality),
                     Event::Heard(_) => Ok(()),
                 };
             });

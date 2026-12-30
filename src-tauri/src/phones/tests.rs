@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::contract::{EntryState, Phones as Told, Place, Playback};
+use crate::quality::tests as quality;
 use crate::testing::{Folder, Stage, stage};
 
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -19,7 +20,10 @@ struct House {
 }
 
 fn house(folder: &Folder) -> House {
-    let stage = stage(folder);
+    house_with(folder, stage(folder))
+}
+
+fn house_with(folder: &Folder, stage: Stage) -> House {
     let screens: Screens = Box::new(|name| {
         let (bytes, kind) = match name {
             "assets/index-1a.js" => ("let app;", "text/javascript"),
@@ -737,6 +741,44 @@ fn a_sample_is_the_recording_that_comes_with_the_app_and_no_other_file() {
     assert_eq!((sample.status, &*sample.body), (206, &b"RIFF"[..]));
     for path in ["/sample/nobody", "/sample/../samples/bm_george", "/sample/..%2fbm_george", "/sample/"] {
         assert_eq!(phone.get(path, &[]).status, 404, "{path}");
+    }
+}
+
+#[test]
+fn when_another_quality_is_chosen_at_the_computer_the_pieces_have_other_names_and_the_same_places() {
+    let folder = Folder::new("phones-quality");
+    quality::put(&folder, "better/voice.bin", quality::FILE);
+    let house = house_with(&folder, quality::desk(&folder).stage);
+    house.phones.turn(true).unwrap();
+    let phone = house.phone();
+    let mut news = phone.listen();
+    assert_eq!(news.until(|name, _| name == "quality"), "standard", "it begins with how it stands");
+    let id = add_text(&house, &long(8));
+    let pieces = || phone.told("pieces", json!({"id": id, "voice": "af_heart", "speed": 1}));
+    let before = pieces();
+    let piece = |pieces: &Value, at: usize| pieces[at]["id"].as_str().unwrap().to_string();
+    let sample = phone.get("/sample/af_heart", &[]);
+    assert_eq!(sample.header("cache-control"), "no-store");
+    let first = phone.get(&format!("/audio/{}", piece(&before, 0)), &[]);
+
+    house.stage.session.choose_quality("better").unwrap();
+    assert_eq!(news.until(|name, _| name == "quality"), "better");
+    let after = pieces();
+    assert_ne!(piece(&before, 0), piece(&after, 0), "a browser would take the old sound for the new");
+    let places = |pieces: &Value| -> Vec<Value> {
+        (pieces.as_array().unwrap().iter())
+            .map(|piece| json!([piece["chapter"], piece["first"], piece["count"]]))
+            .collect()
+    };
+    assert_eq!(places(&before), places(&after));
+    // What it has names for from before can still be had, for a page that was not told yet.
+    for pieces in [&before, &after] {
+        assert_eq!(phone.get(&format!("/audio/{}", piece(pieces, 5)), &[]).status, 200);
+    }
+    assert_eq!(phone.get(&format!("/audio/{}", piece(&before, 0)), &[]).body, first.body);
+    assert_ne!(phone.get("/sample/af_heart", &[]).body, sample.body);
+    for command in ["quality", "choose_quality", "remove_quality"] {
+        assert_eq!(phone.ask(command, json!({"id": "standard"})).status, 404, "it is the computer's");
     }
 }
 

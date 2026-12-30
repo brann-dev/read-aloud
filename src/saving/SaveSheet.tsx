@@ -157,7 +157,7 @@ function Plan({ plan, problem, onChoose, choosing, other }: PlanProps) {
             <dt>{words.saving.voice}</dt>
             <dd>
               {words.saving.atNormalSpeed(nameOf(plan.voice))}
-              <span className="small">{words.saving.voiceNote}</span>
+              <span className="small">{words.saving.voiceNote(plan.level)}</span>
             </dd>
             <dt>{words.saving.length}</dt>
             <dd>{words.saving.lengthAndRoom(plan.estimatedMs, plan.bytes)}</dd>
@@ -182,6 +182,7 @@ function Plan({ plan, problem, onChoose, choosing, other }: PlanProps) {
           {words.saving.replaces(
             replaces.files,
             replaces.voices.filter((voice) => voice !== plan.voice).map(nameOf),
+            replaces.levels.filter((level) => level !== plan.level),
           )}
         </p>
       )}

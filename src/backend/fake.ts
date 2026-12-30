@@ -25,6 +25,11 @@
  *   with `update-stuck` it cannot be put in place, and Check for updates finds one with
  *   `update-comes`, and fails with `update-offline`, `update-interrupted`, `update-damaged`,
  *   `update-no-space` and `update-other`
+ * - `?fake=better`      the better voice quality is in use; with `better-here` it is here and not in
+ *   use, with `better-coming` on its way, with `better-stopped` a part of it is here, and with
+ *   `better-behind` this computer does not keep up with it. With `better-offline`,
+ *   `better-no-space` and `better-damaged` it cannot be had, and with `better-needed` not be
+ *   removed. `slow-computer` is one that is too slow for it (`fakeQuality.ts`)
  *
  * It follows the Rust side where the contract leaves room: a sentence paused before it was
  * ready has a length of 0 and no words.
@@ -36,6 +41,8 @@ import { createPhoneDoor } from "./fakePhones";
 import type { PhonesOptions } from "./fakePhones";
 import { createPlayer } from "./fakePlayer";
 import type { PlayerOptions } from "./fakePlayer";
+import { createQuality, QUALITY_STATES } from "./fakeQuality";
+import type { QualityOptions } from "./fakeQuality";
 import { createSaver, SAVING_FOLDERS, SAVING_STATES } from "./fakeSaver";
 import type { SaverOptions } from "./fakeSaver";
 import { createUpdater, UPDATE_STATES } from "./fakeUpdates";
@@ -48,6 +55,7 @@ const DOWNLOAD_FAILURES = ["offline", "interrupted", "no-space", "damaged", "oth
 export type FakeOptions = LibraryOptions &
   PhonesOptions &
   PlayerOptions &
+  QualityOptions &
   SaverOptions &
   UpdateOptions & {
     ready: boolean;
@@ -107,6 +115,8 @@ export function fakeOptions(search: string): FakeOptions {
     savings: SAVING_STATES.find((state) => asked.has(state)) ?? null,
     saveFolder: SAVING_FOLDERS.find((state) => asked.has(state)) ?? null,
     update: UPDATE_STATES.find((state) => asked.has(state)) ?? null,
+    quality: QUALITY_STATES.find((state) => asked.has(state)) ?? null,
+    slowComputer: asked.has("slow-computer"),
   };
 }
 
@@ -114,6 +124,7 @@ export function createFakeBackend(options: FakeOptions): Backend {
   const download = createDownload(options);
   const library = createLibrary(options);
   const player = createPlayer(options, library);
+  const quality = options.phone ? null : createQuality(options, player);
   return {
     setup: async () => download.state(),
     startSetup: async () => download.start(),
@@ -161,6 +172,7 @@ export function createFakeBackend(options: FakeOptions): Backend {
     phones: options.phone ? null : createPhoneDoor(options),
     saver: options.phone ? null : createSaver(options, library, player.voice),
     updates: options.phone ? null : createUpdater(options),
+    quality,
 
     licences: async () => LICENCES,
   };

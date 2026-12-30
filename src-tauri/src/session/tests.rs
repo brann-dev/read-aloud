@@ -2,7 +2,7 @@ use super::*;
 use crate::contract::{EntryState, Progress, Spoken};
 use crate::testing::{Folder, Stage, stage, stage_without_voices};
 use readaloud_core::loudness::{loudness, peak};
-use readaloud_core::speech::LOUDEST;
+use readaloud_core::speech::{LOUDEST, kokoro};
 use readaloud_core::wav::Sound;
 use readaloud_library::{Failure, FailureKind, Origin};
 

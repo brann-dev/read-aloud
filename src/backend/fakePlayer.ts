@@ -170,6 +170,7 @@ export function createPlayer({ slow, noSpeakers, wantsTap }: PlayerOptions, libr
       voice = id;
       speakAnew();
     },
+    speakAnew,
     sample: playSample,
     stopSample,
     onSample: sample.onChange,

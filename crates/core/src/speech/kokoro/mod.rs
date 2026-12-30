@@ -96,6 +96,7 @@ pub struct Fallbacks {
 
 pub struct Kokoro {
     id: String,
+    runtime: &'static OnnxRuntime,
     session: Mutex<Session>,
     phonemizer: Mutex<Phonemizer>,
     voices: Vec<Voice>,
@@ -112,7 +113,7 @@ impl Kokoro {
     /// `threads` is how many processor threads one sentence may use.
     pub fn load(
         files: &KokoroFiles,
-        runtime: &OnnxRuntime,
+        runtime: &'static OnnxRuntime,
         fallbacks: Fallbacks,
         threads: usize,
     ) -> Result<Self, SpeechError> {
@@ -145,6 +146,7 @@ impl Kokoro {
 
         let kokoro = Self {
             id: id(&files.model),
+            runtime,
             session: Mutex::new(session),
             phonemizer: Mutex::new(Phonemizer::new(fallbacks.american, fallbacks.british)?),
             voices,
@@ -153,13 +155,6 @@ impl Kokoro {
         };
         kokoro.speak(TRIAL, &kokoro.voices[0].id, Speed::NORMAL)?;
         Ok(kokoro)
-    }
-
-    /// How many threads to give one sentence on this computer: as many as it runs at
-    /// once, four at most. More threads than that halves the speed; on two cores that
-    /// each run two threads, four is as fast as two (docs/results/speech-engines.md).
-    pub fn sensible_threads() -> usize {
-        std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 4)
     }
 
     /// The audio, and how many frames of it each token has, the padding token at each end
@@ -191,6 +186,7 @@ impl Kokoro {
 
         // Whoever has waited here for another sentence may not be wanted any more: `stop` is
         // looked at after that.
+        let _turn = self.runtime.turn();
         let mut session = self.session.lock().map_err(|_| poisoned())?;
         let started = Instant::now();
         let outputs = match stop.during(interrupt, || session.run_with_options(inputs, &options)) {

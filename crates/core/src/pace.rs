@@ -25,7 +25,13 @@ impl Pace {
 
     /// How long it takes to make this much. `None` until enough has been made to tell.
     pub fn time_for(&self, speech_ms: u64) -> Option<u64> {
-        (self.made_ms >= ENOUGH_MS).then(|| (speech_ms as f64 * self.took_ms / self.made_ms).round() as u64)
+        self.share().map(|share| (speech_ms as f64 * share).round() as u64)
+    }
+
+    /// The time that the work takes of the time that is listened: under 1 the computer keeps up.
+    /// `None` until enough has been made to tell.
+    pub fn share(&self) -> Option<f64> {
+        (self.made_ms >= ENOUGH_MS).then_some(self.took_ms / self.made_ms)
     }
 }
 
@@ -41,6 +47,7 @@ mod tests {
         assert_eq!(pace.time_for(1000), None, "one short sentence tells nothing");
         pace.note(4000, 1000);
         assert_eq!(pace.time_for(60_000), Some(15_000));
+        assert_eq!(pace.share(), Some(0.25));
     }
 
     #[test]

@@ -1,13 +1,17 @@
 //! A session to try things on: nothing is heard, nothing is downloaded, and everything it
 //! writes is in a folder of its own that goes when the test ends.
 
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-use readaloud_core::speech::{SpeechEngine, SpeechError, Speed, Utterance, Voice, WordTiming};
+use readaloud_core::levels::{Cost, Level, STANDARD};
+use readaloud_core::models::Asset;
+use readaloud_core::speech::{SpeechEngine, SpeechError, Speed, Utterance, Voice, WordTiming, kokoro};
 use readaloud_player::{Output, OutputError, Silent};
 
 use crate::contract::{Event, Place, Playback, Tell};
@@ -21,12 +25,24 @@ const PATIENCE: Duration = Duration::from_secs(20);
 /// "Speaks" a second for every letter, at normal speed.
 #[derive(Default)]
 pub struct Fake {
+    /// What it calls itself, where that is not "fake".
+    name: Option<&'static str>,
     /// While this is true it is still thinking, and answers nobody.
     thinking: Mutex<bool>,
     answered: Condvar,
+    said: Mutex<Vec<String>>,
 }
 
 impl Fake {
+    pub fn called(name: &'static str) -> Self {
+        Self { name: Some(name), ..Self::default() }
+    }
+
+    /// Every sentence it was asked for, in their order.
+    pub fn said(&self) -> Vec<String> {
+        self.said.lock().unwrap().clone()
+    }
+
     pub fn think(&self, on: bool) {
         *self.thinking.lock().unwrap() = on;
         self.answered.notify_all();
@@ -35,7 +51,7 @@ impl Fake {
 
 impl SpeechEngine for Fake {
     fn id(&self) -> &str {
-        "fake"
+        self.name.unwrap_or("fake")
     }
     fn sample_rate(&self) -> u32 {
         1000
@@ -44,6 +60,7 @@ impl SpeechEngine for Fake {
         &[]
     }
     fn speak(&self, text: &str, _voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
+        self.said.lock().unwrap().push(text.to_string());
         drop(self.answered.wait_while(self.thinking.lock().unwrap(), |thinking| *thinking).unwrap());
         let length = speed.shorten(u32::try_from(text.len()).unwrap() * 1000);
         Ok(Utterance {
@@ -52,6 +69,82 @@ impl SpeechEngine for Fake {
             words: vec![WordTiming { text: 0..text.len(), start_ms: 0, end_ms: length }],
             skipped: Vec::new(),
         })
+    }
+}
+
+/// A level of voice quality with one file, which is nowhere to be had, and with Kokoro's voices.
+pub fn level(id: &'static str, engine: &str, beside_standard: f64) -> Level {
+    let asset = Asset {
+        file: format!("{id}/voice.bin"),
+        url: "http://127.0.0.1:9/voice.bin".to_string(),
+        sha256: String::new(),
+        bytes: 9,
+    };
+    Level {
+        id,
+        engine: engine.to_string(),
+        assets: vec![asset],
+        voices: kokoro::catalogue().collect(),
+        tells_words: true,
+        cost: Cost { beside_standard, at_double: 1.0 },
+        open: Arc::new(|_| Err(SpeechError::Model("there is nothing to open".to_string()))),
+    }
+}
+
+/// Gives out one file, on this computer: as many bytes of it as it is told to, and then no more
+/// until it is told again.
+pub struct Shop {
+    pub address: String,
+    gives: Arc<(Mutex<usize>, Condvar)>,
+    /// The byte that each request asked to begin with.
+    pub asked: Arc<Mutex<Vec<usize>>>,
+}
+
+impl Shop {
+    pub fn open(file: &'static [u8]) -> Self {
+        let door = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}/file", door.local_addr().unwrap());
+        let gives = Arc::new((Mutex::new(file.len()), Condvar::new()));
+        let asked = Arc::<Mutex<Vec<usize>>>::default();
+        let (giving, noting) = (gives.clone(), asked.clone());
+        std::thread::spawn(move || {
+            for guest in door.incoming().flatten() {
+                let (giving, noting) = (giving.clone(), noting.clone());
+                std::thread::spawn(move || serve(guest, file, &giving, &noting));
+            }
+        });
+        Self { address, gives, asked }
+    }
+
+    pub fn give(&self, bytes: usize) {
+        *self.gives.0.lock().unwrap() = bytes;
+        self.gives.1.notify_all();
+    }
+}
+
+fn serve(guest: TcpStream, file: &[u8], gives: &(Mutex<usize>, Condvar), asked: &Mutex<Vec<usize>>) {
+    let mut lines = BufReader::new(guest);
+    let mut from = 0;
+    loop {
+        let mut line = String::new();
+        if lines.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+            break;
+        }
+        if let Some(range) = line.to_ascii_lowercase().strip_prefix("range: bytes=") {
+            from = range.trim().trim_end_matches('-').parse().unwrap();
+        }
+    }
+    asked.lock().unwrap().push(from);
+    let mut guest = lines.into_inner();
+    let status = if from == 0 { "200 OK" } else { "206 Partial Content" };
+    let head =
+        format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", file.len() - from);
+    let _ = guest.write_all(head.as_bytes());
+    for (at, byte) in file.iter().enumerate().skip(from) {
+        drop(gives.1.wait_while(gives.0.lock().unwrap(), |gives| *gives <= at).unwrap());
+        if guest.write_all(&[*byte]).is_err() {
+            return;
+        }
     }
 }
 
@@ -135,6 +228,11 @@ pub fn stage(folder: &Folder) -> Stage {
 }
 
 pub fn stage_without_voices(folder: &Folder) -> Stage {
+    stage_with(folder, vec![level(STANDARD, "fake", 1.0)])
+}
+
+/// A session with these levels of voice quality.
+pub fn stage_with(folder: &Folder, levels: Vec<Level>) -> Stage {
     let clock = Arc::new(Mutex::new(Instant::now()));
     let given = Arc::new(AtomicUsize::new(0));
     let speakers = {
@@ -167,7 +265,7 @@ pub fn stage_without_voices(folder: &Folder) -> Stage {
         }
         drop(tell.lock().unwrap().send(event));
     });
-    let session = Session::start_with(places, tell.clone(), speakers).unwrap();
+    let session = Session::start_with(places, levels, tell.clone(), speakers).unwrap();
     Stage { session, tell, engine: Arc::new(Fake::default()), events, clock, given, phones }
 }
 

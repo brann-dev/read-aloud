@@ -119,7 +119,7 @@ pub enum Problem {
 }
 
 enum Command {
-    Engine(Arc<dyn SpeechEngine>),
+    Engine { engine: Arc<dyn SpeechEngine>, voice: String },
     Load { text: TextId, lines: Vec<Line>, start: usize },
     Voice(String),
     Speed(Speed),
@@ -159,9 +159,10 @@ impl Player {
         Self { commands, status, texts: AtomicU64::new(0), thread }
     }
 
-    /// Gives the player the voice to speak with. Until then it can play nothing.
-    pub fn set_engine(&self, engine: Arc<dyn SpeechEngine>) {
-        self.send(Command::Engine(engine));
+    /// Gives the player what speaks, and which of its voices is to. Until then it can play nothing.
+    /// Another one takes effect as a new voice does: the sentence being heard is spoken again.
+    pub fn set_engine(&self, engine: Arc<dyn SpeechEngine>, voice: String) {
+        self.send(Command::Engine { engine, voice });
     }
 
     /// Makes these sentences the text. Whatever was playing stops, and playing begins at
@@ -345,9 +346,10 @@ where
         match command {
             Command::Quit => {}
             Command::RestAfter(quiet) => self.rest_after = quiet,
-            Command::Engine(engine) => {
+            Command::Engine { engine, voice } => {
                 self.engine = Some(engine);
-                self.forget_sounds();
+                self.voice = voice;
+                self.speak_anew();
             }
             Command::Load { text, lines, start } => {
                 self.forget_sounds();

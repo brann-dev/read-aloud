@@ -1,0 +1,260 @@
+//! The levels of voice quality that a person can choose between.
+//!
+//! A [`Level`] is something that speaks, with all that the rest of the app has to know of it before
+//! it is there: its files, its voices, and how much it asks of the computer. The first in [`all`],
+//! [`STANDARD`], comes with every install. The others are fetched when somebody wants them.
+//!
+//! Another engine is one more entry in [`all`]. It has files, voices and an [`Opener`] of its own.
+//! What else it takes is in docs/architecture.md, "Levels of voice quality".
+
+use std::path::Path;
+use std::sync::Arc;
+
+use crate::models::{self, Asset};
+use crate::pace::Pace;
+use crate::runtime::OnnxRuntime;
+use crate::speech::kokoro::{self, Fallbacks, Kokoro, KokoroFiles};
+use crate::speech::{SpeechEngine, SpeechError, Voice};
+
+/// The level that is always there. It cannot be removed, and is what a first run fetches.
+pub const STANDARD: &str = "standard";
+pub const BETTER: &str = "better";
+
+/// What a level is opened with.
+#[derive(Debug, Clone, Copy)]
+pub struct Given<'a> {
+    /// The folder that the files of all levels are kept in.
+    pub files: &'a Path,
+    /// ONNX Runtime's library file.
+    pub library: &'a Path,
+    /// How many processor threads one sentence may use.
+    pub threads: usize,
+}
+
+pub type Opener = Arc<dyn Fn(&Given<'_>) -> Result<Arc<dyn SpeechEngine>, SpeechError> + Send + Sync>;
+
+#[derive(Clone)]
+pub struct Level {
+    /// What the settings and the library call it. It is never another one once it was released.
+    pub id: &'static str,
+    /// What its engine calls itself ([`SpeechEngine::id`]), to be known before it was opened.
+    pub engine: String,
+    /// Its own files. What it shares with [`STANDARD`] is not among them: that is there.
+    pub assets: Vec<Asset>,
+    /// In the order to offer them.
+    pub voices: Vec<Voice>,
+    /// Whether it tells when each word is said. The words are not marked where it does not.
+    pub tells_words: bool,
+    pub cost: Cost,
+    pub open: Opener,
+}
+
+/// How much work it is to speak.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Cost {
+    /// For the same speech, where that of [`STANDARD`] is 1.
+    pub beside_standard: f64,
+    /// For a second that is heard at twice the speed, where one at normal speed is 1.
+    pub at_double: f64,
+}
+
+impl Level {
+    pub fn bytes(&self) -> u64 {
+        self.assets.iter().map(|asset| asset.bytes).sum()
+    }
+
+    pub fn is_here(&self, root: &Path) -> bool {
+        models::missing(&self.assets, root).is_empty()
+    }
+
+    /// The bytes that are here, also of a download that was broken off.
+    pub fn arrived(&self, root: &Path) -> u64 {
+        self.assets.iter().map(|asset| asset.arrived(root)).sum()
+    }
+}
+
+/// How many threads to give one sentence on this computer: as many as it runs at once, four at
+/// most. More threads than that halves the speed; on two cores that each run two threads, four is
+/// as fast as two (docs/results/speech-engines.md).
+pub fn sensible_threads() -> usize {
+    std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 4)
+}
+
+/// In the order to offer them: what asks more of the computer comes later.
+pub fn all() -> Vec<Level> {
+    let kokoro = |id, model: &'static str, assets, beside_standard| Level {
+        id,
+        engine: kokoro::id(Path::new(model)),
+        assets,
+        voices: kokoro::catalogue().collect(),
+        tells_words: true,
+        // The work follows the length of what is heard, however fast it is said.
+        cost: Cost { beside_standard, at_double: 1.0 },
+        open: Arc::new(move |given: &Given<'_>| {
+            let runtime = OnnxRuntime::load(given.library)?;
+            let folder = given.files.join(models::KOKORO_FOLDER);
+            let files = KokoroFiles { model: folder.join(model), voices: folder.join("voices") };
+            Ok(Arc::new(Kokoro::load(&files, runtime, Fallbacks::guessing()?, given.threads)?))
+        }),
+    };
+    vec![
+        kokoro(STANDARD, models::KOKORO_MODEL, models::kokoro(), 1.0),
+        // The one of 16 bits is as fast and half as large, and says nothing at all where its numbers
+        // run over: whole sentences are silent (docs/results/speech-engines.md).
+        kokoro(BETTER, models::KOKORO_FULL_MODEL, models::kokoro_full(), FULL_BESIDE_STANDARD),
+    ]
+}
+
+/// On processors of the last ten years 1.2 with four threads, 1.3 with two and 1.4 with one; on
+/// older ones both take about as long (docs/results/speech-engines.md).
+const FULL_BESIDE_STANDARD: f64 = 1.3;
+
+/// How well a computer keeps up with somebody who listens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Keeps {
+    /// It speaks slower than somebody listens: the reading stops to catch up again and again.
+    Not,
+    /// There may be a wait when the computer has something else to do as well.
+    Just,
+    Well,
+}
+
+/// How a level suits this computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fit {
+    /// Listening at normal speed, and at twice that.
+    pub normal: Keeps,
+    pub double: Keeps,
+    /// It was heard to speak. Otherwise this is an estimate, from how fast another level speaks.
+    pub measured: bool,
+}
+
+/// How long a level's work takes of the time that somebody listens at normal speed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Share {
+    pub of_time: f64,
+    pub measured: bool,
+}
+
+/// What `pace` tells of a level, by the id of its engine; or what another level's tells of it.
+/// `None` until enough was spoken.
+pub fn share(levels: &[Level], level: &Level, pace: impl Fn(&str) -> Pace) -> Option<Share> {
+    if let Some(of_time) = pace(&level.engine).share() {
+        return Some(Share { of_time, measured: true });
+    }
+    levels.iter().find_map(|other| {
+        let of_time = pace(&other.engine).share()? / other.cost.beside_standard * level.cost.beside_standard;
+        Some(Share { of_time, measured: false })
+    })
+}
+
+impl Share {
+    pub fn fit(self, cost: Cost) -> Fit {
+        Fit {
+            normal: self.keeps(self.of_time),
+            double: self.keeps(self.of_time * cost.at_double),
+            measured: self.measured,
+        }
+    }
+
+    fn keeps(self, of_time: f64) -> Keeps {
+        let off = if self.measured { 1.0 } else { ESTIMATE_OFF };
+        if of_time * off <= WELL {
+            Keeps::Well
+        } else if of_time / off <= 1.0 {
+            Keeps::Just
+        } else {
+            Keeps::Not
+        }
+    }
+}
+
+/// With a third of the time to spare the reading does not notice what else the computer does.
+const WELL: f64 = 0.67;
+/// An estimate can be so many times off either way: from 1.04 to 1.6 for the full Kokoro.
+const ESTIMATE_OFF: f64 = 1.25;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paced(share: f64) -> Pace {
+        let mut pace = Pace::default();
+        pace.note(100_000, (100_000.0 * share) as u64);
+        pace
+    }
+
+    #[test]
+    fn the_first_is_the_standard_one_and_every_id_and_file_is_there_once() {
+        let levels = all();
+        assert_eq!((levels[0].id, levels[0].cost.beside_standard), (STANDARD, 1.0));
+        for (at, level) in levels.iter().enumerate() {
+            for other in &levels[..at] {
+                assert_ne!(level.id, other.id);
+                assert_ne!(level.engine, other.engine, "what one has spoken is not taken for the other's");
+                let shared = |asset: &&Asset| other.assets.iter().any(|known| known.file == asset.file);
+                assert_eq!(
+                    level.assets.iter().find(shared),
+                    None,
+                    "removing one would take it from the other"
+                );
+            }
+            assert!(!level.voices.is_empty() && level.bytes() > 0, "{}", level.id);
+        }
+    }
+
+    #[test]
+    fn what_is_here_is_told_from_what_was_broken_off() {
+        let root = std::env::temp_dir().join(format!("readaloud-level-{}", std::process::id()));
+        let mut level = all().remove(1);
+        level.assets[0].bytes = 4;
+        assert_eq!((level.is_here(&root), level.arrived(&root)), (false, 0));
+        let folder = root.join(models::KOKORO_FOLDER);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("model.onnx.part"), "abc").unwrap();
+        assert_eq!((level.is_here(&root), level.arrived(&root)), (false, 3));
+        std::fs::write(folder.join("model.onnx"), "abcd").unwrap();
+        assert_eq!((level.is_here(&root), level.arrived(&root)), (true, 4));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_level_that_was_heard_goes_by_that_and_another_by_what_it_costs_beside_it() {
+        let mut levels = all();
+        levels[1].cost.beside_standard = 2.0;
+        let (standard, better) = (levels[0].engine.clone(), levels[1].engine.clone());
+        let nothing = |_: &str| Pace::default();
+        assert_eq!(share(&levels, &levels[1], nothing), None);
+
+        let first = |id: &str| if id == standard { paced(0.3) } else { Pace::default() };
+        assert_eq!(share(&levels, &levels[0], first), Some(Share { of_time: 0.3, measured: true }));
+        assert_eq!(share(&levels, &levels[1], first), Some(Share { of_time: 0.6, measured: false }));
+        // And the other way round, where only the better one has spoken since the start.
+        let second = |id: &str| if id == better { paced(0.5) } else { Pace::default() };
+        assert_eq!(share(&levels, &levels[0], second), Some(Share { of_time: 0.25, measured: false }));
+    }
+
+    #[test]
+    fn it_keeps_up_while_the_work_takes_less_time_than_the_listening() {
+        let cost = Cost { beside_standard: 1.0, at_double: 1.0 };
+        let keeps = |of_time| Share { of_time, measured: true }.fit(cost).normal;
+        assert_eq!([0.2, 0.6, 0.8, 0.99, 1.1].map(keeps), {
+            use Keeps::*;
+            [Well, Well, Just, Just, Not]
+        });
+        // At twice the speed there is half the time, where the work does not get less with it.
+        let whole = Cost { at_double: 2.0, ..cost };
+        let fit = Share { of_time: 0.55, measured: true }.fit(whole);
+        assert_eq!((fit.normal, fit.double), (Keeps::Well, Keeps::Not));
+    }
+
+    #[test]
+    fn an_estimate_promises_less_and_refuses_less_than_what_was_measured() {
+        let cost = Cost { beside_standard: 1.2, at_double: 1.0 };
+        let both = |of_time| [true, false].map(|measured| Share { of_time, measured }.fit(cost).normal);
+        assert_eq!(both(0.65), [Keeps::Well, Keeps::Just]);
+        assert_eq!(both(1.05), [Keeps::Not, Keeps::Just]);
+        assert_eq!(both(0.3), [Keeps::Well; 2]);
+        assert_eq!(both(2.0), [Keeps::Not; 2]);
+    }
+}

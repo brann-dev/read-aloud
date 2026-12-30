@@ -1,0 +1,411 @@
+use std::path::Path;
+
+use readaloud_core::levels::BETTER;
+use readaloud_core::speech::kokoro;
+use sha2::{Digest as _, Sha256};
+
+use crate::contract::{Playback, Quality as Told, SavingState as Saved, Setup};
+use crate::testing::{Fake, Folder, Shop, Stage, level, stage_with};
+
+use super::*;
+
+pub(crate) const FILE: &[u8] = b"this is how a better voice speaks";
+const LONG_MS: u64 = 10_000_000;
+const STANDARD_FILE: &[u8] = b"standard.";
+
+/// Two levels on a computer that has the standard one: its engine calls itself "fake", and that of
+/// the better one "fine". The better one's file is what the shop has.
+pub(crate) struct Desk {
+    pub stage: Stage,
+    shop: Shop,
+    standard: Arc<Fake>,
+    better: Arc<Fake>,
+}
+
+impl std::ops::Deref for Desk {
+    type Target = Stage;
+    fn deref(&self) -> &Stage {
+        &self.stage
+    }
+}
+
+pub(crate) fn desk(folder: &Folder) -> Desk {
+    desk_with(folder, |_| {})
+}
+
+fn desk_with(folder: &Folder, change: impl FnOnce(&mut Vec<Level>)) -> Desk {
+    let shop = Shop::open(FILE);
+    let standard = Arc::new(Fake::default());
+    let better = Arc::new(Fake::called("fine"));
+    let mut levels = vec![level(STANDARD, "fake", 1.0), level(BETTER, "fine", 1.5)];
+    let asset = &mut levels[1].assets[0];
+    asset.url = shop.address.clone();
+    asset.sha256 = Sha256::digest(FILE).iter().map(|byte| format!("{byte:02x}")).collect();
+    asset.bytes = FILE.len() as u64;
+    for (level, engine) in levels.iter_mut().zip([&standard, &better]) {
+        let (engine, file) = (engine.clone(), level.assets[0].file.clone());
+        level.open = Arc::new(move |given: &Given<'_>| {
+            let path = given.files.join(&file);
+            match std::fs::read(&path) {
+                Ok(read) if read.starts_with(b"th") || read == STANDARD_FILE => Ok(engine.clone()),
+                _ => Err(SpeechError::ModelFile { path, reason: "it is damaged".to_string() }),
+            }
+        });
+    }
+    change(&mut levels);
+    put(folder, "standard/voice.bin", STANDARD_FILE);
+    let stage = stage_with(folder, levels);
+    stage.wait("the voices", |stage| stage.session.setup() == Setup::Ready);
+    Desk { stage, shop, standard, better }
+}
+
+pub(crate) fn put(folder: &Folder, name: &str, bytes: &[u8]) {
+    let path = folder.path().join("voices").join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, bytes).unwrap();
+}
+
+fn has(folder: &Folder, name: &str) -> bool {
+    folder.path().join("voices").join(name).exists()
+}
+
+impl Desk {
+    fn state(&self) -> LevelState {
+        self.session.quality().levels[1].state.clone()
+    }
+
+    fn until_using(&self, id: &str) -> Vec<Event> {
+        self.until(id, |event| matches!(event, Event::Quality(quality) if quality.using == id))
+    }
+
+    fn read(&self, text: &str) {
+        let id = self.session.add_text(text.to_string(), None).unwrap().id;
+        self.session.open(id).unwrap();
+        self.session.play(None);
+    }
+
+    /// Has the computer take this share of the time over what it says, for hours.
+    fn has_spoken(&self, engine: &Arc<Fake>, share: f64) {
+        self.session.turns().note(engine.id(), LONG_MS, (LONG_MS as f64 * share) as u64);
+    }
+}
+
+fn told(events: &[Event]) -> Vec<&Told> {
+    (events.iter())
+        .filter_map(|event| if let Event::Quality(told) = event { Some(told) } else { None })
+        .collect()
+}
+
+#[test]
+fn every_computer_has_the_standard_one_and_speaks_with_it() {
+    let folder = Folder::new("quality-first");
+    let desk = desk(&folder);
+    let quality = desk.session.quality();
+    assert_eq!((quality.using, quality.next, quality.go_back_to), (STANDARD, None, None));
+    let shown: Vec<_> = quality.levels.iter().map(|level| (level.id, level.bytes, &level.state)).collect();
+    assert_eq!(shown, [(STANDARD, 9, &LevelState::Here), (BETTER, FILE.len() as u64, &LevelState::Absent)]);
+    assert!(desk.session.choose_quality("best").is_err());
+    assert!(desk.session.remove_quality(STANDARD).is_err());
+    assert!(has(&folder, "standard/voice.bin"));
+}
+
+#[test]
+fn one_that_is_chosen_is_fetched_and_reads_on_at_the_same_sentence_and_at_the_next_start() {
+    let folder = Folder::new("quality-fetch");
+    {
+        let desk = desk(&folder);
+        desk.read("One. Two. Three.");
+        desk.until_playing(0, 0);
+        desk.end_sentence(2);
+        desk.until_playing(0, 1);
+        desk.shop.give(10);
+        desk.session.choose_quality(BETTER).unwrap();
+        desk.wait("a part of it", |_| matches!(desk.state(), LevelState::Fetching { .. }));
+        assert_eq!((desk.session.quality().using, desk.session.quality().next), (STANDARD, Some(BETTER)));
+        assert!(matches!(desk.session.playback(), Playback::Playing(_)), "the reading goes on meanwhile");
+        // Pressed once more it is still fetched once.
+        desk.session.choose_quality(BETTER).unwrap();
+        desk.shop.give(FILE.len());
+        let seen = desk.until_using(BETTER);
+        assert_eq!(told(&seen).last().unwrap().next, None);
+        assert_eq!(desk.shop.asked.lock().unwrap().len(), 1);
+        let seen = desk.until_playing(0, 1);
+        assert!(!seen.iter().any(|event| matches!(event, Event::Playback(Playback::Paused(_)))), "{seen:?}");
+        assert_eq!(desk.session.speech_id(), "fine");
+        assert_eq!(desk.better.said().first().map(String::as_str), Some("Two."));
+    }
+    let desk = desk(&folder);
+    assert_eq!(desk.session.quality().using, BETTER);
+    assert!(desk.shop.asked.lock().unwrap().is_empty(), "it is here already");
+    desk.session.choose_quality(STANDARD).unwrap();
+    desk.until_using(STANDARD);
+    assert_eq!(desk.state(), LevelState::Here, "the other one stays");
+}
+
+#[test]
+fn a_paused_reading_stays_paused_at_its_sentence() {
+    let folder = Folder::new("quality-paused");
+    put(&folder, "better/voice.bin", FILE);
+    let desk = desk(&folder);
+    desk.read("One. Two. Three.");
+    desk.until_playing(0, 0);
+    desk.end_sentence(2);
+    desk.until_playing(0, 1);
+    desk.session.pause();
+    desk.until("the pause", |event| matches!(event, Event::Playback(Playback::Paused(_))));
+    desk.session.choose_quality(BETTER).unwrap();
+    desk.until_using(BETTER);
+    desk.wait(
+        "the sentence to be left",
+        |_| matches!(desk.session.playback(), Playback::Paused(spoken) if spoken.duration_ms == 0),
+    );
+    assert!(desk.better.said().is_empty(), "nobody has pressed Play");
+    desk.session.play(None);
+    desk.until_playing(0, 1);
+}
+
+#[test]
+fn what_was_stopped_is_carried_on_from_there_also_after_the_app_was_closed() {
+    let folder = Folder::new("quality-stop");
+    {
+        let desk = desk(&folder);
+        desk.shop.give(10);
+        desk.session.choose_quality(BETTER).unwrap();
+        let part = folder.path().join("voices/better/voice.bin.part");
+        desk.wait("a part of it", |_| std::fs::metadata(&part).is_ok_and(|part| part.len() >= 10));
+        // At once, also where nothing more arrives by which it would be noticed.
+        desk.session.stop_quality(BETTER);
+        assert_eq!(desk.state(), LevelState::Stopped { done_bytes: 10, problem: None });
+        assert_eq!((desk.session.quality().using, desk.session.quality().next), (STANDARD, None));
+    }
+    let desk = desk(&folder);
+    let LevelState::Stopped { done_bytes, problem: None } = desk.state() else {
+        panic!("{:?}", desk.state())
+    };
+    assert_eq!(done_bytes, 10);
+    desk.session.choose_quality(BETTER).unwrap();
+    desk.until_using(BETTER);
+    assert_eq!(*desk.shop.asked.lock().unwrap(), [done_bytes as usize]);
+}
+
+#[test]
+fn one_that_cannot_be_fetched_says_why_and_the_other_speaks_on() {
+    let folder = Folder::new("quality-offline");
+    let desk = desk_with(&folder, |levels| levels[1].assets[0].url = "http://127.0.0.1:9/x".to_string());
+    desk.session.choose_quality(BETTER).unwrap();
+    let kind = |state: &LevelState| match state {
+        LevelState::Stopped { problem: Some(problem), .. } => Some(problem.kind),
+        _ => None,
+    };
+    desk.wait("the failure", |_| kind(&desk.state()).is_some());
+    assert_eq!(kind(&desk.state()), Some(ProblemKind::Offline));
+    assert_eq!((desk.session.quality().using, desk.session.quality().next), (STANDARD, None));
+    desk.read("One.");
+    desk.until_playing(0, 0);
+}
+
+#[test]
+fn whoever_chooses_the_one_in_use_again_keeps_it_and_what_is_fetched_is_only_fetched() {
+    let folder = Folder::new("quality-back");
+    let desk = desk(&folder);
+    desk.shop.give(10);
+    desk.session.choose_quality(BETTER).unwrap();
+    desk.session.choose_quality(STANDARD).unwrap();
+    assert_eq!(desk.session.quality().next, None);
+    desk.shop.give(FILE.len());
+    desk.wait("the file", |_| desk.state() == LevelState::Here);
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert_eq!(desk.session.quality().using, STANDARD);
+}
+
+#[test]
+fn removing_the_one_that_speaks_gives_its_room_back_and_the_standard_one_reads_on() {
+    let folder = Folder::new("quality-remove");
+    put(&folder, "better/voice.bin", FILE);
+    let desk = desk(&folder);
+    desk.session.choose_quality(BETTER).unwrap();
+    desk.until_using(BETTER);
+    desk.read("One. Two.");
+    desk.until_playing(0, 0);
+    desk.session.remove_quality(BETTER).unwrap();
+    assert!(!has(&folder, "better/voice.bin"));
+    assert_eq!((desk.session.quality().using, desk.state()), (STANDARD, LevelState::Absent));
+    desk.until_playing(0, 0);
+    assert_eq!(desk.standard.said().first().map(String::as_str), Some("One."));
+    drop(desk);
+    assert_eq!(self::desk(&folder).session.quality().using, STANDARD);
+}
+
+#[test]
+fn a_file_that_is_damaged_is_thrown_away_and_the_standard_one_speaks() {
+    let folder = Folder::new("quality-damaged");
+    let settings = serde_json::json!({ "quality": BETTER });
+    std::fs::write(folder.path().join("settings.json"), settings.to_string()).unwrap();
+    put(&folder, "better/voice.bin", &[b'x'; FILE.len()]);
+    let desk = desk(&folder);
+    assert_eq!(desk.session.quality().using, STANDARD);
+    let LevelState::Stopped { done_bytes: 0, problem: Some(problem) } = desk.state() else {
+        panic!("{:?}", desk.state())
+    };
+    assert_eq!(problem.kind, ProblemKind::Damaged);
+    assert!(!has(&folder, "better/voice.bin"));
+    // It can be had again.
+    desk.session.choose_quality(BETTER).unwrap();
+    desk.until_using(BETTER);
+}
+
+#[test]
+fn how_a_level_suits_this_computer_is_measured_or_told_from_another() {
+    let folder = Folder::new("quality-fit");
+    let desk = desk(&folder);
+    let fit = |level: usize| desk.session.quality().levels[level].keeps_up;
+    assert_eq!((fit(0), fit(1)), (None, None));
+    // With nothing to go by the computer is heard to speak, to nobody.
+    desk.session.try_quality();
+    desk.wait("the trial", |_| fit(0).is_some());
+    assert_eq!(fit(0).map(|fit| (fit.normal, fit.measured)), Some(("well", true)));
+    assert_eq!(fit(1).map(|fit| (fit.double, fit.measured)), Some(("well", false)));
+    assert_eq!(desk.given(), 0, "nothing is heard of it");
+    let said = desk.standard.said().len();
+    desk.session.try_quality();
+    assert_eq!(desk.standard.said().len(), said, "once is enough");
+}
+
+#[test]
+fn a_reading_that_stops_again_and_again_offers_the_way_back_until_somebody_says_no() {
+    let folder = Folder::new("quality-behind");
+    put(&folder, "better/voice.bin", FILE);
+    let desk = desk(&folder);
+    desk.session.choose_quality(BETTER).unwrap();
+    desk.until_using(BETTER);
+    desk.read(&"Some words. ".repeat(60));
+    desk.until_playing(0, 0);
+    let wait_once = || {
+        desk.better.think(true);
+        // As if it had taken long over what it has said: it says everything at once.
+        desk.has_spoken(&desk.better, 1.2);
+        desk.wait("it to run out", |desk| {
+            desk.forward(60_000);
+            matches!(desk.session.playback(), Playback::Preparing(_))
+        });
+        desk.better.think(false);
+        desk.wait("it to go on", |desk| matches!(desk.session.playback(), Playback::Playing(_)));
+    };
+    let quality = || desk.session.quality().go_back_to;
+    wait_once();
+    assert_eq!(quality(), None, "one wait can have any reason");
+    wait_once();
+    desk.wait("the way back", |_| quality().is_some());
+    assert_eq!(quality(), Some(STANDARD));
+    desk.session.stay_with_quality();
+    assert_eq!((quality(), desk.session.quality().using), (None, BETTER));
+}
+
+fn is_saved(stage: &Stage) -> bool {
+    matches!(stage.session.savings().list()[0].state, Saved::Finished { .. })
+}
+
+#[test]
+fn a_document_is_saved_in_the_level_it_was_begun_in_and_carried_on_in_it() {
+    let folder = Folder::new("quality-saving");
+    put(&folder, "better/voice.bin", FILE);
+    let id;
+    {
+        let desk = desk(&folder);
+        let text = format!("{}\n\n{}", "One. Two.", "Three.");
+        id = desk.session.add_text(text, Some("Book")).unwrap().id;
+        desk.standard.think(true);
+        desk.session.begin_saving(id).unwrap();
+        desk.session.choose_quality(BETTER).unwrap();
+        desk.until_using(BETTER);
+        desk.standard.think(false);
+        desk.wait("the file", is_saved);
+        assert!(desk.better.said().is_empty());
+        assert!(!desk.standard.said().is_empty());
+
+        // The same once more would be another one, and it is said which.
+        let plan = desk.session.saving_plan(id).unwrap();
+        let replaced = plan.replaces.unwrap();
+        assert_eq!((plan.level, plan.there, replaced.files), (BETTER, 0, 1));
+        assert_eq!((replaced.voices, replaced.levels), (vec!["af_heart".to_string()], vec![STANDARD]));
+        desk.better.think(true);
+        desk.session.begin_saving(id).unwrap();
+        desk.session.close();
+    }
+    let desk = desk(&folder);
+    desk.session.choose_quality(STANDARD).unwrap();
+    desk.wait("the new file", is_saved);
+    assert!(desk.better.said().iter().any(|said| said == "Three."));
+    assert_eq!(
+        desk.session.saving_plan(id).unwrap().replaces.map(|replaced| replaced.levels),
+        Some(vec![BETTER])
+    );
+}
+
+#[test]
+fn a_level_that_something_is_still_to_be_saved_in_stays() {
+    let folder = Folder::new("quality-needed");
+    put(&folder, "better/voice.bin", FILE);
+    let desk = desk(&folder);
+    desk.session.choose_quality(BETTER).unwrap();
+    desk.until_using(BETTER);
+    let id = desk.session.add_text("One. Two.".to_string(), None).unwrap().id;
+    desk.better.think(true);
+    desk.session.begin_saving(id).unwrap();
+    desk.session.savings().stop(id);
+    desk.better.think(false);
+    let refused = desk.session.remove_quality(BETTER).unwrap_err();
+    assert_eq!(refused.kind, ProblemKind::StillNeeded);
+    assert!(has(&folder, "better/voice.bin"));
+    assert_eq!(desk.session.quality().using, BETTER, "nothing was changed");
+    desk.session.savings().dismiss(id);
+    desk.session.remove_quality(BETTER).unwrap();
+}
+
+#[test]
+fn a_level_is_heard_in_the_voice_that_is_chosen_before_it_is_here() {
+    let folder = Folder::new("quality-sample");
+    let desk = desk(&folder);
+    desk.session.set_voice("bm_lewis").unwrap();
+    for id in [BETTER, STANDARD] {
+        desk.session.sample_quality(id).unwrap();
+        desk.until(id, |event| *event == Event::Sample(Some(id.to_string())));
+    }
+    assert!(desk.session.sample_quality("../voice").is_err());
+}
+
+/// Which file a sample is: that of the level that speaks.
+#[test]
+fn the_samples_are_those_of_the_level_that_speaks() {
+    let folder = Folder::new("quality-samples");
+    put(&folder, "better/voice.bin", FILE);
+    let desk = desk(&folder);
+    let shipped = |name: &str| {
+        let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources").join("samples");
+        std::fs::read(samples.join(name)).unwrap()
+    };
+    assert!(desk.session.sample_file("af_heart").unwrap() == shipped("af_heart.wav"));
+    desk.session.choose_quality(BETTER).unwrap();
+    desk.until_using(BETTER);
+    assert!(desk.session.sample_file("af_heart").unwrap() == shipped("better-af_heart.wav"));
+    assert!(shipped("af_heart.wav") != shipped("better-af_heart.wav"));
+}
+
+#[test]
+fn a_level_with_other_voices_speaks_in_its_first_until_one_of_them_is_chosen() {
+    let folder = Folder::new("quality-voices");
+    put(&folder, "better/voice.bin", FILE);
+    let desk = desk_with(&folder, |levels| {
+        levels[1].voices = kokoro::catalogue().skip(3).take(2).collect();
+    });
+    desk.session.set_voice("bm_lewis").unwrap();
+    desk.session.choose_quality(BETTER).unwrap();
+    desk.until_using(BETTER);
+    let voices: Vec<String> = desk.session.voices().into_iter().map(|voice| voice.id).collect();
+    assert_eq!(voices, ["af_bella", "bm_george"]);
+    assert_eq!(desk.session.voice(), "af_bella");
+    assert!(desk.session.set_voice("bm_lewis").is_err());
+    desk.session.choose_quality(STANDARD).unwrap();
+    desk.until_using(STANDARD);
+    assert_eq!(desk.session.voice(), "bm_lewis", "it was not forgotten");
+}

@@ -14,9 +14,10 @@ import { words } from "../words";
 import { APPEARANCES, appearance, chooseAppearance } from "./appearance";
 import styles from "./Settings.module.css";
 import { TextSizes } from "./TextSizes";
+import { VoiceQuality } from "./VoiceQuality";
 
 export function Settings() {
-  const { updates } = useBackend();
+  const { quality, updates } = useBackend();
   const look = appearance.use();
   const looks = APPEARANCES.map((id) => ({ id, name: words.settings.appearances[id] }));
   useWindowTitle(words.windowTitle(words.settings.title));
@@ -36,6 +37,11 @@ export function Settings() {
               <VoiceList />
             </div>
           </Part>
+          {quality !== null && (
+            <Part title={words.quality.title}>
+              <VoiceQuality chooser={quality} />
+            </Part>
+          )}
           <Part title={words.settings.textSize}>
             <TextSizes />
           </Part>

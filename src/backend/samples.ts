@@ -22,7 +22,7 @@ export function useHearOfSamples(): void {
 }
 
 export type Samples = {
-  /** The id of the voice whose sample sounds, or null. */
+  /** The id of the voice whose sample sounds, or of the level of voice quality, or null. */
   sounding: string | null;
   play: (voiceId: string) => void;
   stop: () => void;
@@ -30,13 +30,16 @@ export type Samples = {
   error: Error | null;
 };
 
-/** For a list of voices. What it plays ends when the list goes away. */
-export function useSamples(): Samples {
+/**
+ * For a list of voices, or of something else that has samples: `sample` plays the one of an id. What
+ * it plays ends when the list goes away.
+ */
+export function useSamples(sample?: (id: string) => Promise<void>): Samples {
   const backend = useBackend();
   const client = useQueryClient();
   const { data: sounding } = useQuery(sampleQuery);
   const { mutate, error } = useMutation({
-    mutationFn: (voiceId: string) => backend.sample(voiceId),
+    mutationFn: (id: string) => (sample ?? backend.sample)(id),
   });
   // Nothing is lost if it cannot be stopped: it ends by itself after a few seconds.
   const stop = (): void => void backend.stopSample().catch(() => undefined);

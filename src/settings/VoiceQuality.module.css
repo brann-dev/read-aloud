@@ -1,0 +1,171 @@
+.levels {
+  border-block: 1px solid var(--hair);
+}
+
+.row {
+  display: flex;
+  gap: 16px;
+  padding: 14px var(--choice-side, 4px) 16px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--hair);
+}
+
+/* As the samples of the voices above. */
+.sample {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid var(--edge);
+  border-radius: 50%;
+  font-size: 1.25rem;
+}
+
+.sample:hover {
+  border-color: var(--ink);
+}
+
+.sample:focus-visible {
+  border-radius: 50%;
+}
+
+.sample[data-sounds="true"] {
+  border-color: var(--voice);
+  background: var(--voice);
+  color: var(--on-voice);
+}
+
+.sample > span {
+  gap: 3px;
+  height: 18px;
+}
+
+.sample > span > i {
+  width: 3px;
+}
+
+.what {
+  position: relative;
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* What it is belongs to what is pressed: all of the row but its buttons chooses. */
+.what label {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.what label::after {
+  content: "";
+  position: absolute;
+  inset: -14px calc(-1 * var(--choice-side, 4px)) 0 -8px;
+}
+
+.what label:has(:disabled),
+.what label:has(:disabled)::after {
+  cursor: default;
+}
+
+.what label:has(:disabled)::after {
+  display: none;
+}
+
+.what input {
+  position: absolute;
+  opacity: 0;
+}
+
+.what label:has(:focus-visible)::after {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+  border-radius: var(--r-control);
+}
+
+.what label:not(:has(:disabled)):hover .name {
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+}
+
+.name {
+  font-size: var(--t-row);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.what label:has(:checked) .name {
+  font-weight: 700;
+}
+
+.check {
+  visibility: hidden;
+  font-size: 1.5rem;
+}
+
+.check svg {
+  stroke-width: 2.6;
+}
+
+.what label:has(:checked) .check {
+  visibility: visible;
+}
+
+.fit,
+.later {
+  color: var(--ink-2);
+}
+
+.fit {
+  margin-top: 2px;
+  font-size: var(--t-source);
+}
+
+.progress {
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.rule {
+  position: relative;
+  display: block;
+  height: 1px;
+  margin-top: 12px;
+  background: var(--hair);
+}
+
+.rule::before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: calc(var(--done) * 100%);
+  height: 3px;
+  background: var(--ink);
+}
+
+@media (forced-colors: active) {
+  .sample[data-sounds="true"] {
+    border-color: Highlight;
+  }
+
+  .rule::before {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

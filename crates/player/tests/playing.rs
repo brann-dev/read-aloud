@@ -235,7 +235,7 @@ fn set_up(sentences: &[&str], clock: Option<Arc<Mutex<Instant>>>) -> Stage {
         }
     });
     let engine = Arc::new(Fake::default());
-    player.set_engine(engine.clone());
+    player.set_engine(engine.clone(), "first".to_string());
     let stage = Stage { player, engine, heard, samples, sleeps, speakers, clock, current };
     stage.load(sentences, 0);
     stage
@@ -509,6 +509,45 @@ fn a_new_voice_says_the_sentence_being_heard_again() {
     let said = |text: &str, voice: &str| (text.to_string(), voice.to_string());
     assert!(asked.contains(&said("bb", "first")));
     assert_eq!(asked[asked.len() - 2..], [said("bb", "second"), said("cc", "second")]);
+}
+
+#[test]
+fn another_engine_says_the_sentence_being_heard_again_and_reads_on() {
+    let stage = held_stage(&["aa", "bb", "cc"]);
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    stage.forward(2500);
+    stage.until_playing(1);
+    stage.wait_for_sounds(3);
+    let other = Arc::new(Fake::default());
+    stage.player.set_engine(other.clone(), "third".to_string());
+    let seen = stage.until_playing(1);
+    let Some(Status::Playing(spoken)) = seen.last() else { unreachable!() };
+    assert_eq!(spoken.position_ms, 0);
+    stage.wait_for_sounds(5);
+    stage.forward(60_000);
+    assert_eq!(played(&stage.until_finished()), [2]);
+    // In the voice that came with it, and nothing of it in the old one.
+    let said = |text: &str| (text.to_string(), "third".to_string());
+    assert_eq!(*other.asked.lock().unwrap(), [said("bb"), said("cc")]);
+}
+
+#[test]
+fn another_engine_while_it_is_paused_leaves_it_paused_at_that_sentence() {
+    let stage = held_stage(&["aa", "bb"]);
+    stage.player.play(Some(1));
+    stage.until_playing(1);
+    stage.forward(700);
+    assert_eq!(stage.pause().position_ms, 700);
+    let other = Arc::new(Fake::default());
+    stage.player.set_engine(other.clone(), "first".to_string());
+    let seen = stage.until("the pause to change", |status| matches!(status, Status::Paused(_)));
+    let Some(Status::Paused(paused)) = seen.last() else { unreachable!() };
+    assert_eq!((paused.sentence, paused.position_ms, paused.duration_ms), (1, 0, 0));
+    assert!(other.asked.lock().unwrap().is_empty(), "nobody has pressed Play");
+    stage.player.play(None);
+    stage.until_playing(1);
+    assert_eq!(other.asked.lock().unwrap().len(), 1);
 }
 
 #[test]

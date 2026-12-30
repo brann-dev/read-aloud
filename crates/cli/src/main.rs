@@ -1,6 +1,6 @@
 //! `readaloud`: the core without the window, for trying things and for measurements.
 //!
-//!     readaloud fetch                       download the voices
+//!     readaloud fetch [LEVEL]               download the voices, and those of a better level
 //!     readaloud voices                      list them
 //!     readaloud speak [--voice ID] [--speed N] [--out FILE.wav] [--words] [--loudness DB] TEXT
 //!     readaloud speak [...] --file TEXT_FILE
@@ -12,6 +12,8 @@
 //! READALOUD_MODELS. ONNX Runtime is the library that `scripts/fetch-onnxruntime.mjs`
 //! put into `src-tauri/resources/onnxruntime`, or the file named by READALOUD_ONNXRUNTIME.
 //! READALOUD_THREADS sets how many processor threads a sentence may use, for measurements.
+//! `speak`, `play` and `wait` take `--level ID`, one of the levels of voice quality
+//! (`readaloud_core::levels`): "standard" where none is given, or "better".
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -20,11 +22,11 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use readaloud_core::levels::{self, Given, Level, STANDARD, sensible_threads};
 use readaloud_core::loudness::{loudness, peak};
 use readaloud_core::models::{self, Go};
 use readaloud_core::narrate::{Ahead, Narration, Next};
 use readaloud_core::runtime::OnnxRuntime;
-use readaloud_core::speech::kokoro::{Fallbacks, Kokoro, KokoroFiles};
 use readaloud_core::speech::{SpeechEngine, Speed, Utterance};
 use readaloud_core::text::Passage;
 use readaloud_core::wav::{self, Sound};
@@ -33,7 +35,7 @@ use readaloud_player::{Line, Output, Player, Report, Silent, Speakers, Status};
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let result = match arguments.first().map(String::as_str) {
-        Some("fetch") => fetch(),
+        Some("fetch") => fetch(arguments.get(1).map(String::as_str)),
         Some("voices") => voices(),
         Some("speak") => speak(&arguments[1..]),
         Some("play") => play(&arguments[1..]),
@@ -49,11 +51,11 @@ fn main() -> ExitCode {
     }
 }
 
-const USAGE: &str = "usage: readaloud fetch | voices
-       readaloud speak [--voice ID] [--speed N] [--out FILE.wav] [--words] [--loudness DB]
-                       [--pieces] (TEXT | --file FILE)
-       readaloud play [--voice ID] [--speed N] (TEXT | --file FILE)
-       readaloud wait [--voice ID] [--speed N] (TEXT | --file FILE)";
+const USAGE: &str = "usage: readaloud fetch [LEVEL] | voices
+       readaloud speak [--level ID] [--voice ID] [--speed N] [--out FILE.wav] [--words]
+                       [--loudness DB] [--pieces] (TEXT | --file FILE)
+       readaloud play [--level ID] [--voice ID] [--speed N] (TEXT | --file FILE)
+       readaloud wait [--level ID] [--voice ID] [--speed N] (TEXT | --file FILE)";
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
@@ -64,9 +66,19 @@ fn models_folder() -> PathBuf {
         .map_or_else(|| repository().join("vendor").join("models"), PathBuf::from)
 }
 
-fn fetch() -> Result<(), String> {
+fn level(id: &str) -> Result<Level, String> {
+    let known = levels::all();
+    let ids: Vec<&str> = known.iter().map(|level| level.id).collect();
+    let refused = format!("there is no level {id}: it is one of {}", ids.join(", "));
+    known.into_iter().find(|level| level.id == id).ok_or(refused)
+}
+
+fn fetch(better: Option<&str>) -> Result<(), String> {
     let folder = models_folder();
-    let assets = models::kokoro();
+    let mut assets = level(STANDARD)?.assets;
+    if let Some(id) = better.filter(|id| *id != STANDARD) {
+        assets.extend(level(id)?.assets);
+    }
     let mut shown = u64::MAX;
     let result = models::fetch_all(&assets, &folder, 3, &mut |done, total| {
         let megabytes = done / 1_000_000;
@@ -83,7 +95,7 @@ fn fetch() -> Result<(), String> {
     Ok(())
 }
 
-fn engine() -> Result<Kokoro, String> {
+fn engine(level: &Level) -> Result<Arc<dyn SpeechEngine>, String> {
     let library = std::env::var_os("READALOUD_ONNXRUNTIME").map_or_else(
         || {
             repository()
@@ -94,27 +106,25 @@ fn engine() -> Result<Kokoro, String> {
         },
         PathBuf::from,
     );
-    let runtime = OnnxRuntime::load(&library)
+    OnnxRuntime::load(&library)
         .map_err(|error| format!("{error}\nRun: node scripts/fetch-onnxruntime.mjs"))?;
-    let folder = models_folder().join(models::KOKORO_FOLDER);
-    let files = KokoroFiles { model: folder.join(models::KOKORO_MODEL), voices: folder.join("voices") };
     let threads = std::env::var("READALOUD_THREADS")
         .ok()
         .and_then(|threads| threads.parse().ok())
-        .unwrap_or_else(Kokoro::sensible_threads);
-    let fallbacks = Fallbacks::guessing().map_err(|error| error.to_string())?;
-    Kokoro::load(&files, runtime, fallbacks, threads)
-        .map_err(|error| format!("{error}\nRun: readaloud fetch"))
+        .unwrap_or_else(sensible_threads);
+    (level.open)(&Given { files: &models_folder(), library: &library, threads })
+        .map_err(|error| format!("{error}\nRun: readaloud fetch {}", level.id))
 }
 
 fn voices() -> Result<(), String> {
-    for voice in engine()?.voices() {
+    for voice in engine(&level(STANDARD)?)?.voices() {
         println!("{:<12} {:<10} {:?}, {:?}", voice.id, voice.name, voice.accent, voice.speaker);
     }
     Ok(())
 }
 
 struct Options {
+    level: Level,
     voice: String,
     speed: Speed,
     out: PathBuf,
@@ -126,6 +136,7 @@ struct Options {
 }
 
 fn options(arguments: &[String]) -> Result<Options, String> {
+    let mut level = level(STANDARD)?;
     let mut voice = "af_heart".to_string();
     let mut speed = Speed::NORMAL;
     let mut out = PathBuf::from("out.wav");
@@ -137,6 +148,7 @@ fn options(arguments: &[String]) -> Result<Options, String> {
     while let Some(argument) = rest.next() {
         let mut value = |name: &str| rest.next().cloned().ok_or(format!("{name} needs a value"));
         match argument.as_str() {
+            "--level" => level = self::level(&value("--level")?)?,
             "--voice" => voice = value("--voice")?,
             "--speed" => {
                 let given = value("--speed")?;
@@ -165,24 +177,24 @@ fn options(arguments: &[String]) -> Result<Options, String> {
     if passage.is_empty() {
         return Err("there are no words in this to read".to_string());
     }
-    Ok(Options { voice, speed, out, show_words, pieces, loudness, passage })
+    Ok(Options { level, voice, speed, out, show_words, pieces, loudness, passage })
 }
 
 /// Plays through the speakers, as the app does, and says which sentence is being heard.
 fn play(arguments: &[String]) -> Result<(), String> {
-    let Options { voice, speed, passage, .. } = options(arguments)?;
-    let engine = Arc::new(engine()?);
+    let Options { level, voice, speed, passage, .. } = options(arguments)?;
+    let engine = engine(&level)?;
     let lines = lines(&passage);
     let texts: Vec<String> = lines.iter().map(|line| line.text.clone()).collect();
 
     let (tell, heard) = channel();
     let open = || Speakers::open().map(|speakers| Box::new(speakers) as Box<dyn Output>);
-    let player = Player::start(open, voice, move |report: Report<'_>| {
+    let player = Player::start(open, voice.clone(), move |report: Report<'_>| {
         if let Report::Status(_, status) = report {
             let _ = tell.send(status.clone());
         }
     });
-    player.set_engine(engine);
+    player.set_engine(engine, voice);
     player.set_speed(speed);
     player.load(lines, 0);
     player.play(None);
@@ -217,15 +229,15 @@ const PRESS_EVERY: Duration = Duration::from_millis(250);
 /// Says how long somebody would wait from Play to the first sound, for each sentence, and after
 /// three quick skips over the longest of them. Nothing is heard.
 fn wait(arguments: &[String]) -> Result<(), String> {
-    let Options { voice, speed, passage, .. } = options(arguments)?;
+    let Options { level, voice, speed, passage, .. } = options(arguments)?;
     let (tell, heard) = channel();
     let open = || Ok(Box::new(Silent::new(1.0)) as Box<dyn Output>);
-    let player = Player::start(open, voice, move |report: Report<'_>| {
+    let player = Player::start(open, voice.clone(), move |report: Report<'_>| {
         if let Report::Status(_, status) = report {
             let _ = tell.send((Instant::now(), status.clone()));
         }
     });
-    player.set_engine(Arc::new(engine()?));
+    player.set_engine(engine(&level)?, voice);
     player.set_speed(speed);
 
     let lines = lines(&passage);
@@ -297,7 +309,7 @@ fn stop(player: &Player, heard: &Receiver<(Instant, Status)>) -> Result<(), Stri
 
 /// Speaks every sentence as it is made for somebody who has just pressed Play and listens, and
 /// says of each piece when it was there. It does not take as long as listening does.
-fn in_pieces(engine: Arc<Kokoro>, options: &Options) -> Result<Vec<Utterance>, String> {
+fn in_pieces(engine: Arc<dyn SpeechEngine>, options: &Options) -> Result<Vec<Utterance>, String> {
     let texts = lines(&options.passage).into_iter().map(|line| line.text).collect();
     // Far enough ahead for all of it: what is taken here is heard later.
     let ahead = Ahead { sentences: usize::MAX, sound: Duration::ZERO };
@@ -338,7 +350,7 @@ fn in_pieces(engine: Arc<Kokoro>, options: &Options) -> Result<Vec<Utterance>, S
     }
 }
 
-fn whole(engine: &Kokoro, options: &Options) -> Result<Vec<Utterance>, String> {
+fn whole(engine: &dyn SpeechEngine, options: &Options) -> Result<Vec<Utterance>, String> {
     let started = Instant::now();
     let mut spoken = Vec::new();
     for sentence in options.passage.sentences() {
@@ -355,12 +367,12 @@ fn whole(engine: &Kokoro, options: &Options) -> Result<Vec<Utterance>, String> {
 fn speak(arguments: &[String]) -> Result<(), String> {
     let options = options(arguments)?;
     let started = Instant::now();
-    let engine = Arc::new(engine()?);
+    let engine = engine(&options.level)?;
     let loaded = started.elapsed();
 
     let started = Instant::now();
     let spoken =
-        if options.pieces { in_pieces(engine.clone(), &options)? } else { whole(&engine, &options)? };
+        if options.pieces { in_pieces(engine.clone(), &options)? } else { whole(&*engine, &options)? };
     let work = started.elapsed().as_secs_f64();
 
     let mut samples = Vec::new();

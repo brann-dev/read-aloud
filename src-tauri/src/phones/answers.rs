@@ -117,7 +117,12 @@ async fn route(request: &Parts, body: Incoming, inner: &Arc<Inner>, known: &Atom
             None => empty(StatusCode::NOT_FOUND),
         },
         (_, "sample", voice) if gets => match inner.session.sample_file(voice) {
-            Ok(file) => sound(&request.headers, Bytes::from(file)),
+            Ok(file) => {
+                let mut answer = sound(&request.headers, Bytes::from(file));
+                // It is another one under the same name when another level of voice quality speaks.
+                answer.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                answer
+            }
             Err(_) => empty(StatusCode::NOT_FOUND),
         },
         _ => empty(StatusCode::NOT_FOUND),

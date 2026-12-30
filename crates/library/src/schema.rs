@@ -62,6 +62,9 @@ pub(crate) const STEPS: &[&str] = &[
         audio_ms       INTEGER,
         turn           INTEGER NOT NULL
     ) STRICT;",
+    // The level of voice quality that a document is saved in. Before there were several, it was
+    // the one that every install has.
+    "ALTER TABLE saving ADD COLUMN level TEXT NOT NULL DEFAULT 'standard';",
 ];
 
 /// Makes the file fit for use, or says why it is not. Until the version has been looked at,
@@ -200,6 +203,22 @@ mod tests {
         let library = Library::from_connection(connection).unwrap();
         assert_eq!(library.savings().unwrap(), []);
         assert_eq!(library.entries().unwrap()[0].title, "kept");
+    }
+
+    #[test]
+    fn what_was_being_saved_before_there_were_levels_was_in_the_standard_one() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        prepare(&mut connection, &STEPS[..4]).unwrap();
+        add(&connection, "kept");
+        connection
+            .execute_batch(
+                "INSERT INTO saving (document, title, folder, path, voice, chapters, done, state, turn)
+                 VALUES (1, 'kept', '/music', '/music/kept', 'bf_emma', 86, 80, 'wanted', 1);",
+            )
+            .unwrap();
+        let library = Library::from_connection(connection).unwrap();
+        let savings = library.savings().unwrap();
+        assert_eq!((savings[0].level.as_str(), savings[0].done), ("standard", 80));
     }
 
     #[test]

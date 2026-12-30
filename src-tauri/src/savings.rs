@@ -18,13 +18,14 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use readaloud_core::kept::{Keeping, Kept};
-use readaloud_core::speech::{SpeechEngine, Stop};
-use readaloud_core::turns::Turns;
+use readaloud_core::speech::Stop;
+use readaloud_core::turns::{Patient, Turns};
 use readaloud_export::{self as export, Export, ExportError, Go};
 use readaloud_library::{DocumentId, LibraryError, Saving, SavingFailure, SavingFailureKind, SavingState};
 
 use crate::contract::{self, Event, Folder, Problem, Replaced, SavingPlan, Tell};
 use crate::lock;
+use crate::quality::Quality;
 use crate::shelf::Shelf;
 use book::{Book, SPEED, Speaker};
 
@@ -57,8 +58,8 @@ pub struct Parts {
     pub turns: Arc<Turns>,
     pub store: Arc<SpeechStore>,
     pub tell: Tell,
-    /// What the engine will call itself, for as long as there is none.
-    pub engine_id: String,
+    /// Has the engine of every level.
+    pub quality: Arc<Quality>,
     /// The file that is locked by the copy of the app that is saving. Two of them would undo each
     /// other's files.
     pub claim: PathBuf,
@@ -80,8 +81,8 @@ struct Shared {
 struct State {
     /// In the order they were asked for.
     list: Vec<Listed>,
-    /// The engine for what can wait, once there is one.
-    engine: Option<Arc<dyn SpeechEngine>>,
+    /// The voices are here.
+    ready: bool,
     claimed: Option<File>,
     /// How many have been begun since the start.
     jobs: u64,
@@ -106,7 +107,6 @@ struct Now {
 struct Job {
     number: u64,
     saving: Saving,
-    engine: Arc<dyn SpeechEngine>,
     stop: Arc<Stop>,
 }
 
@@ -117,7 +117,7 @@ enum Ended {
 }
 
 impl Savings {
-    /// What was under way when the app was closed carries on as soon as there is an engine.
+    /// What was under way when the app was closed carries on as soon as the voices are ready.
     pub fn start(parts: Parts) -> Self {
         // A library that cannot be read has said so already.
         let list = parts.shelf.look(|library| library.savings()).unwrap_or_default();
@@ -131,18 +131,31 @@ impl Savings {
         Self { shared, worker: Mutex::new(worker) }
     }
 
-    /// `engine` is one that gives way to whoever listens.
-    pub fn set_engine(&self, engine: Arc<dyn SpeechEngine>) {
-        lock(&self.shared.state).engine = Some(engine);
+    /// To be called when the voices are here, and it can begin.
+    pub fn voices_are_ready(&self) {
+        lock(&self.shared.state).ready = true;
         self.shared.work.notify_all();
+    }
+
+    /// Whether something is still to be saved in this level of voice quality, now or when somebody
+    /// carries it on.
+    pub fn need(&self, level: &str) -> bool {
+        let state = lock(&self.shared.state);
+        let needs = |listed: &Listed| {
+            listed.saving.level == level && !matches!(listed.saving.state, SavingState::Finished { .. })
+        };
+        state.list.iter().any(needs)
     }
 
     pub fn list(&self) -> Vec<contract::Saving> {
         lock(&self.shared.state).told()
     }
 
-    /// What saving a document into `folder` would come to. Writes nothing.
+    /// What saving a document into `folder` would come to, in the level that speaks now. Writes
+    /// nothing.
     pub fn plan(&self, id: DocumentId, folder: &Path, voice: &str) -> Result<SavingPlan, Problem> {
+        let quality = &self.shared.parts.quality;
+        let level = quality.using().id;
         let book = self.shared.book(id, None)?;
         let lengths = book.estimated_ms();
         let estimated_ms: u64 = lengths.iter().sum();
@@ -153,12 +166,13 @@ impl Savings {
             there: 0,
             replaces: None,
             voice: voice.to_string(),
+            level,
             estimated_ms,
             bytes: estimated_ms * u64::from(export::BYTES_PER_SECOND) / 1000,
             takes_ms: None,
             problem: None,
         };
-        let export = match Export::prepare(&book.document, &self.shared.reading(voice), folder) {
+        let export = match Export::prepare(&book.document, &self.shared.reading(voice, level), folder) {
             Ok(export) => export,
             Err(error) => {
                 if let ExportError::NameTaken { path } = &error {
@@ -169,32 +183,39 @@ impl Savings {
             }
         };
         plan.name = name_of(&export.path());
-        let missing_ms =
+        let missing_ms: u64 =
             export.chapters_there().zip(&lengths).filter(|(there, _)| !there).map(|(_, ms)| ms).sum();
         plan.there = export.chapters_there().filter(|there| *there).count();
-        plan.takes_ms = self.shared.parts.turns.pace().time_for(missing_ms);
-        let mut voices: Vec<String> = Vec::new();
+        let share = quality.share(level);
+        plan.takes_ms = share.map(|share| (missing_ms as f64 * share.of_time).round() as u64);
+        let mut replaced =
+            Replaced { files: export.outdated().len(), voices: Vec::new(), levels: Vec::new() };
         for reading in export.outdated() {
-            if !voices.contains(&reading.voice) {
-                voices.push(reading.voice.clone());
+            if !replaced.voices.contains(&reading.voice) {
+                replaced.voices.push(reading.voice.clone());
+            }
+            if let Some(level) = quality.level_of(&reading.engine)
+                && !replaced.levels.contains(&level)
+            {
+                replaced.levels.push(level);
             }
         }
-        let files = export.outdated().len();
-        plan.replaces = (files > 0).then_some(Replaced { files, voices });
+        plan.replaces = (replaced.files > 0).then_some(replaced);
         Ok(plan)
     }
 
     /// Puts a document at the end of the line, to be saved into `folder`. Files of it that are
-    /// there in another voice are replaced: the window has asked. One that is under way or waits
-    /// already stays as it is.
+    /// there in another voice or level are replaced: the window has asked. One that is under way or
+    /// waits already stays as it is.
     pub fn begin(&self, id: DocumentId, folder: &Path, voice: &str) -> Result<(), Problem> {
         let is_wanted =
             |listed: &Listed| listed.saving.document == id && listed.saving.state == SavingState::Wanted;
         if lock(&self.shared.state).list.iter().any(is_wanted) {
             return Ok(());
         }
+        let level = self.shared.parts.quality.using().id;
         let book = self.shared.book(id, None)?;
-        let export = Export::prepare(&book.document, &self.shared.reading(voice), folder)
+        let export = Export::prepare(&book.document, &self.shared.reading(voice, level), folder)
             .map_err(|error| Problem::from(&failure(&error)))?;
         let saving = Saving {
             document: id,
@@ -202,6 +223,7 @@ impl Savings {
             folder: written(folder)?,
             path: written(&export.path())?,
             voice: voice.to_string(),
+            level: level.to_string(),
             chapters: book.document.chapters.len(),
             done: export.chapters_there().filter(|there| *there).count(),
             state: SavingState::Wanted,
@@ -321,10 +343,9 @@ impl Shared {
         Ok(Book::new(document, title, author))
     }
 
-    fn reading(&self, voice: &str) -> export::Reading {
-        let state = lock(&self.state);
-        let engine = state.engine.as_ref().map_or(self.parts.engine_id.as_str(), |engine| engine.id());
-        export::Reading { engine: engine.to_string(), voice: voice.to_string(), speed: SPEED.to_string() }
+    fn reading(&self, voice: &str, level: &str) -> export::Reading {
+        let engine = self.parts.quality.engine_id(level);
+        export::Reading { engine, voice: voice.to_string(), speed: SPEED.to_string() }
     }
 
     fn want(&self, saving: Saving) -> Result<(), Problem> {
@@ -361,12 +382,9 @@ impl Shared {
                 return None;
             }
             let at = state.list.iter().position(|listed| listed.saving.state == SavingState::Wanted);
-            let engine = state.engine.clone();
-            state = match (at, engine) {
-                (Some(at), Some(engine)) if self.claim(&mut state) => {
-                    return self.take(&mut state, at, engine);
-                }
-                (Some(_), Some(_)) => match self.work.wait_timeout(state, LOOK_AGAIN) {
+            state = match at {
+                Some(at) if state.ready && self.claim(&mut state) => return self.take(&mut state, at),
+                Some(_) if state.ready => match self.work.wait_timeout(state, LOOK_AGAIN) {
                     Ok((state, _)) => state,
                     Err(poisoned) => poisoned.into_inner().0,
                 },
@@ -379,7 +397,7 @@ impl Shared {
         }
     }
 
-    fn take(&self, state: &mut State, at: usize, engine: Arc<dyn SpeechEngine>) -> Option<Job> {
+    fn take(&self, state: &mut State, at: usize) -> Option<Job> {
         state.jobs += 1;
         let number = state.jobs;
         let listed = state.list.get_mut(at)?;
@@ -387,7 +405,7 @@ impl Shared {
         let chapter = listed.saving.done.min(listed.saving.chapters.saturating_sub(1));
         listed.now =
             Some(Now { job: number, stop: stop.clone(), chapter, done_ms: 0, whole_ms: 0, left_ms: None });
-        let job = Job { number, saving: listed.saving.clone(), engine, stop };
+        let job = Job { number, saving: listed.saving.clone(), stop };
         self.say(state);
         Some(job)
     }
@@ -418,17 +436,25 @@ impl Shared {
         let book = self.book(saving.document, Some(&saving.title)).map_err(|problem| {
             Ended::Failed(SavingFailure { kind: SavingFailureKind::Other, detail: problem.detail })
         })?;
-        let export =
-            Export::prepare(&book.document, &self.reading(&saving.voice), Path::new(&saving.folder))?;
+        let export = Export::prepare(
+            &book.document,
+            &self.reading(&saving.voice, &saving.level),
+            Path::new(&saving.folder),
+        )?;
         let lengths = book.estimated_ms();
         let there: Vec<bool> = export.chapters_there().collect();
         let whole_ms: u64 = lengths.iter().sum();
         let there_ms: u64 = lengths.iter().zip(&there).filter(|(_, there)| **there).map(|(ms, _)| ms).sum();
         let done_before = there.iter().filter(|there| **there).count();
 
+        // The one it was begun in, whichever is listened to by now. It is open for as long as this
+        // takes, beside that one if it is another.
+        let engine = self.parts.quality.engine(&saving.level).map_err(|error| {
+            Ended::Failed(SavingFailure { kind: SavingFailureKind::Other, detail: error.to_string() })
+        })?;
+        let engine = Arc::new(Patient::new(engine, self.parts.turns.clone()));
         let kept = self.parts.store.get();
-        let speaker =
-            Speaker::new(Keeping::new(job.engine.clone(), kept.clone()), &kept, &saving.voice, &job.stop);
+        let speaker = Speaker::new(Keeping::new(engine, kept.clone()), &kept, &saving.voice, &job.stop);
         let mut begun = 0;
         let mut told: Option<(usize, Instant)> = None;
         let finished = export.run(|chapter| book.sound(chapter, &speaker), &mut |progress| {

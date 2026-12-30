@@ -60,6 +60,12 @@ export async function createPhoneBackend(parts: Parts): Promise<Backend> {
       () => undefined,
     );
   });
+  // The quality of the voices is chosen at the computer. What is played goes on in the other one.
+  let quality: string | null = null;
+  news.onQuality((now) => {
+    if (quality !== null && now !== quality) player.takeNewPieces();
+    quality = now;
+  });
   news.onLibrary((told) => {
     const id = player.reading.get()?.id;
     if (id === undefined) return;
@@ -130,6 +136,7 @@ export async function createPhoneBackend(parts: Parts): Promise<Backend> {
     phones: null,
     saver: null,
     updates: null,
+    quality: null,
 
     licences: () => ask<string>("licences"),
   };

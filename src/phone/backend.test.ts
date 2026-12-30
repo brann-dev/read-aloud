@@ -123,6 +123,27 @@ test("the library is the computer's, and each call is the command of the contrac
   expect(backend.updates).toBeNull();
 });
 
+test("another voice quality at the computer is taken up, and the same one said again is not", async () => {
+  const { backend, asked, all, sources } = await phone();
+  await backend.open(1);
+  await settle();
+  asked.length = 0;
+  sources[0]?.tell("quality", "standard");
+  // The line was away for a moment, and begins with how it stands.
+  sources[0]?.tell("quality", "standard");
+  await settle();
+  expect(asked).toEqual([]);
+  all["pieces"] = PIECES.map((piece) => ({ ...piece, id: `${piece.id}2` }));
+  sources[0]?.tell("quality", "better");
+  await settle();
+  expect(asked).toEqual([
+    ["pieces", { id: 1, voice: "af_heart", speed: 1 }],
+    ["piece", { piece: "a2" }],
+  ]);
+  // It is not chosen on a phone.
+  expect(backend.quality).toBeNull();
+});
+
 test("a file goes as its bytes with its name in a header, and one too large not at all", async () => {
   const { backend, send } = await phone({ add_file: entry(2, "Café") });
   await backend.addFile("Café.txt", new Uint8Array([1, 2]));
