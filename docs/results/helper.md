@@ -45,8 +45,8 @@ the sound. No word was cut in two. Most sentences of Audiobook need no cut: 139 
 of Characters 91 in 33.
 
 **The card's memory** was back within two seconds after another set was chosen, and at once when the app was closed. After
-ten minutes without reading it was back too, and a phone that asked then had its first 22 seconds of sound 8 seconds
-later. With the program ended by hand in the middle of a book, the reading went on; ended three times in a row,
+ten minutes without reading it was back too. A phone that asks when the program has to be started first gets its first
+22 seconds of sound after 8 seconds. With the program ended by hand in the middle of a book, the reading went on; ended three times in a row,
 Standard read on at the same sentence.
 
 ### Words that are left out
