@@ -1,9 +1,5 @@
 .choices {
-  min-height: 0;
-  overflow-y: auto;
   border-block: 1px solid var(--hair);
-  scrollbar-width: thin;
-  scrollbar-color: var(--hair) transparent;
 }
 
 .row {
@@ -51,13 +47,22 @@
   cursor: pointer;
 }
 
+.row label:has(:disabled) {
+  color: var(--ink-2);
+  cursor: default;
+}
+
+.row input:disabled {
+  cursor: default;
+}
+
 .row label:has(:focus-visible) {
   outline: 3px solid var(--ink);
   outline-offset: -3px;
   border-radius: var(--r-control);
 }
 
-.row label:hover .name {
+.row label:not(:has(:disabled)):hover .name {
   text-decoration: underline 1px;
   text-underline-offset: 3px;
 }
@@ -84,6 +89,10 @@
 
 .about {
   color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.row[data-tall="true"] .about {
   font-size: var(--t-source);
 }
 

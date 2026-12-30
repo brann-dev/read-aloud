@@ -170,6 +170,27 @@ const STATES = {
     await page.press("Next chapter");
     await page.see("Back to where it’s reading");
   }],
+  "player-sleep": ["desk", async (page) => {
+    await page.press("Play");
+    await page.speaking("retired");
+    await page.press("Off Sleep timer");
+  }],
+  "player-sleep-set": ["desk", async (page) => {
+    await listenTo(page, MIDDLEMARCH);
+    await page.press("Off Sleep timer");
+    await page.press("30 minutes");
+  }],
+  "player-sleep-chapter": ["desk", async (page) => {
+    await listenTo(page, MIDDLEMARCH);
+    await page.press("Off Sleep timer");
+    await page.press("End of chapter");
+    await page.press("Close");
+  }],
+  "text-headings": ["desk", async (page) => {
+    await page.go(KNIFE);
+    await page.press("On the stone");
+    await page.speaking("stone");
+  }],
   "chapters-reading": ["library", async (page) => {
     await page.press("Play");
     await page.speaking("window");
@@ -197,8 +218,8 @@ async function listenTo(page, address) {
 }
 
 const SIZES = { "1280x800": [1280, 800], "390x844": [390, 844] };
-const EXTRA_SIZES = { "1100x780": [1100, 780], "844x390": [844, 390] };
-const EXTRA_STATES = ["library", "player-playing", "add-text"];
+const EXTRA_SIZES = { "1100x780": [1100, 780], "800x600": [800, 600], "844x390": [844, 390] };
+const EXTRA_STATES = ["library", "player-playing", "player-sleep-chapter", "add-text"];
 
 // ------------------------------------------------------------------ the browser
 

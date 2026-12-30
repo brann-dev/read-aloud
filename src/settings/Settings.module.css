@@ -41,6 +41,14 @@
   --note-side: 0;
 }
 
+/* Six voices and a half: the half says that there are more, and the settings under them are
+   not a long way down. */
+.voices {
+  display: flex;
+  flex-direction: column;
+  max-height: 27.5rem;
+}
+
 .part h2 {
   font-size: var(--t-pop);
   font-weight: 700;
@@ -57,6 +65,10 @@
 
   .part {
     margin-top: 28px;
+  }
+
+  .voices {
+    max-height: 24rem;
   }
 
   /* The way back to the library is at the other end of the same line. */

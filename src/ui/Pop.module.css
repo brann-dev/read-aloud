@@ -25,11 +25,12 @@
   border-radius: var(--r-sheet);
 }
 
+/* The height cuts the twelve voices in the middle of one: there are more. */
 .pop[data-opens="above"] {
   right: var(--column-end);
   bottom: calc(100% + 18px);
-  max-height: min(34rem, calc(100vh - 11rem));
-  max-height: min(34rem, calc(100dvh - 11rem));
+  max-height: min(35.5rem, calc(100vh - 11rem));
+  max-height: min(35.5rem, calc(100dvh - 11rem));
 }
 
 .pop[data-opens="below"] {

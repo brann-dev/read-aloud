@@ -27,13 +27,33 @@ const KNIFE = `How to Sharpen a Chef’s Knife
 
 A dull knife slips, and a knife that slips is the one that cuts you. Ten minutes with a stone every few months is all it takes.
 
-Soak the stone until no more bubbles rise. Hold the blade at the angle of two stacked coins, and draw it across as if you were slicing a thin layer off the stone.`;
+What you need
+
+A stone with a coarse side and a fine one, a bowl of water, and a cloth to keep the stone from sliding about.
+
+On the stone
+
+Soak the stone until no more bubbles rise. Hold the blade at the angle of two stacked coins, and draw it across as if you were slicing a thin layer off the stone.
+
+Do the same number of strokes on either side. When a small ridge can be felt along the whole edge, turn the stone over.
+
+Is it sharp?
+
+Cut a tomato. A sharp knife goes in under its own weight.`;
+const KNIFE_HEADINGS = [0, 2, 4, 7];
 
 const TENANCY = `Tenancy agreement 2026
 
-This agreement is made between the landlord and the tenant. The rent is due on the first day of each month.
+This agreement is made between the landlord and the tenant.
+
+The rent
+
+The rent is due on the first day of each month.
+
+The house and the garden
 
 The tenant keeps the garden in the state it was found in. The landlord mends the roof.`;
+const TENANCY_HEADINGS = [0, 2, 4];
 
 const SATURDAY = `Notes for Saturday
 
@@ -55,7 +75,9 @@ const BOOK = `“Sir James seems determined to do everything you wish,” said C
 export function deskShelf(state: DeskState): (Partial<Kept> & Pick<Kept, "title" | "kind">)[] {
   let minutesAgo = 100;
   const added = (): { addedAt: number } => ({ addedAt: Date.now() - (minutesAgo -= 10) * 60_000 });
-  const whole = (text: string, minutes: number) => [{ title: null, sentences: lasting(minutes, text) }];
+  const whole = (text: string, minutes: number, headings: number[] = []) => [
+    { title: null, sentences: lasting(minutes, text), headings },
+  ];
   const failed = (kind: Problem["kind"]): Problem => ({ kind, detail: "made up" });
 
   // Of uneven length, as chapters are, and 31 h 20 min together.
@@ -67,7 +89,7 @@ export function deskShelf(state: DeskState): (Partial<Kept> & Pick<Kept, "title"
     {
       title: "Tenancy agreement 2026",
       kind: "pdf",
-      chapters: whole(TENANCY, 24),
+      chapters: whole(TENANCY, 24, TENANCY_HEADINGS),
       finished: true,
       ...added(),
     },
@@ -83,7 +105,7 @@ export function deskShelf(state: DeskState): (Partial<Kept> & Pick<Kept, "title"
       title: "How to Sharpen a Chef’s Knife",
       kind: "web",
       source: "seriouseats.com",
-      chapters: whole(KNIFE, 11),
+      chapters: whole(KNIFE, 11, KNIFE_HEADINGS),
       ...added(),
     },
     {

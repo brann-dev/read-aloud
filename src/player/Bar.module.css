@@ -169,6 +169,7 @@
   font-size: var(--t-pop);
   font-weight: 600;
   line-height: 26px;
+  white-space: nowrap;
 }
 
 .name {
@@ -231,6 +232,44 @@
   .fetched {
     background: Highlight;
     forced-color-adjust: none;
+  }
+}
+
+/* ---------------------------------------------------------------- a smaller window */
+
+/* What can be set needs its room, and the title gives way: Play is no longer in the middle. */
+@media (min-width: 761px) and (max-width: 1040px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .transport {
+    column-gap: 8px;
+  }
+
+  .centre {
+    min-width: 170px;
+  }
+
+  .option {
+    padding-inline: 9px;
+  }
+}
+
+/* The arrows alone, so that a title keeps more than a word's width. They keep their names. */
+@media (min-width: 761px) and (max-width: 920px) {
+  .step {
+    position: relative;
+    align-content: center;
+    min-width: 44px;
+  }
+
+  .step > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 
@@ -321,6 +360,12 @@
     flex: 1;
     gap: 0;
     padding: 8px 4px 6px;
+  }
+
+  /* "End of chapter" is as wide as a third of a phone. */
+  .value {
+    font-size: 1.0625rem;
+    letter-spacing: -0.01em;
   }
 
   .option[aria-expanded="true"]::after {

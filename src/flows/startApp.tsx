@@ -14,6 +14,7 @@ import type {
   Problem,
   Reading,
   Setup,
+  SleepTimer,
   Spoken,
 } from "../backend/types";
 import { createAppRouter } from "../router";
@@ -42,6 +43,7 @@ export function startApp({
   let tellReading: (reading: Reading | null) => void = () => undefined;
   let tellSetup: (setup: Setup) => void = () => undefined;
   let tellPlayback: (playback: Playback) => void = () => undefined;
+  let tellSleepTimer: (timer: SleepTimer) => void = () => undefined;
   let tellSample: (voiceId: string | null) => void = () => undefined;
   const made = createFakeBackend(fakeOptions(`?fake=${fake}`));
   const troubled = (library: Library): Library =>
@@ -56,6 +58,10 @@ export function startApp({
     stopSample: vi.fn<Backend["stopSample"]>(async () => undefined),
     onSample: (listener: (voiceId: string | null) => void) => {
       tellSample = listener;
+      return () => undefined;
+    },
+    onSleepTimer: (listener: (timer: SleepTimer) => void) => {
+      tellSleepTimer = listener;
       return () => undefined;
     },
     setSpeed: vi.fn<Backend["setSpeed"]>(async () => undefined),
@@ -92,6 +98,7 @@ export function startApp({
     path: () => router.state.location.pathname,
     setup: (next: Setup) => settled(() => tellSetup(next)),
     playback: (next: Playback) => settled(() => tellPlayback(next)),
+    sleepTimer: (next: SleepTimer) => settled(() => tellSleepTimer(next)),
     sample: (next: string | null) => settled(() => tellSample(next)),
     reading: (next: Reading | null) => settled(() => tellReading(next)),
     /** Without waiting for the page to be drawn again. */

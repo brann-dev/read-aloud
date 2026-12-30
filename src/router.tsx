@@ -11,7 +11,13 @@ import {
 import type { RouterHistory } from "@tanstack/react-router";
 
 import { openIfSilent } from "./backend/actions";
-import { libraryQuery, playbackQuery, readingQuery, setupQuery } from "./backend/live";
+import {
+  libraryQuery,
+  playbackQuery,
+  readingQuery,
+  setupQuery,
+  sleepTimerQuery,
+} from "./backend/live";
 import { speedQuery } from "./backend/speed";
 import type { Backend } from "./backend/types";
 import { Desk } from "./desk/Desk";
@@ -46,6 +52,7 @@ const deskRoute = createRoute({
       queryClient.ensureQueryData(readingQuery(backend)),
       queryClient.ensureQueryData(playbackQuery(backend)),
       queryClient.ensureQueryData(speedQuery(backend)),
+      queryClient.ensureQueryData(sleepTimerQuery(backend)),
     ]);
     // Somebody who has not pressed Get started yet begins there, whatever the address says.
     if (setup.state === "needed" && location.pathname !== "/welcome") {

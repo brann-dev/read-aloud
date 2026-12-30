@@ -1,0 +1,23 @@
+.scroller {
+  --above: 0px;
+  --below: 0px;
+
+  min-height: 0;
+  overflow-y: auto;
+  mask-image: linear-gradient(
+    transparent,
+    #000 var(--above),
+    #000 calc(100% - var(--below)),
+    transparent
+  );
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.scroller[data-above="true"] {
+  --above: 36px;
+}
+
+.scroller[data-below="true"] {
+  --below: 36px;
+}

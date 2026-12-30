@@ -31,10 +31,7 @@
 }
 
 .list {
-  overflow-y: auto;
   border-top: 1px solid var(--hair);
-  scrollbar-width: thin;
-  scrollbar-color: var(--hair) transparent;
 }
 
 .list li + li {

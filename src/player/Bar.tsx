@@ -15,6 +15,7 @@ import { announcement, voicesReady, waitingWords } from "./control";
 import type { Control } from "./control";
 import { MainButton } from "./MainButton";
 import { QuietBar } from "./QuietBar";
+import { SleepSetting } from "./SleepSetting";
 import { SpeedSetting } from "./SpeedSetting";
 import { Strip } from "./Strip";
 import { Times } from "./Times";
@@ -94,10 +95,10 @@ function ReadingBar({ now, transport, onScreen }: ReadingBarProps) {
         </div>
         <StepButton step="forward" control={control} transport={transport} />
       </div>
-      {/* The sleep timer will stand here too, at the end. */}
       <div className={styles.options}>
         <SpeedSetting />
         <VoiceSetting />
+        <SleepSetting chapters={chapter?.document.chapters.length ?? null} />
       </div>
     </section>
   );

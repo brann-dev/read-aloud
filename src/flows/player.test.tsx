@@ -74,6 +74,23 @@ describe("the voice in the text", () => {
     expect(stops).toEqual([sentence("Two is here.")]);
   });
 
+  test("headings are headings, and read like any other sentence", async () => {
+    const app = startApp({ fake: "desk", at: "/read/4" });
+    const heading = await screen.findByRole("heading", { level: 2, name: "On the stone" });
+    // The first of them is the title, and is there once.
+    expect(screen.getAllByText("How to Sharpen a Chef’s Knife", { selector: "main *" })).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((one) => one.textContent)).toEqual([
+      ...["What you need", "On the stone", "Is it sharp?"],
+    ]);
+    const spokenHeading = within(heading).getByRole("button", { name: "On the stone" });
+    await settled(() => fireEvent.click(spokenHeading));
+    const at = Number(spokenHeading.dataset["sentence"]);
+    expect(app.backend.play).toHaveBeenCalledExactlyOnceWith(place(at));
+    await app.playback({ state: "playing", ...spoken(at) });
+    expect(spokenHeading.getAttribute("aria-current")).toBe("true");
+    expect(spokenHeading.querySelector("[data-word]")).not.toBeNull();
+  });
+
   test("a text called by its first words does not repeat them as a title above it", async () => {
     startApp();
     await press(/^Paste text/);
@@ -240,6 +257,64 @@ describe("the speed", () => {
     await press("1.5×", "radio");
     expect(screen.getByText("the disk is full")).toBeTruthy();
     expect(screen.getByRole("button", { name: "1× Speed" })).toBeTruthy();
+  });
+});
+
+describe("the sleep timer", () => {
+  const choice = (name: string | RegExp) => screen.getByRole<HTMLInputElement>("radio", { name });
+
+  test("is set from a list of six, and the button says what is left", async () => {
+    const setSleepTimer = vi.fn<Backend["setSleepTimer"]>(async () => undefined);
+    const app = startApp({ fake: "library", setSleepTimer });
+    await press("Off Sleep timer");
+    expect(screen.getAllByRole("radio").map((one) => one.closest("label")?.textContent?.trim())).toEqual([
+      ...["Off", "15 minutes", "30 minutes", "45 minutes", "60 minutes", "End of chapter"],
+    ]);
+    expect(choice("Off").checked).toBe(true);
+    await press("30 minutes", "radio");
+    expect(setSleepTimer).toHaveBeenLastCalledWith(30);
+    await app.sleepTimer({ choice: 30, minutesLeft: 30 });
+    expect(choice("30 minutes").checked).toBe(true);
+    await app.sleepTimer({ choice: 30, minutesLeft: 25 });
+    expect(screen.getByRole("button", { name: "25 min Sleep timer" })).toBeTruthy();
+    // The same minutes once more begin anew.
+    await press("30 minutes", "radio");
+    expect(setSleepTimer).toHaveBeenCalledTimes(2);
+
+    await press("End of chapter", "radio");
+    expect(setSleepTimer).toHaveBeenLastCalledWith("end-of-chapter");
+    await app.sleepTimer({ choice: "end-of-chapter", minutesLeft: null });
+    expect(screen.getByRole("button", { name: "End of chapter Sleep timer" })).toBeTruthy();
+  });
+
+  test("is off again when it has run out, and the reading is paused", async () => {
+    const app = await startText();
+    await app.playback({ state: "playing", ...spoken(1) });
+    await app.sleepTimer({ choice: 15, minutesLeft: 1 });
+    expect(screen.getByRole("button", { name: "1 min Sleep timer" })).toBeTruthy();
+    await app.playback({ state: "paused", ...spoken(2), durationMs: 0, words: [] });
+    await app.sleepTimer({ choice: "off", minutesLeft: null });
+    expect(screen.getByRole("button", { name: "Off Sleep timer" })).toBeTruthy();
+    expect(status()).toBe("Paused");
+    expect(sentence("Two is here.").getAttribute("aria-current")).toBe("true");
+  });
+
+  test("a text without chapters has no end of one, and it says so", async () => {
+    await startText();
+    await press("Off Sleep timer");
+    expect(choice("End of chapter This one has no chapters").disabled).toBe(true);
+  });
+
+  test("one that is refused says why, and stays what it was", async () => {
+    await startText({
+      setSleepTimer: async () => {
+        throw new Error("no such command");
+      },
+    });
+    await press("Off Sleep timer");
+    await press("15 minutes", "radio");
+    expect(screen.getByText("no such command")).toBeTruthy();
+    expect(choice("Off").checked).toBe(true);
   });
 });
 

@@ -7,7 +7,15 @@ import type { QueryFunctionContext } from "@tanstack/react-query";
 
 import { hear } from "./heard";
 import type { Heard } from "./heard";
-import type { Backend, Document, Library, Reading, Setup, Unsubscribe } from "./types";
+import type {
+  Backend,
+  Document,
+  Library,
+  Reading,
+  Setup,
+  SleepTimer,
+  Unsubscribe,
+} from "./types";
 
 /** The document in the player, with the text it was made from. */
 export type Opened = { text: string; document: Document };
@@ -20,6 +28,7 @@ export const keys = {
   voices: ["voices"],
   voice: ["voice"],
   opened: ["opened"],
+  sleepTimer: ["sleep-timer"],
 } as const;
 
 export function createQueryClient(): QueryClient {
@@ -46,11 +55,15 @@ export function connect(backend: Backend, client: QueryClient): Unsubscribe {
     const now = performance.now();
     client.setQueryData<Heard>(keys.playback, (before) => hear(before, playback, now));
   });
+  const stopSleepTimer = backend.onSleepTimer((timer) =>
+    client.setQueryData<SleepTimer>(keys.sleepTimer, timer),
+  );
   return () => {
     stopSetup();
     stopLibrary();
     stopReading();
     stopPlayback();
+    stopSleepTimer();
   };
 }
 
@@ -99,6 +112,13 @@ export function playbackQuery(backend: Backend) {
       const playback = await backend.playback();
       return newest(context, hear(undefined, playback, performance.now()));
     },
+  });
+}
+
+export function sleepTimerQuery(backend: Backend) {
+  return queryOptions({
+    queryKey: keys.sleepTimer,
+    queryFn: async (context): Promise<SleepTimer> => newest(context, await backend.sleepTimer()),
   });
 }
 

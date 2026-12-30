@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { fireEvent, screen, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 
 import {
   place,
@@ -35,6 +35,19 @@ test("a book shows the chapter the listener is at, with its title and its place 
   expect(chapter("The Stairs")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Chapter 2 of 3" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "The Lighthouse, Chapter 2 of 3. Show the text" })).toBeTruthy();
+});
+
+test("a chapter whose title is also read has it once, and it is marked when it is spoken", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const app = startApp();
+  await screen.findByRole("heading", { name: "What would you like to hear?" });
+  await settled(() => app.backend.addFile("tower.epub", new Uint8Array([1])));
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  vi.useRealTimers();
+  await press(/^tower/, "link");
+  const title = screen.getByRole("heading", { level: 2, name: "The Tower" });
+  expect(screen.getAllByText("The Tower", { selector: "main *" })).toHaveLength(1);
+  expect(within(title).getByRole("button").getAttribute("aria-current")).toBe("true");
 });
 
 test("the one before and the next are turned to, and the voice stays where it is", async () => {

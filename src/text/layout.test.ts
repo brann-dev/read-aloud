@@ -54,3 +54,16 @@ test("a title that is only how the text begins would be read twice", () => {
   expect(beginsWithTitle({ title: "A letter", sentences })).toBe(false);
   expect(beginsWithTitle({ title: "", sentences })).toBe(false);
 });
+
+test("a line the document calls a heading is its title in capitals too, and of two sentences", () => {
+  const sentences = [sentence("CHAPTER 4.", 0), sentence("THE STAIRS", 0), sentence("It began.", 1)];
+  const title = "Chapter 4. The Stairs";
+  expect(layoutOf({ title, sentences, headings: [0] }).heading).toHaveLength(2);
+  expect(layoutOf({ title, sentences, headings: [] }).heading).toEqual([]);
+  // Another heading than the title stays where it is.
+  expect(layoutOf({ title: "The Stairs", sentences, headings: [0] }).paragraphs).toHaveLength(2);
+});
+
+test("a title that only begins the first word is not repeated by it", () => {
+  expect(beginsWithTitle({ title: "The", sentences: [sentence("There it was.", 0)] })).toBe(false);
+});

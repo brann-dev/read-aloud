@@ -51,6 +51,27 @@
   margin-top: 1em;
 }
 
+/* Headings inside a text: nearer to what they stand above than to what came before. */
+.text :is(h2, h3) {
+  font-size: calc(var(--size) * 1.095);
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.text * + :is(h2, h3) {
+  margin-top: 1.7em;
+}
+
+.text :is(h2, h3) + * {
+  margin-top: 0.55em;
+}
+
+/* Two in a row belong together. */
+.text :is(h2, h3) + :is(h2, h3) {
+  margin-top: 0.4em;
+}
+
 .sentence {
   border-radius: var(--r-mark);
   cursor: pointer;

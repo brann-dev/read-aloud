@@ -39,9 +39,10 @@ export function ReadingText(props: Props) {
   const chapterTitle = document.chapters[document.chapter]?.title ?? null;
   // The line the text may begin with: the chapter's title in a book, and otherwise its own.
   const { heading, paragraphs } = useMemo(
-    () => layoutOf(book ? { title: chapterTitle ?? "", sentences: document.sentences } : document),
+    () => layoutOf(book ? { ...document, title: chapterTitle ?? "" } : document),
     [book, chapterTitle, document],
   );
+  const headings = useMemo(() => new Set(document.headings), [document.headings]);
   const current = heard === null ? null : currentSentence(heard.playback);
 
   // Tab comes in at the sentence being spoken. Once inside, it is where the arrows went.
@@ -98,14 +99,22 @@ export function ReadingText(props: Props) {
       <p className={styles.source}>{source}</p>
       {lead}
       {book && (
-        <h2 className={styles.chapter}>{spokenHeading || chapterTitle || words.chapters.unnamed(document.chapter)}</h2>
+        <h2 className={styles.chapter}>
+          {spokenHeading || chapterTitle || words.chapters.unnamed(document.chapter)}
+        </h2>
       )}
       <div className={styles.text} role="group" aria-label={words.text.text}>
-        {paragraphs.map((paragraph) => (
-          <p key={paragraph[0]?.index}>
-            <Sentences rows={paragraph} {...pick(marks, paragraph)} />
-          </p>
-        ))}
+        {paragraphs.map((rows) => {
+          const first = rows[0]?.index ?? 0;
+          const isHeading = headings.has(document.sentences[first]?.paragraph ?? -1);
+          // Under the title of a book comes that of the chapter.
+          const Line = !isHeading ? "p" : book ? "h3" : "h2";
+          return (
+            <Line key={first}>
+              <Sentences rows={rows} {...pick(marks, rows)} />
+            </Line>
+          );
+        })}
       </div>
       {children}
     </article>

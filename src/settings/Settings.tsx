@@ -30,7 +30,9 @@ export function Settings() {
         <div className={styles.inner}>
           <h1>{words.settings.title}</h1>
           <Part title={words.player.voice}>
-            <VoiceList />
+            <div className={styles.voices}>
+              <VoiceList />
+            </div>
           </Part>
           <Part title={words.settings.textSize}>
             <TextSizes />

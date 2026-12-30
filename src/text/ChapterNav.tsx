@@ -3,6 +3,7 @@ import type { Chapter } from "../backend/types";
 import { Icon } from "../ui/Icon";
 import { PlayingMark } from "../ui/PlayingMark";
 import { Pop } from "../ui/Pop";
+import { Scroller } from "../ui/Scroller";
 import { words } from "../words";
 import styles from "./ChapterNav.module.css";
 
@@ -38,34 +39,36 @@ export function ChapterNav({ chapters, shown, sounding, onShow }: Props) {
         }
       >
         {(close) => (
-          <ol className={styles.list}>
-            {chapters.map(({ title, estimatedMs }, chapter) => (
-              <li key={chapter}>
-                <button
-                  type="button"
-                  aria-current={chapter === shown ? "true" : undefined}
-                  onClick={() => {
-                    onShow(chapter);
-                    close();
-                  }}
-                >
-                  <span className={styles.number}>
-                    {chapter === sounding ? (
-                      <span className={styles.sounding}>
-                        <PlayingMark />
-                        <span className="for-screen-readers">{words.player.voiceNow}</span>
-                      </span>
-                    ) : (
-                      // Without a name of its own a chapter is called by its number already.
-                      title !== null && chapter + 1
-                    )}
-                  </span>
-                  <span className={styles.title}>{title ?? words.chapters.unnamed(chapter)}</span>
-                  <span className={styles.length}>{words.player.length(estimatedMs / speed)}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
+          <Scroller className={styles.list}>
+            <ol>
+              {chapters.map(({ title, estimatedMs }, chapter) => (
+                <li key={chapter}>
+                  <button
+                    type="button"
+                    aria-current={chapter === shown ? "true" : undefined}
+                    onClick={() => {
+                      onShow(chapter);
+                      close();
+                    }}
+                  >
+                    <span className={styles.number}>
+                      {chapter === sounding ? (
+                        <span className={styles.sounding}>
+                          <PlayingMark />
+                          <span className="for-screen-readers">{words.player.voiceNow}</span>
+                        </span>
+                      ) : (
+                        // Without a name of its own a chapter is called by its number already.
+                        title !== null && chapter + 1
+                      )}
+                    </span>
+                    <span className={styles.title}>{title ?? words.chapters.unnamed(chapter)}</span>
+                    <span className={styles.length}>{words.player.length(estimatedMs / speed)}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </Scroller>
         )}
       </Pop>
       <Turn

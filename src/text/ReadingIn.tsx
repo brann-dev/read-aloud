@@ -1,6 +1,7 @@
 import type { Entry } from "../backend/types";
 import { PageHead } from "../desk/PageHead";
 import { textSize } from "../settings/textSize";
+import { Title } from "../ui/Title";
 import { useWindowTitle } from "../ui/useWindowTitle";
 import { words } from "../words";
 import styles from "./TextPage.module.css";
@@ -19,7 +20,9 @@ export function ReadingIn({ entry }: { entry: Entry }) {
       <PageHead />
       <div className={styles.scroll}>
         <div className={styles.column} data-size={textSize.use()}>
-          <h1 className={styles.title}>{entry.title}</h1>
+          <h1 className={styles.title}>
+            <Title>{entry.title}</Title>
+          </h1>
           <p className={styles.source}>{words.library.from(entry)}</p>
           <p className={styles.waiting}>
             <b>{words.library.readingIn}</b> {words.text.readingIn}

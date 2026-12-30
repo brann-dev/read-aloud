@@ -10,7 +10,9 @@ export type Layout = {
   paragraphs: Row[][];
 };
 
-export function layoutOf({ title, sentences }: Pick<Document, "title" | "sentences">): Layout {
+type Text = Pick<Document, "title" | "sentences"> & Partial<Pick<Document, "headings">>;
+
+export function layoutOf({ title, sentences, headings = [] }: Text): Layout {
   const paragraphs: Row[][] = [];
   let last: number | null = null;
   sentences.forEach(({ text, paragraph }, index) => {
@@ -20,14 +22,15 @@ export function layoutOf({ title, sentences }: Pick<Document, "title" | "sentenc
   });
   // A first line that stands alone above more text is the title, without the full stop it
   // may end in. It is shown once, large, and read like any other sentence. A text of one
-  // line has no title: it is all text.
+  // line has no title: it is all text. Where the document says itself that the line is a
+  // heading, it may be of several sentences ("Chapter 4. The Stairs"), or all in capitals.
   const [first = [], ...rest] = paragraphs;
-  const [only] = first;
-  const standsAlone = first.length === 1 && rest.length > 0;
-  if (standsAlone && only !== undefined && withoutEnd(only.text) === withoutEnd(title)) {
-    return { heading: first, paragraphs: rest };
-  }
-  return { heading: [], paragraphs };
+  if (rest.length === 0) return { heading: [], paragraphs };
+  const line = withoutEnd(first.map(({ text }) => text).join(" "));
+  const isTitle = headings.includes(sentences[0]?.paragraph ?? 0)
+    ? line.toLowerCase() === withoutEnd(title).toLowerCase()
+    : first.length === 1 && line === withoutEnd(title);
+  return isTitle ? { heading: first, paragraphs: rest } : { heading: [], paragraphs };
 }
 
 function withoutEnd(text: string): string {
@@ -45,5 +48,6 @@ export function beginsWithTitle({ title, sentences }: Pick<Document, "title" | "
     if (text.length >= start.length) break;
     text += text === "" ? sentence.text : ` ${sentence.text}`;
   }
-  return start !== "" && text.startsWith(start);
+  const goesOn = /[\p{L}\p{N}]/u.test(text.charAt(start.length));
+  return start !== "" && text.startsWith(start) && !goesOn;
 }

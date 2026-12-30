@@ -213,6 +213,15 @@ export const words = {
     times: (speed: number) => `${speed}×`,
     normalSpeed: "Normal",
 
+    sleepTimer: "Sleep timer",
+    sleepOff: "Off",
+    /** On the list, and on the button while it counts down. */
+    sleepMinutes: (minutes: number) => `${minutes} minutes`,
+    sleepLeft: (minutes: number) => `${minutes} min`,
+    sleepAtChapterEnd: "End of chapter",
+    noChapters: "This one has no chapters",
+    sleepNote: "The last minute fades out.",
+
     announce: {
       ready: "Ready to play",
       playing: "Playing",
