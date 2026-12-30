@@ -44,7 +44,10 @@ family() {
 case "$ACTION" in
 start)
     mkdir -p "$RUN/data" "$RUN/config" "$RUN/cache"
-    MODULE=$(pactl load-module module-pipe-sink sink_name=readaloud_test file="$RUN/sink.fifo" format=s16le rate=24000 channels=1) || exit 1
+    # A device of this run's own: two runs at once would otherwise play into one file.
+    SINK="readaloud_test_$$"
+    echo "$SINK" > "$RUN/sink.name"
+    MODULE=$(pactl load-module module-pipe-sink sink_name="$SINK" file="$RUN/sink.fifo" format=s16le rate=24000 channels=1) || exit 1
     echo "$MODULE" > "$RUN/module"
     cat "$RUN/sink.fifo" > "$RUN/played.raw" &
     echo $! > "$RUN/reader.pid"
@@ -62,7 +65,7 @@ echo \$? > "$RUN/exit"
 INSIDE
     chmod +x "$RUN/inside.sh"
     env XDG_DATA_HOME="$RUN/data" XDG_CONFIG_HOME="$RUN/config" XDG_CACHE_HOME="$RUN/cache" \
-        PIPEWIRE_NODE=readaloud_test READALOUD_PHONES_LISTEN=127.0.0.1 \
+        PIPEWIRE_NODE="$SINK" READALOUD_PHONES_LISTEN=127.0.0.1 \
         WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
         WEBKIT_DISABLE_DMABUF_RENDERER=1 GDK_BACKEND=wayland \
         cage -- "$RUN/inside.sh" > "$RUN/app.log" 2>&1 &
@@ -78,12 +81,13 @@ keys)
     ;;
 route)
     SEEN=none
+    SINK=$(cat "$RUN/sink.name") || exit 1
     for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
         # shellcheck disable=SC2046  # one argument for each process
-        SEEN=$(pw-dump | /usr/bin/python3 -I "$HERE/route.py" $(family "$(cat "$RUN/app.pid")"))
+        SEEN=$(pw-dump | /usr/bin/python3 -I "$HERE/route.py" "$SINK" $(family "$(cat "$RUN/app.pid")"))
         case "$SEEN" in
             *"ANOTHER DEVICE"*) kill -TERM "$(cat "$RUN/cage.pid")"; echo "WRONG ROUTE, app stopped: $SEEN"; exit 1;;
-            *"linked_to=['readaloud_test']"*) echo "route right: $SEEN"; exit 0;;
+            *"linked_to=['$SINK']"*) echo "route right: $SEEN"; exit 0;;
         esac
         sleep 0.1
     done
@@ -97,6 +101,6 @@ stop)
     sleep 0.3
     kill -TERM "$(cat "$RUN/reader.pid")" 2>/dev/null
     rm -f "${RUN:?}/sink.fifo"
-    echo "stopped; $(stat -c %s "$RUN/played.raw" 2>/dev/null) bytes of sound written; test device left: $(pactl list short sinks | grep -c readaloud_test)"
+    echo "stopped; $(stat -c %s "$RUN/played.raw" 2>/dev/null) bytes of sound written; test device left: $(pactl list short sinks | grep -c "$(cat "$RUN/sink.name")")"
     ;;
 esac
