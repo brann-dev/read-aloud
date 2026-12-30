@@ -27,12 +27,15 @@ phone=390x844
 for s in welcome voices add almost-ready no-internet; do shot first-run "$s" light "$desktop"; done
 for s in library sheet link reading-in drop errors; do shot add "$s" light "$desktop"; done
 for s in playing catching-up voice sleep finished; do shot player "$s" light "$desktop"; done
+for s in menu sheet replace saving stopped saved no-room; do shot save "$s" light "$desktop"; done
 
 shot first-run voices dark "$desktop"
 shot add library dark "$desktop"
 shot add errors dark "$desktop"
 shot player playing dark "$desktop"
 shot player catching-up dark "$desktop"
+shot save sheet dark "$desktop"
+shot save saving dark "$desktop"
 
 for t in light dark; do
   shot first-run voices "$t" "$phone"

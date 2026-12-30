@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Writes first-run.html, add.html, player.html and index.html of the "desk" direction.
+"""Writes first-run.html, add.html, player.html, save.html and index.html of the "desk" direction.
 
-The four pages share one frame (library column, page, player bar), so the frame is
+The pages share one frame (library column, page, player bar), so the frame is
 written once here. Each state is a <template> in its page; state.js shows the one named
 in the address. Run: python3 tools/build.py
 """
@@ -40,7 +40,8 @@ WORDMARK = '<span class="wordmark">Read <mark>Aloud</mark></span>'
 # ---------------------------------------------------------------- library column
 
 
-def row(title, frm, length, status, done=0.0, open_=False, playing=False, finished=False, go="", reading=False):
+def row(title, frm, length, status, done=0.0, open_=False, playing=False, finished=False, go="", reading=False,
+        acts=""):
     cls = " ".join(c for c, on in (("is-open", open_), ("is-playing", playing), ("is-finished", finished),
                                    ("is-reading", reading)) if on)
     mark = f'<span class="disc-mark">{BARS}</span>' if playing else ""
@@ -51,7 +52,7 @@ def row(title, frm, length, status, done=0.0, open_=False, playing=False, finish
           <button class="row-main"{current}{goto}>
             {mark}<span class="line"><span class="row-title">{title}</span><span class="row-length">{length}</span></span>
             <span class="line"><span class="row-from">{frm}</span><span class="row-status">{status}</span></span>
-          </button>
+          </button>{acts}
           <span class="rule" style="--done:{done:.3f}"></span>
         </li>"""
 
@@ -77,18 +78,18 @@ def lighthouse(status="2 min left", done=.67, **k):
     return row(LIGHT, "Pasted text", "6 min", status, done, **k)
 
 
-def rest(middlemarch_plays=False, middlemarch_open=False):
+def rest(middlemarch_plays=False, middlemarch_open=False, acts=""):
     return (
         row(KNIFE, "seriouseats.com", "11 min", "Not started")
         + row("Middlemarch", "EPUB, George Eliot", "31 h 20 min",
               "Playing, chapter 4 of 86" if middlemarch_plays else "Chapter 4 of 86", .034,
-              playing=middlemarch_plays, open_=middlemarch_open)
+              playing=middlemarch_plays, open_=middlemarch_open, acts=acts)
         + row("Tenancy agreement 2026", "PDF", "24 min", "Finished", 1, finished=True)
         + row("Notes for Saturday", "Word", "3 min", "Not started")
     )
 
 
-def library(rows="", add=True, hint="or drop a file anywhere", empty=""):
+def library(rows="", add=True, hint="or drop a file anywhere", empty="", foot=""):
     addbtn = (f'<button class="btn add" data-go="add.html?state=sheet">{icon("plus")}Add</button>'
               f'<p class="hint">{hint}</p>') if add else ""
     if rows:
@@ -98,7 +99,7 @@ def library(rows="", add=True, hint="or drop a file anywhere", empty=""):
     return f"""
     <nav class="library" aria-label="Library">
       <header class="library-head">{WORDMARK}{addbtn}</header>
-      <div class="library-scroll">{body}</div>
+      <div class="library-scroll">{body}</div>{foot}
     </nav>"""
 
 
@@ -465,6 +466,75 @@ def player_page():
             ("sleep", "Sleep timer", sleep), ("finished", "Finished", finished)]
 
 
+def save_page():
+    """Middlemarch becomes 86 files while the Lighthouse is listened to."""
+    text_page = document(LIGHT, "Pasted text · 6 min", text(P2[1], "schoolteacher"))
+    player = bar(title=LIGHT, sub="Pasted text", pos=36.1, ready=60, ticks=PARAGRAPHS, time="2:10 · 3 min 50 left")
+    playing = lighthouse("Playing, 3 min 50 left", .361, open_=True, playing=True)
+    dots = """
+          <div class="row-actions"><button class="btn small">Rename</button><button class="btn small" data-focus data-go="save.html?state=sheet">Save as MP3</button><button class="btn small">Remove</button></div>"""
+
+    def foot(*lines):
+        links = "".join(f'<a class="foot-link">{name}</a>' for name in ("Listen on my phone", "Settings"))
+        return f"""
+      <section class="savings" aria-label="Saving as MP3">{"".join(lines)}</section>{links}"""
+
+    def saving(title, says, buttons="", done=None, cross=False, alert=False, more=""):
+        fill = "" if done is None else f'<span class="rule saving-rule" style="--done:{done}"></span>'
+        clear = f'<button class="x" aria-label="Clear {title} from this list">{icon("close")}</button>' if cross else ""
+        mark = icon("alert") if alert else ""
+        return f"""
+        <div class="saving{"" if cross else " is-short"}">
+          <div class="saving-what"><p class="saving-title">{title}</p>{clear}
+            <p class="saving-says">{mark}<span>{says}</span></p>{more}</div>
+          <div class="saving-acts">{buttons}</div>{fill}
+        </div>"""
+
+    def btn(label, go="", main=False):
+        goto = f' data-go="save.html?state={go}"' if go else ""
+        return f'<button class="btn {"main" if main else "small"}"{goto}>{label}</button>'
+
+    def shown(foot_, over="", acts=""):
+        return desk("library", library(playing + rest(acts=acts), foot=foot_), text_page, player, over)
+
+    def ask(facts, says="", yes="Save", go="saving"):
+        rows_ = "".join(f"<dt>{name}</dt><dd>{what}</dd>" for name, what in facts)
+        return f"""
+    <div class="veil"><section class="ask" role="dialog" aria-modal="true" aria-labelledby="ask-h">
+      <h1 id="ask-h">Save “Middlemarch” as MP3</h1>
+      <p>A folder “Middlemarch” with 86 files, one for each chapter.</p>
+      <dl>{rows_}</dl>
+      {says}
+      <div class="ask-end">{btn("Cancel", "menu").replace("small", "")}<button class="btn main" data-focus data-go="save.html?state={go}">{yes}</button></div>
+    </section></div>"""
+
+    where = ("Where", '<b>Music</b> <small>/home/ruth/Music</small> <button class="btn small">Choose another folder</button>')
+    reads = ("Voice", "Heart, at normal speed <small>The voice that is chosen in the player.</small>")
+    size = ("Length", "31 h 20 min, about 1.4 GB")
+    takes = ("Takes", "About 4 h <small>You can go on listening meanwhile. If you close Read Aloud, it carries on the next "
+                      "time you open it.</small>")
+    replace = ('<p class="ask-note">The 86 files that are there are read by Emma. They are replaced as soon as the first new '
+               'one is ready.</p>')
+    links_only = foot().replace('<section class="savings" aria-label="Saving as MP3"></section>', "")
+
+    menu = shown(links_only, acts=dots)
+    sheet_ = shown(links_only, ask([where, reads, size, takes]))
+    again = shown(links_only, ask([where, reads, size, takes], replace, "Replace them"))
+    going = shown(foot(
+        saving("Middlemarch", "Saving chapter 3 of 86<br>About 4 h left", btn("Stop", "stopped"), done=.024),
+        saving(KNIFE, "Comes next", btn("Stop"))))
+    stopped = shown(foot(saving("Middlemarch", "Stopped. 12 of 86 chapters are saved.", btn("Carry on", "saving"), cross=True)))
+    saved = shown(foot(saving(
+        "Middlemarch", "Saved. 86 files, 31 h 20 min", btn("Show in folder"), cross=True,
+        more='<p class="small">Copy the folder to your phone or music player to take it along.</p>')))
+    full = shown(foot(saving(
+        "Middlemarch", "There is no room left on that disk. The chapters that are whole are still there. Make some room, or "
+        "choose another folder.", btn("Try again", "saving") + btn("Choose another folder", "sheet"), cross=True, alert=True)))
+    return [("menu", "Where it is found", menu), ("sheet", "What will be made", sheet_), ("replace", "Another voice", again),
+            ("saving", "Under way", going), ("stopped", "Stopped", stopped), ("saved", "Saved", saved),
+            ("no-room", "No room left", full)]
+
+
 def page_html(title, states):
     templates = "\n".join(f'<template data-state="{k}" data-title="{t}">{body}\n</template>' for k, t, body in states)
     return f"""<!DOCTYPE html>
@@ -502,6 +572,13 @@ WHAT = {
     "voice": "The picker of the first run, opened from the bar.",
     "sleep": "Six choices, opened from the bar.",
     "finished": "The end, and the next one in the library.",
+    "menu": "Behind the three dots of the row, which are not drawn here.",
+    "sheet": "What is made, where, by whom, and how long it takes. One press is enough.",
+    "replace": "The same book was saved in another voice before.",
+    "saving": "At the foot of the library, whatever is on the page. The other one waits.",
+    "stopped": "What is whole stays, and it carries on from there.",
+    "saved": "What to do with it now, and the way to it.",
+    "no-room": "What happened, what is not lost, and what to do.",
 }
 
 
@@ -535,7 +612,7 @@ def index(pages):
 
 def main():
     pages = [("first-run.html", "First run", first_run()), ("add.html", "Library and Add", add_page()),
-             ("player.html", "Player", player_page())]
+             ("player.html", "Player", player_page()), ("save.html", "Save as MP3", save_page())]
     for file, title, states in pages:
         (OUT / file).write_text(page_html(title, states), encoding="utf-8")
     (OUT / "index.html").write_text(index(pages), encoding="utf-8")
