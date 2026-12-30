@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes first-run.html, add.html, player.html, save.html, quality.html, words.html and index.html of the
+"""Writes first-run.html, add.html, player.html, save.html, sets.html, words.html and index.html of the
 "desk" direction.
 
 The pages share one frame (library column, page, player bar), so the frame is
@@ -536,79 +536,148 @@ def save_page():
             ("no-room", "No room left", full)]
 
 
-def quality_page():
-    """Voice quality in Settings, and the line in the player when the better one is too slow."""
+STORYTELLERS = [("Edwin", "British man"), ("Hadley", "American woman"), ("Hugh", "British man"),
+                ("Bryony", "British woman"), ("Easton", "American man"), ("Everly", "American woman"),
+                ("Spencer", "British man"), ("Imogen", "British woman"), ("Preston", "American man"),
+                ("Delia", "American woman"), ("Miles", "American man"), ("Tilly", "British woman")]
+
+
+def sets_page():
+    """The sets of voices in Settings, the way there from the player, and the line when one is too slow."""
     links = "".join(f'<a class="foot-link">{name}</a>' for name in ("Listen on my phone", "Settings"))
     lib = library(lighthouse("Playing, 3 min 50 left", .361, playing=True) + rest(), foot=links)
-    player = bar(title=LIGHT, sub="Pasted text", pos=36.1, ready=60, ticks=PARAGRAPHS, time="2:10 · 3 min 50 left")
+
+    def player(voice="Heart"):
+        return bar(title=LIGHT, sub="Pasted text", pos=36.1, ready=60, ticks=PARAGRAPHS, time="2:10 · 3 min 50 left",
+                   voice=voice)
 
     def btn(label, go=""):
-        goto = f' data-go="quality.html?state={go}"' if go else ""
+        goto = f' data-go="sets.html?state={go}"' if go else ""
         return f'<button class="btn small"{goto}>{label}</button>'
 
-    def level(name, about, fits, acts="", on=False, here=True, done=None):
+    def hear(names, playing=None):
+        """The voices of a set that is not in use, each to be heard and nothing else."""
+        return '<ul class="set-voices" role="list">' + "".join(
+            f'<li><button class="set-hear{" is-on" if n == playing else ""}">{BARS if n == playing else icon("play")}'
+            f'<span>{n}</span></button></li>' for n, _ in names) + "</ul>"
+
+    def row_(name, about, fits, acts="", on=False, here=True, done=None, reads="", voices_=None, open_=False, more="", see=False):
         fill = "" if done is None else f'<span class="rule level-rule" style="--done:{done}"></span>'
         off = "" if here else " disabled"
+        its = ""
+        if voices_:
+            its = (f'<details class="its"{" open" if open_ else ""}><summary>Hear its {len(voices_)} voices</summary>'
+                   f'{hear(voices_, "Hadley" if open_ else None)}</details>')
+        reading = f'<p class="small">{reads}</p>' if reads else ""
         return f"""
-          <li class="level">
-            <button class="voice-play" aria-label="Play a sample in {name} quality">{icon("play")}</button>
+          <li class="level"{" data-see" if see else ""}>
+            <button class="voice-play" aria-label="Play a sample of {name}">{icon("play")}</button>
             <div class="level-what"><label><input type="radio" name="level"{" checked" if on else ""}{off}><span class="voice-name">{name}</span>
               <span class="voice-check">{icon("check")}</span></label>
-              <p>{about}</p><p class="small">{fits}</p>
+              <p>{about}</p><p class="small">{fits}</p>{reading}{its}{more}
               <div class="level-acts">{acts}</div>{fill}</div>
           </li>"""
 
     well = "This computer keeps up with it well, also at 2×."
     guess = "This computer should keep up with it well, also at 2×."
     slow = "This computer is probably too slow for it. The reading would stop again and again."
-    std_about = "Comes with Read Aloud, and suits every computer."
-    better_about = "The same voices in full detail. Standard is a smaller copy of them."
-    estimate = ("What is said of a quality that is not in use is an estimate, from how fast this computer speaks "
-                "now.")
+    reads = "{} reads. The other voices of this set are under Voice, above."
+    first_twelve = VOICES + [("George", ""), ("Fable", ""), ("Lewis", ""), ("Puck", ""), ("Sarah", ""), ("Isabella", "")]
 
-    def standard(on=True, fits=well):
-        return level("Standard", std_about, fits, on=on)
+    def standard(on=True, fits=well, voice="Heart"):
+        return row_("Standard", "Comes with Read Aloud, and suits every computer.", fits, on=on,
+                    reads=reads.format(voice) if on else "", voices_=None if on else first_twelve)
 
-    def shown(levels, note="", over="", foot=player):
+    def detail(fits=guess, acts=None, **more):
+        acts = btn("Get it (326 MB)") if acts is None else acts
+        return row_("Standard in full detail", "The same voices in full detail. Standard is a smaller copy of them.", fits,
+                    acts=acts, **{"here": False, **more})
+
+    def teller(fits=guess, acts=None, **more):
+        acts = btn("Get it (68 MB)", "on-its-way") if acts is None else acts
+        return row_("Storyteller", "Twelve other voices. They read with more life in them, as somebody does who tells a story.",
+                    fits, acts=acts, **{"here": False, "voices_": STORYTELLERS, **more})
+
+    estimate = "What is said of a set that is not in use is an estimate, from how fast this computer speaks now."
+
+    def shown(rows_, note="", over="", voice="Heart", list_="The twelve voices of Standard, as they are now.", foot=None):
         note = f'<p class="small">{note}</p>' if note else ""
         page = f"""
     <main class="page" aria-label="Settings">
       <div class="scroll"><section class="set">
         <h1>Settings</h1>
         <h2>Voice</h2>
-        <p class="small">The twelve voices, as they are.</p>
-        <h2>Voice quality</h2>
-        <ul class="levels" role="radiogroup" aria-label="Voice quality">{"".join(levels)}
+        <p class="not-drawn">{list_}</p>
+        <h2>Sets of voices</h2>
+        <p class="small">Each set reads in a way of its own. Hear them, and take what you like to listen to.</p>
+        <ul class="levels" role="radiogroup" aria-label="Sets of voices">{"".join(rows_)}
         </ul>{note}
-        <h2>Text size</h2>
+        <h2>How words are said</h2>
       </section></div>
     </main>"""
-        return desk("page", lib, page, foot, over)
+        return desk("page", lib, page, foot or player(voice), over)
 
-    better = lambda **more: level("Better", better_about, **more)  # noqa: E731
-    first = shown([standard(), better(fits=guess, acts=btn("Get it (326 MB)", "on-its-way"), here=False)], estimate)
+    in_use = dict(on=True, here=True, fits=well, voices_=None, reads=reads.format("Edwin"), acts=btn("Remove", "remove"))
+    edwin = dict(voice="Edwin", list_="The twelve voices of Storyteller: Edwin, Hadley, Hugh and nine more.")
+    first = shown([standard(), teller(), detail()], estimate)
+    its_voices = shown([standard(), teller(open_=True, see=True)], estimate)
     too_slow = shown([standard(fits="This computer only just keeps up with it. There may be a wait now and then."),
-                      better(fits=slow, acts=btn("Get it (326 MB)", "on-its-way"), here=False)], estimate)
-    coming = shown([standard(), better(fits="On its way: 120 of 326 MB. It is used as soon as it is here.",
-                                       acts=btn("Stop", "stopped"), here=False, done=.368)])
-    stopped = shown([standard(), better(fits="120 of 326 MB are here.",
-                                        acts=btn("Carry on", "on-its-way") + btn("Remove", "choose"), here=False)])
-    both = shown([standard(on=False), better(fits=well, acts=btn("Remove", "remove"), on=True)])
-    remove = shown([standard(on=False), better(fits=well, acts=btn("Remove"), on=True)], over="""
+                      teller(fits="This computer should keep up with it at normal speed, but only just at 2×."),
+                      detail(fits=slow)], estimate)
+    coming = shown([standard(), teller(fits="On its way: 24 of 68 MB. It is used as soon as it is here.",
+                                       acts=btn("Stop", "stopped"), done=.353), detail()])
+    stopped = shown([standard(), teller(fits="24 of 68 MB are here.",
+                                        acts=btn("Carry on", "on-its-way") + btn("Remove", "choose")), detail()])
+    using = shown([standard(on=False), teller(**in_use), detail()], estimate, **edwin)
+    remove = shown([standard(on=False), teller(**in_use), detail()], estimate, over="""
     <div class="veil"><section class="ask" role="dialog" aria-modal="true" aria-labelledby="ask-h">
-      <h1 id="ask-h">Remove Better from this computer?</h1>
-      <p>That gives back 326 MB. To use it again you would have to download it again. Reading goes on in Standard.</p>
-      <div class="ask-end"><button class="btn" data-focus data-go="quality.html?state=both">Keep it</button><button class="btn main" data-go="quality.html?state=choose">Remove</button></div>
-    </section></div>""")
+      <h1 id="ask-h">Remove Storyteller from this computer?</h1>
+      <p>That gives back 68 MB. To use it again you would have to download it again. Reading goes on in Standard.</p>
+      <div class="ask-end"><button class="btn" data-focus data-go="sets.html?state=in-use">Keep it</button><button class="btn main" data-go="sets.html?state=choose">Remove</button></div>
+    </section></div>""", **edwin)
+
+    # From the player: the voices of the set that is in use, and under them the way to the others.
+    tellers = "".join(f"""
+          <li class="voice">
+            <label><input type="radio" name="voice" value="{n}"{" checked" if i == 0 else ""}>
+              <span class="voice-play">{icon("play")}</span>
+              <span class="voice-name">{n}</span><span class="voice-how">{d}</span>
+              <span class="voice-note">{"Reading now" if i == 0 else ""}</span><span class="voice-check">{icon("check")}</span>
+            </label>
+          </li>""" for i, (n, d) in enumerate(STORYTELLERS[:6]))
+    picker = f"""
+      <section class="pop pop-voice" role="dialog" aria-labelledby="pop-h">
+        <header><h2 id="pop-h">Voice</h2><button class="x" aria-label="Close" data-go="player.html?state=playing">{icon("close")}</button></header>
+        <ul class="voices" role="radiogroup" aria-label="Voices">{tellers}
+        </ul>
+        <footer><button class="btn small" data-go="sets.html?state=in-use">More voices</button><p class="small">Other sets, that read in another way.</p></footer>
+      </section>"""
+    from_player = desk("page", lib, document(LIGHT, "Pasted text · 6 min", text(P2[1], "schoolteacher")),
+                       bar(LIGHT, "Pasted text", 36.1, 60, PARAGRAPHS, "2:10 · 3 min 50 left", voice="Edwin", opened="voice",
+                           pop=picker))
+
     behind_bar = bar(LIGHT, "Pasted text", 60, 60, PARAGRAPHS, "3:36 · 2 min 24 left", mode="catching").replace(
-        '<div class="options">', f"""<div class="behind"><p>This computer doesn’t keep up with Better.</p>
-        <button class="btn small" data-go="quality.html?state=both">Go back to Standard</button>
-        <button class="x" aria-label="Stay with Better">{icon("close")}</button></div>
+        '<div class="options">', f"""<div class="behind"><p>This computer doesn’t keep up with Standard in full detail.</p>
+        <button class="btn small" data-go="sets.html?state=choose">Go back to Standard</button>
+        <button class="x" aria-label="Stay with Standard in full detail">{icon("close")}</button></div>
       <div class="options">""")
     behind = desk("page", lib, document(LIGHT, "Pasted text · 6 min", text(P3[0], waiting=True)), behind_bar)
-    return [("choose", "Only Standard is here", first), ("too-slow", "On a slow computer", too_slow),
-            ("on-its-way", "On its way", coming), ("stopped", "Stopped", stopped), ("both", "Both are here", both),
-            ("remove", "Remove it", remove), ("behind", "It does not keep up", behind)]
+
+    # Not built: how two more would stand there, one of which speaks in voices that are described to it.
+    card = "It needs a graphics card with 6 GB of memory. This computer has one, and should keep up with it well."
+    no_card = "It needs a graphics card with 10 GB of memory, which this computer does not have."
+    describe = """<label class="field set-field"><span>Describe a voice</span><input type="text" value="An old sailor, hoarse and unhurried"></label>"""
+    later = shown([standard(), teller(), detail(),
+                   row_("Stage", "Four voices that play what they read, for a computer with a graphics card.", card,
+                        btn("Get it (1.7 GB)"), here=False, see=True,
+                        voices_=[("Charlotte", ""), ("Arthur", ""), ("Grace", ""), ("Henry", "")]),
+                   row_("Made for you", "Voices that you describe in your own words.", no_card, btn("Get it (2.7 GB)"), here=False,
+                        more=describe)], estimate)
+    return [("choose", "Only Standard is here", first), ("its-voices", "Hearing a set’s voices", its_voices),
+            ("too-slow", "On a slow computer", too_slow), ("on-its-way", "On its way", coming), ("stopped", "Stopped", stopped),
+            ("in-use", "Another set is in use", using), ("from-player", "From the player", from_player),
+            ("remove", "Remove it", remove), ("behind", "It does not keep up", behind),
+            ("later", "With two more (not built)", later)]
 
 
 def words_page():
@@ -715,13 +784,16 @@ WHAT = {
     "stopped": "What is whole stays, and it carries on from there.",
     "saved": "What to do with it now, and the way to it.",
     "no-room": "What happened, what is not lost, and what to do.",
-    "choose": "What it is, whether this computer keeps up, and what it costs. Each can be heard first.",
-    "too-slow": "Said before 326 MB are downloaded. It can be had all the same.",
+    "choose": "What each is, whether this computer keeps up, and what it costs. Each can be heard first.",
+    "its-voices": "Recordings that come with the app: every voice, before anything is downloaded.",
+    "too-slow": "Said before anything is downloaded. It can be had all the same.",
     "on-its-way": "It is used as soon as it is here. Nothing waits for it.",
-    "both": "Two rows to choose from, like the voices.",
+    "in-use": "Its voices are the ones under Voice, above and in the player. It says who reads.",
+    "from-player": "The list has the voices of the set that is in use, and the way to the others at its end.",
     "remove": "What it gives back, what it costs, and what reads on.",
     "behind": "A line in the player with the way back, and a cross for whoever would rather wait.",
-    "empty": "Under the voices and their quality: one line, one button.",
+    "later": "How heavier sets would stand there, and one that is given a description. A picture of an idea.",
+    "empty": "Under the voices and their sets: one line, one button.",
     "add": "As one writes it down for a friend. It can be heard before it is kept.",
     "refused": "What to write instead. What was typed stays.",
     "list": "Each with a button to hear it.",
@@ -760,7 +832,7 @@ def index(pages):
 def main():
     pages = [("first-run.html", "First run", first_run()), ("add.html", "Library and Add", add_page()),
              ("player.html", "Player", player_page()), ("save.html", "Save as MP3", save_page()),
-             ("quality.html", "Voice quality", quality_page()),
+             ("sets.html", "Sets of voices", sets_page()),
              ("words.html", "How words are said", words_page())]
     for file, title, states in pages:
         (OUT / file).write_text(page_html(title, states), encoding="utf-8")

@@ -289,7 +289,7 @@ mark { background: none; color: inherit; }
 .choices label:has(:disabled) { color: var(--ink-2); cursor: default; padding-block: 7px; }
 .choices label:has(:checked), .voice label:has(:checked) .voice-name { font-weight: 700; }
 
-/* ------------------------------------------------------------ voice quality, in Settings */
+/* ------------------------------------------------------------ sets of voices, in Settings */
 
 .set { max-width: 640px; margin: 0 auto; padding: 34px 32px 56px; display: grid; gap: 10px; }
 .set h1 { font-size: 34px; letter-spacing: -.015em; }
@@ -303,6 +303,14 @@ mark { background: none; color: inherit; }
 .level-acts { display: flex; gap: 10px; }
 .level-acts:not(:empty) { margin-top: 6px; }
 .level-rule { position: relative; inset: auto; margin: 10px 0 0; }
+/* Hearing the voices of a set that is not in use. */
+.its summary { cursor: pointer; width: fit-content; padding: 4px 0; text-decoration: underline 1px; text-underline-offset: 3px; }
+.set-voices { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 4px 8px; margin: 6px 0 4px; }
+.set-hear { display: flex; gap: 10px; align-items: center; min-height: 40px; }
+.set-hear .icon, .set-hear .bars { width: 18px; height: 18px; flex: none; }
+.set-hear.is-on { font-weight: 700; }
+.level-what .set-field { display: grid; margin-top: 8px; }
+.level-what .set-field input { position: static; opacity: 1; width: 100%; padding: 8px 12px; border: 1.5px solid var(--edge); border-radius: 6px; font: inherit; }
 .behind { grid-column: 1 / -1; order: -1; display: flex; gap: 14px; align-items: center; justify-content: center; padding: 10px 20px; border-bottom: 1px solid var(--hair); }
 
 /* ------------------------------------------------------------ voices */
