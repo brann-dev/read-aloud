@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, KeyboardEvent } from "react";
 
 import { isSounding, openIfSilent } from "../backend/actions";
 import { useBackend } from "../backend/context";
@@ -153,6 +153,13 @@ function Changes({ entry }: { entry: Openable }) {
     opener.current?.focus();
   }
 
+  // On the three dots too, where the keyboard is right after they were pressed.
+  function leave(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || open !== "choice") return;
+    event.preventDefault();
+    close();
+  }
+
   return (
     <>
       <button
@@ -162,18 +169,12 @@ function Changes({ entry }: { entry: Openable }) {
         aria-label={words.library.more(entry.title)}
         aria-expanded={open !== "no"}
         onClick={() => setOpen(open === "no" ? "choice" : "no")}
+        onKeyDown={leave}
       >
         <Icon name="more" />
       </button>
       {(open === "choice" || open === "remove") && (
-        <div
-          className={styles.actions}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape" || open !== "choice") return;
-            event.preventDefault();
-            close();
-          }}
-        >
+        <div className={styles.actions} onKeyDown={leave}>
           {/* What it is called is not known for certain until it has been read in. */}
           {entry.state === "ready" && (
             <button className="button little" type="button" onClick={() => setOpen("rename")}>

@@ -27,6 +27,8 @@ type Options = {
   at?: string;
   /** What is wrong with the library as a whole. */
   trouble?: Problem;
+  /** The messages about the library wait until the test lets them through with `library()`. */
+  holdLibrary?: boolean;
 } & Partial<Omit<Backend, "setup">>;
 
 /**
@@ -38,8 +40,10 @@ export function startApp({
   setup = { state: "ready" },
   at = "/",
   trouble,
+  holdLibrary = false,
   ...overrides
 }: Options = {}) {
+  const heldBack: Array<() => void> = [];
   let tellReading: (reading: Reading | null) => void = () => undefined;
   let tellSetup: (setup: Setup) => void = () => undefined;
   let tellPlayback: (playback: Playback) => void = () => undefined;
@@ -72,7 +76,11 @@ export function startApp({
     addLink: vi.fn(made.addLink),
     library: async () => troubled(await made.library()),
     onLibrary: (listener: (library: Library) => void) =>
-      made.onLibrary((library) => listener(troubled(library))),
+      made.onLibrary((library) => {
+        const tell = (): void => listener(troubled(library));
+        if (holdLibrary) heldBack.push(tell);
+        else tell();
+      }),
     onReading: (listener: (reading: Reading | null) => void) => {
       tellReading = listener;
       return made.onReading(listener);
@@ -101,6 +109,8 @@ export function startApp({
     sleepTimer: (next: SleepTimer) => settled(() => tellSleepTimer(next)),
     sample: (next: string | null) => settled(() => tellSample(next)),
     reading: (next: Reading | null) => settled(() => tellReading(next)),
+    /** Lets through what the backend has said about the library since the last time. */
+    library: () => settled(() => heldBack.splice(0).forEach((tell) => tell())),
     /** Without waiting for the page to be drawn again. */
     tellPlayback: (next: Playback) => tellPlayback(next),
   };

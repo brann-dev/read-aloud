@@ -20,6 +20,13 @@
   font: 700 calc(var(--size) * var(--title-ratio)) / 1.15 var(--serif);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
+}
+
+/* Lines of even length only where nothing is read aloud. WebKit breaks the lines of a
+   heading or a paragraph in the plain way while it holds the marked sentence, so one with
+   `text-wrap: balance` or `pretty` was set again as the voice came to it, and again as it
+   left. */
+.article :is(h1, .chapter):not(:has([data-sentence])) {
   text-wrap: balance;
 }
 
@@ -38,13 +45,11 @@
   margin: 34px 0 18px;
   font: 600 calc(var(--size) * 1.25) / 1.25 var(--serif);
   overflow-wrap: anywhere;
-  text-wrap: balance;
 }
 
 .text {
   font: 400 var(--size) / 1.62 var(--serif);
   overflow-wrap: break-word;
-  text-wrap: pretty;
 }
 
 .text p + p {
@@ -56,7 +61,6 @@
   font-size: calc(var(--size) * 1.095);
   font-weight: 600;
   line-height: 1.3;
-  text-wrap: balance;
 }
 
 .text * + :is(h2, h3) {
