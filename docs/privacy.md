@@ -17,7 +17,7 @@ Whoever is asked sees the internet address it comes from, as every web site does
 
 | When | Whom | What is sent |
 | --- | --- | --- |
-| **The voices**, when "Get started" is pressed on the first start, and another set of them when "Get it" is pressed under Sets of voices | `huggingface.co`, and the address it sends on to | The names of the files, and `User-Agent: read-aloud/VERSION`. After an interruption also from which byte to go on. |
+| **The voices**, when "Get started" is pressed on the first start, and another set of them when "Get it" is pressed under Sets of voices: Storyteller, Audiobook (1.7 GB), Characters (2.7 GB) and Standard in full detail | `huggingface.co`, and the address it sends on to | The names of the files, and `User-Agent: read-aloud/VERSION`. After an interruption also from which byte to go on. |
 | **A page**, when somebody adds its link or tries it again | The site the link leads to, and nobody else | The link, `Accept`, and `User-Agent: Mozilla/5.0 (compatible; ReadAloud/VERSION)`. Pictures, scripts and adverts of the page are not fetched. |
 | **A newer version**, a few seconds after a start, if nobody has looked for a day, and when somebody presses "Check for updates" | `https://github.com/brann-dev/read-aloud/releases/latest/download/latest.json`, and the address GitHub sends on to. When there is a newer version, its file too, from the same place | `Accept: application/json` (for the file `application/octet-stream`) and `User-Agent: read-aloud`: not the version that runs, not the system, not where the request was sent on from. The answer names the files for every system, and the app picks its own. |
 
@@ -27,6 +27,10 @@ server of its own, so that another version of the plugin cannot add one unseen.
 
 When the app cannot replace itself, "Get it" opens the page with the installers in the browser,
 which is then the browser's affair.
+
+Audiobook and Characters are spoken on this computer's own graphics card, by a program that comes with the app and
+that the app talks to directly: it opens no connection and listens on none. Which card there is, the app only
+shows; it tells nobody.
 
 ## What else leaves the computer
 

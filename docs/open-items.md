@@ -11,12 +11,9 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
    that were guessed wrong are in a list now
    ([results/pronunciation.md](results/pronunciation.md)); any other name may be wrong, and
    the person's own list is for those.
-5. **Graphics card or NPU.** Not used. Measure CoreML (Mac) and DirectML (Windows) against
-   the processor before building it: correctness first, then speed. A set of voices from a
-   heavier engine (item 61) would need it, and then more than a flag: each level would have to say what it
-   can run on; "keeps up" would be measured for the card and not told from Standard's speed on the
-   processor; the size of the card's memory would have to be known before a download; and a card that is
-   busy or has gone would have to lead back to a level that runs without one.
+5. **Graphics card or NPU for the standard voices.** Not used: only Audiobook and Characters have a card do the work.
+   Measure CoreML (Mac) and DirectML (Windows) against the processor before building it for Kokoro: correctness first,
+   then speed.
 7. **Unsigned installers.** Windows shows "Windows protected your PC" and Smart App
    Control refuses outright; macOS needs Open Anyway in System Settings
    ([install.md](install.md)). Free ways out: the Microsoft Store (MSIX) for Windows, and
@@ -25,13 +22,6 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
    programme is 99 dollars a year.
 9. **Kokoro's training data** includes synthetic speech from commercial text-to-speech
    services, by its author's account. The weights are Apache-2.0; the owner should know.
-10. **Two more sets of voices, for a computer with a graphics card.** The owner heard one passage
-    from four engines (2026-12-30): Kokoro "the most robotic", Phonon "a great storyteller" (it
-    is in since 0.2.0, as Storyteller), Ming-3.0-tts "very good" though the room changes where
-    its pieces join, Qwen3-TTS good and "slightly more like AI"; and all of them are to be on
-    offer. Ming and Qwen need a graphics card and about 2 GB each, and a helper program beside
-    the app: being built. Ming is fed its own voices as they are (a cleaned voice prompt cured
-    the joins by measurement and sounded "like a tin can" to the owner).
 11. **Other languages than English.** A document in another language is added like any other
     and read with English voices, which nobody can follow. `ingest` passes on the language a
     document says it is in, and the app does nothing with it; a text or a PDF seldom says.
@@ -98,8 +88,9 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     Nobody has listened to a file yet.
 22. **The computer goes to sleep while it saves**, and carries on when it is woken. A book that was to
     be saved overnight on a laptop is not. Holding it awake is the same call as in item 16.
-23. **A disk that is too full is noticed when it is.** The sheet says how much room is needed and not
-    how much there is, which nothing in Rust's own library tells (`fs4` would).
+23. **A disk that is too full for an MP3 is noticed when it is.** The sheet says how much room is needed and not
+    how much there is. What is downloaded is held against that beforehand (`models::fetch_all`, with `fs4`), so it is
+    there to be asked.
 31. **The app replacing itself was tried on Linux only**, with an AppImage and a made-up key. For
     Windows and macOS it was read in the plugin's source. With two versions, the older installed:
     - Windows: does **Restart to update** show the progress bar and open the new version, without
@@ -160,9 +151,8 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     first time since a release.
 55. **The person's own words** go to no other computer and come from none: there is no file of them to
     save or to read in. And the phone neither shows nor changes them.
-61. **What a set of voices from a heavier engine still needs**, beside its entry in the list
-    ([architecture.md](architecture.md#sets-of-voices)) and what item 5 says about graphics cards: its memory.
-    Nothing asks how much this computer has, which was not needed for 870 MB.
+61. **The computer's own memory is not asked for.** Characters takes 2.1 GB of it beside the card's, and 0.8 GB for
+    Audiobook; on a computer with little of it that may be felt, and nothing says so.
 62. **Nobody has listened to Standard in full detail beside Standard.** In numbers the pace and the pauses are the same, and the
     melody and the colour of the voice differ a little ([results](results/speech-engines.md)). Whether that is
     worth 326 MB is for an ear.
@@ -191,25 +181,24 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
 76. **Phonon has more voices**: some are characters, an old wizard and a fairy godmother among them. They are
     understood as well as the others. The words' times are a little less exact in them. Whether they are wanted in
     an app that reads books is for the owner.
-81. **The voices of Ming and Qwen are built and not connected**
-    ([architecture.md](architecture.md#the-voices-that-ask-for-a-graphics-card)). For a level of voice quality
-    out of them: `build.yml` has to build the library and the helper and put both into the installers, with their
-    notices; a level has to say that it asks for a card, and how much memory of it; its voices, samples and
-    downloads (item 61); and the numbers have to be written out for it. The narration hands over sentences, and
-    Qwen wants whole paragraphs: either it learns to, or Qwen reads worse.
-82. **macOS 13.3.** The library asks for 13.3, the app for 13.0. Either the app asks for 13.3 as well, or the
-    level is not offered below it.
-83. **Neither Ming nor Qwen tells when a word is said.** With them only the piece that is heard can be marked,
-    for Ming one to three sentences, for Qwen a paragraph. An estimate within it is not built.
+81. **Audiobook and Characters in an installed app** were tried by nobody. In question are whether the program is found
+    beside the app and its library in the resources, whether a virus scanner or macOS holds it up, and whether it goes
+    when the app is closed. `read-aloud --check FILE` says in its line "graphics card:" what the program answered.
+82. **macOS 13.0 to 13.2.** The library asks for 13.3 and the app for 13.0. Below it the two sets are not offered, by the
+    number that the system gives itself (`voices::cards`). Nobody has such a Mac to see it.
 84. **Ming and Qwen have spoken on one card only** (NVIDIA, Linux). On Windows and macOS only the processor has,
     on GitHub's machines. AMD's and Intel's cards, those built into a processor, every card on Windows, and
-    Apple's are untried, and so is how long a first start takes there. Without the app:
+    Apple's are untried, and so is how long a first start takes there. What Settings says of such a card before the
+    voices have spoken is a guess: "Should run well" goes by its memory alone. Without the app:
     `cargo run --release -p readaloud-voices --example speak`.
-85. **Ming leaves out a word now and then**, about one in a hundred. Asking for the piece again is built,
-    noticing it is not: that needs a speech recogniser, or a look at the length of each piece.
-86. **Neither has a speed.** Listening faster than normal needs the sound shortened without raising the voice.
-87. **An open voice file keeps 2 to 4.5 GB of the card**, also while nothing is read. When to close it, for a
-    game or after an hour's pause, is not decided. Opening it again takes 2 to 13 seconds.
+85. **Ming leaves out words**, a phrase in about one sentence of ten. It is noticed by the words' times and said again
+    ([results/helper.md](results/helper.md#words-that-are-left-out)). What stays: a sentence whose beginning is heard
+    already, as the first after Play, is not said again; a single short word is not noticed; and one that lacks words
+    three times is read as it is.
+87. **A game that is started while a book is read.** The card's memory is given back when another set is chosen or
+    nothing was read for ten minutes, and where a game has it already, Standard reads. But nothing notices that a game
+    would like to have it in the middle of a book: on Windows the driver may move the voices out, and the reading gets
+    slow; the player offers Standard then.
 91. **Headings that the app is not told of** are read as paragraphs: 0.9 s before and after them, and not 1.6
     and 1.1. A pasted text has none, not even its first line, which the screen shows as the title: only the
     clipboard's plain text is taken. In a text file only the lines that name a chapter count. In a web page a
@@ -225,3 +214,16 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
 94. **Where every line is a paragraph** each is 0.9 s from the next: the entries of a list, the rows of a table,
     a dialogue. The page on which the gaps were chosen has none of these, and nobody has listened to one. Two
     headings in a row ("Part One", "The Lamp") are 1.6 s apart.
+101. **Characters for cards with less memory.** Qwen3-TTS 0.6B needs 3.6 GB of the card where the 1.7B file needs 4.5.
+    It is known to `voices::files` and measured, and not offered: the owner heard and accepted the larger one.
+102. **Nobody has listened to Audiobook and Characters as the app reads them**: each sentence cut out of the sound of
+    several and set apart by the app's own gaps, the marked word, 1.5× and 2×, where the sound is pushed together,
+    and, in Audiobook, the sound of the room that changes from piece to piece.
+103. **Their voice files are in the repository of audio.cpp's makers** on Hugging Face, pinned by version and by
+    SHA-256. If it is taken down, the two sets cannot be fetched any more. Audiobook's (1.7 GB) could lie with a
+    release of the app; the one for Characters is over the 2 GiB that GitHub takes, and would have to be cut in two.
+104. **Two who listen with the same set** (the computer and a phone) get shorter pieces: a sentence that is asked for in
+    another place ends the paragraph that is being made, and its next sentence begins a new one. In Audiobook that is
+    one more change of the room, in Characters one of the tone.
+105. **After the computer has slept** the program that speaks may have lost the card. It is started again and the sentence
+    is asked for once more, which was tried by ending it by hand and not with a sleeping computer.

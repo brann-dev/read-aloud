@@ -1,7 +1,7 @@
 # How words are said: what was measured
 
 2026-12-30, by the sounds the voices are given (`readaloud sounds`), not by ear. Storyteller's voices are
-given words and not sounds: [below](#storyteller).
+given words and not sounds: [below](#storyteller). So are [Audiobook's and Characters'](#audiobook-and-characters).
 
 **Words that are written one way and said two ways** ("I read it now", "I read it then"). Two sets
 of sentences, written for this: some 60 words, `read` with the most. The rules were made with the
@@ -65,3 +65,16 @@ was right about 99 of 99 "read" and 124 of 129 others. Nobody has listened.
   sentence by two voices more. Always writing the sounds out would have made 192 worse that were right.
 - **31 words that are said two ways** are written otherwise where they are said the rarer way. For the rest
   nothing that was tried was better than the word itself.
+
+## Audiobook and Characters
+
+They are given what Storyteller is given, letter for letter, and heard in the same way (2026-12-30, one voice of each:
+George and Arthur). What was found for Phonon helps both, and nothing was made for them.
+
+| | Audiobook, as written | Audiobook, as the app has it said | Characters, as written | Characters, as the app has it said |
+| --- | --- | --- | --- | --- |
+| "read" | 81 of 99 right | 98 | 91 of 99 | 99 |
+| The other words that are said two ways | 416 of 516 | 464 | 445 of 516 | 461 |
+| The names that are written in other letters for a British voice | | better in 21 of 36, worse in 7 | | better in 18 of 36, worse in 9 |
+
+Worse in both: "Goethe", "Keynes", "Nicole", "Trollope".

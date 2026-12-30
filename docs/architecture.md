@@ -103,13 +103,14 @@ the reading pauses there. In the last minute the output is turned down a little 
 look, by 30 dB in all. The end of a chapter comes without that: nobody knows beforehand when
 its last minute begins.
 
-`SpeechEngine` (`core::speech`) is the trait that every engine implements. There are two, Kokoro and
-[Phonon](#the-second-engine). Nothing above them names either except the list of what can speak,
-`core::levels`.
+`SpeechEngine` (`core::speech`) is the trait that every engine implements. There are three: Kokoro,
+[Phonon](#the-second-engine), and [the one for Ming and Qwen](#the-voices-that-ask-for-a-graphics-card)
+(`voices::OnCard`). Nothing above them names any of them except the list of what can speak.
 
 **Who speaks first.** One sentence is spoken at a time, whatever speaks: there can be a second engine
 open, for a document that is saved in another set of voices, and both take their turn at the processor
-(`runtime::turn`), whatever they run on. `core::turns` puts two
+(`runtime::turn`). Only those that work on a graphics card do not: they have a rule of their own
+([below](#several-sentences-in-one-go)). `core::turns` puts two
 others in front of it: `First`, which the player and the phones have, and `Patient`, for what is
 saved as files. A patient sentence begins only when nothing has been wanted by the others for a
 tenth of a second. One that has begun is given up in the middle, and spoken again later, when
@@ -132,6 +133,9 @@ plain Rust. It is handed text and no sounds, speaks frame by frame, and tells no
   says wrong are written in other letters where some were found that it says right ("Neev" for Niamh). Last,
   quotation marks and the like get the form that it was taught with (`ptts::preprocess`), and a dash becomes a
   comma, which it would otherwise read over.
+- **What is handed over** is made by `speech::finish` from Phonon's sound, for any engine that knows one pace and
+  tells nothing: the speed, the quiet at both ends, the loudness and the times of the words. What is handed to an
+  engine in words, `speech::in_words` writes. Both are for the next engine as they are.
 - **How it runs** (`phonon/model.rs`). Of `ptts` the single steps are used, and not its interface that
   speaks a whole text on threads of its own: so a sentence can be left off between two frames (80 ms of
   speech), nothing is made that was not asked for, and it takes its turn. The weights are read from the
@@ -210,12 +214,15 @@ to a text after the rules, with a test of its own that notices when it was forgo
 
 ## Sets of voices
 
-`core::levels` is the list of what can speak, in the order it is offered: **Standard**, which every
-install has; **Storyteller**, Phonon with twelve voices of its own; and **Standard in full detail** (its id
-is `better`), the same Kokoro voices with all 32 bits of their weights. On the screen they are sets of
+`voices::levels::all` is the list of what can speak, in the order it is offered: **Standard**, which every
+install has; **Storyteller**, Phonon with twelve voices of its own; **Audiobook** (`ming`) and **Characters**
+(`qwen`), which need a graphics card; and **Standard in full detail** (its id is `better`), the same Kokoro voices
+with all 32 bits of their weights. `core::levels` has what a level is, and those that the processor speaks;
+`crates/voices` knows the core and puts the others between them. On the screen they are sets of
 voices; in the code they are called levels, and what has to do with them quality, from the time when each was
 a better copy of the last. A `Level` has the
-files that it needs, the voices it has, whether it tells the times of words, what it costs beside
+files that it needs, the voices it has, whether it tells the times of words, what it needs of the computer
+(`Needs`: a processor, or a card with so much memory), what it costs beside
 Standard, and how to open it. The rest of the app goes by that and names no engine.
 `src-tauri/src/quality.rs` knows which of them are on this computer, and fetches and removes them;
 `session/choosing.rs` has another one speak. The flow is in [ux/flows.md](ux/flows.md), section 7.
@@ -259,55 +266,108 @@ How good the estimate is: [results/speech-engines.md](results/speech-engines.md)
 level that has no time to spare, and another one here that asks less and would keep up. Then the window is
 told which: one with the same voices before one with others.
 
+**A level that needs a graphics card** (`Needs::Card`) is judged otherwise. `voices::cards` starts the helper when
+the settings are opened, asks it which cards there are, and says "well", "perhaps" or "no" and why
+(`contract::CardFit`). What a processor does says nothing of a card, nor the other way round, so the two are never
+estimated from each other; once the level has spoken, what was measured counts. One that cannot run is not fetched.
+
+- **It is got ready before it is used** (`SpeechEngine::get_ready`): when it is chosen, the other one speaks on until
+  it is; at a start in the background, so that the app opens as fast as ever.
+- **What becomes of it is told unasked** (`levels::News`): that it is being got ready, and that it can say nothing any
+  more (`SpeechError::Unavailable`, with what is lacking). `Session::hear_news` then has Standard stand in. The
+  player waits for that at the sentence it was at, and so does a phone's piece: nothing is left out, and nobody has
+  to press anything. The settings keep the level that was chosen, and the next start tries it.
+- **What is saved as MP3** in such a level fails when the card is gone, and can be carried on: files are never made
+  in another set than was asked for.
+
 **To add a level**, from another engine too:
 
-1. An entry in `levels::all()`: an id that stays, its files with their SHA-256, its voices, its cost
+1. An entry in `levels::all()`, in `core` or in `voices`: an id that stays, its files with their SHA-256, its voices, its cost
    beside Standard (measured), what a second of it costs at twice the speed, and an `Opener`. An engine
    has to take its turn with the others (`runtime::turn`), and to say the person's own words their way: it
    is given the list, and tells of it in `manner`. One that is handed text gets it from
    `Phonemizer::write`, with the sounds that `word-times` finds the words by, and one that knows one pace
-   only has `Stretch`.
+   only has `Finish`.
 2. Its name and its one line in `src/words.ts` and its id in `LEVELS` (`src/backend/types.ts`): the type
    check asks for the first, a Rust test for the second.
 3. Its samples (`scripts/make-samples.mjs`), and the licence of its files in
    [dependencies.md](dependencies.md) and `scripts/notices.mjs`.
 
-Voices have ids that no other level has, but for one that has the very same voices. What a level still
-needs that asks for a graphics card is in [open-items.md](open-items.md), items 5 and 61.
+Voices have ids that no other level has, but for one that has the very same voices.
 
 ## The voices that ask for a graphics card
 
-Ming and Qwen3-TTS sound more like a person than Kokoro does, and are more work than a processor can do in
-time. They are spoken by [audio.cpp](https://github.com/0xShug0/audio.cpp) on a graphics card, through
-Vulkan on Windows and Linux and Metal on a Mac. **Nothing in the app uses them yet**
-([open-items.md](open-items.md), item 81).
-What was measured is in [results/helper.md](results/helper.md).
+Ming (Audiobook) and Qwen3-TTS (Characters) sound more like a person than Kokoro does, and are more work than a
+processor can do in time. They are spoken by [audio.cpp](https://github.com/0xShug0/audio.cpp) on a graphics
+card, through Vulkan on Windows and Linux and Metal on a Mac. What was measured is in
+[results/helper.md](results/helper.md).
 
 ```
-app  -- crates/voices (Speaker) --  pipes  -- crates/helper (read-aloud-voices) --  audio.cpp's library
+app  -- crates/voices (OnCard, Speaker) --  pipes  -- crates/helper (read-aloud-voices) --  audio.cpp's library
 ```
 
-- **A program of its own.** A fault in audio.cpp or in a driver ends the helper and not the app. The app
-  sees an error, and the next reading starts it again. It ends when its input does, so none is left behind.
+- **A program of its own.** A fault in audio.cpp or in a driver ends the helper and not the app. It ends when its
+  input does, so none is left behind.
 - **The library** is built by `scripts/build-voices.mjs` from audio.cpp's source at one commit, with these two
   engines only, into `src-tauri/resources/voice-library/`. No file of audio.cpp is changed. One file of ours is
   compiled into it (`scripts/voice-library/ours.cpp`), because audio.cpp cannot be told to stop in the middle
   of a sentence. The helper loads the library while it runs, so it is built and tested without it; the
   feature `engine` is what makes it speak.
+- **Where they are** (`voices::levels::Parts`): the helper beside the app's own program, the library in
+  `resources/voice-library`. `src-tauri/tauri.voices.conf.json` puts them there. In a build without them the two
+  sets say that they need a graphics card, and all else is as ever. While working on the app they are named by
+  `READALOUD_VOICES_HELPER` and `READALOUD_VOICES_LIBRARY`.
 - **What they say to each other** (`helper::protocol`) is frames over standard input and output: `RAv1`, a
   letter for the kind, a length, and JSON or sound (32 bit floats, 24,000 a second). The app asks for the
   cards, opens a voice file on one, names a voice, and has pieces of text spoken. The sound comes
   while it is made, and each piece has its beginning and its end told, with the number of samples. `Stop` is
   heeded within a stretch of sound, a few hundredths of a second.
-- **Cut by the app** (`voices::feeding`): Ming gets sentences together up to 130 letters, Qwen a paragraph at a
-  time. The helper cuts nothing. The numbers have to be written out before.
-- **A piece can be asked for again** by itself and in another way (`Speaker::speak_again`, with a `take`), for
-  one that came out with a word missing. Nothing finds such a piece yet.
 - **Two sorts of voice.** Ming's are built into its file and have names. Qwen speaks like a recording of some
-  seconds, given with its words.
+  seconds, given with its words. These recordings are in the program (`crates/voices/data/voices`, whose README says
+  how each was made); they are nobody's voice.
+- **Which card** (`voices::cards`): the one with the most memory of its own. `READALOUD_VOICES_CARD=N` names another.
+- **The card's memory** is only held while it is needed. The helper is started for the first sentence, and ends when
+  another set is chosen or nothing was made for ten minutes. Before it opens a voice file it looks whether there is
+  room for it; where a game has it, it is not tried. If another set of ours has it, which something is being saved
+  in, that one leaves when it is done with what it is at.
 - **No wait is without an end** (`voices::Patience`): a helper that says nothing for too long is ended.
-- **To try it for real**, without the app: `cargo run --release -p readaloud-voices --example speak`. Its first
-  lines say how. The tests use a stand-in for the helper (`crates/voices/stand-in`) and need no card.
+- **To try it for real**, without the app: `readaloud speak --level ming`, or
+  `cargo run --release -p readaloud-voices --example speak`, whose first lines say how. The tests use a stand-in for
+  the helper (`crates/voices/stand-in`) and need no card.
+
+### Several sentences in one go
+
+Everything in the app goes by the sentence: the marks, jumping, the store of kept speech, a phone's pieces, the
+files. These two read better when they are given more: Ming up to 130 letters, Qwen a paragraph of up to 900
+(`voices::feeding`). So whoever has a text read tells the engine with each sentence what comes after it in its
+paragraph (`SpeechEngine::begin_among`), and gets that one sentence back, as from any other engine. The others take
+no notice of the rest.
+
+- **A run** (`voices/src/run.rs`) is the sentence that was asked for with as many after it as go together. A thread
+  collects its sound as the helper makes it. A jump into the middle of a paragraph is a sentence that is in no run,
+  and begins one there. "Hear it" and a sample are runs of one sentence.
+- **Where a sentence ends** the words' times tell: [`word-times`](#the-second-engine) lays the words of the whole run
+  along the sound, and a sentence is over as soon as the first word of the next one is certain. The cut is the
+  middle of the quietest place between the two words (`voices/src/cut.rs`).
+- **The gap is the app's, not the engine's.** What is quiet at either side of a cut is cut down or filled up to the
+  0.1 and 0.3 s of every sentence (`speech::finish`), and `core::pauses` adds the rest.
+- **Whoever waits hears the first sentence while the rest is made**: up to the last word that is certain, as soon as
+  there are 1.2 seconds of it. On a card that makes less in a second than is heard in one, as much later as it takes
+  not to stop in the middle of the sentence.
+- **Words that are left out**, which happens to Ming, show in the words' times: there is no room for them in the sound.
+  Two words in a row that would have taken less than 22 ms for each of their sounds were not said. Then the sentence,
+  or that piece of a long one, is asked for in another `take`, twice at most, and the one that lacks the least is
+  used (`voices/src/taking.rs`); not where some of it was heard already, or where somebody would have to wait for it.
+- **What is kept** is the sentence, under the name it always had. Its sound is a fair one for that sentence whatever
+  run it came from. A run does not go on into sentences that are kept already.
+- **One run is made at a time.** The last three are remembered, so another speed or a jump back has its sentence at
+  once. A sentence that is in none of them begins a new run, and the one that is still being made is left off, but
+  only when nobody is in the middle of a sentence of it. What is saved as files (`Patient`) waits until the engine is
+  at rest (`SpeechEngine::is_at_rest`), so that it never cuts short a paragraph that somebody listens to.
+- **How fast it is** it says itself (`SpeechEngine::pace`): how long somebody waited for a sentence tells nothing, when
+  it was made with the one before.
+- **A helper that dies** is started again and the sentence is asked for once more, if nothing of it was heard yet; the
+  second time in a row the engine gives up.
 
 ## The library
 

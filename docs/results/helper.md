@@ -26,6 +26,67 @@ an NVIDIA RTX 3090 through Vulkan, on Linux, which did other work beside it. The
   (4.6, 4.7 and 4.6 s for the same words). Qwen's comes out another way each time, also in the same take, when
   the helper has said other things before.
 
+## As the app reads with them
+
+2026-12-30, on the same card, through the app's own path: a sentence is asked for at a time, and cut out of what was
+said in one go ([architecture.md](../architecture.md#several-sentences-in-one-go)). The text is 63 paragraphs of three
+novels, 5,172 words, and a harder one of 2,709 words with long sentences and French names.
+
+| | Audiobook (Ming) | Characters (Qwen 1.7B) |
+| --- | --- | --- |
+| First sound for somebody who presses Play, the middle one and the slowest of 24 | 0.79 and 0.92 s | 0.83 and 0.97 s |
+| Work for a second of speech | 0.38 s | 0.20 to 0.26 s |
+| Of the cuts between two sentences, inside the pause | 23 of 24, and the other 15 ms from it | 56 of 58, the others at most 30 and 85 ms from it |
+| The pause itself, the middle one | 0.41 s | 0.59 s |
+
+The cuts were held against another aligner's words (Qwen3's, which goes in steps of 80 ms) and against what is quiet in
+the sound. No word was cut in two. Most sentences of Audiobook need no cut: 139 sentences were said in 115 runs, those
+of Characters 91 in 33.
+
+### Words that are left out
+
+Ming skips a phrase now and then, mostly in long sentences; Qwen lost 1 word of 5,172. Two words in a row that would have
+less than 22 ms for each of their sounds count as left out. By what a recogniser heard, that finds 30 of 33 sentences
+in which something was missing, and is wrong about 1 of 482.
+
+Said again up to twice where that is found, the harder text lost 31 words of 2,709 in place of 54, and 8 sentences of
+139 lacked something in place of 13. Of those 8, four lacked it in all three takes, always at the same place; in the
+others it was a single word, or the check did not see it.
+
+### The voices of Characters
+
+Nine candidates read the same 419 words, and a recogniser listened. "Pace" is words a minute, and how far the
+paragraphs are from each other in it.
+
+| Voice | Words heard otherwise | Pace |
+| --- | --- | --- |
+| Arthur | 5 | 218 ± 9 |
+| Laurel | 3 | 225 ± 11 |
+| Tom | 4 | 233 ± 13 |
+| Nora | 5 | 221 ± 13 |
+| Beatrice | 4 | 202 ± 8 |
+| Angus | 2 | 217 ± 12 |
+| Maeve | 6 | 228 ± 6 |
+| Alfie | 11 | 219 ± 14 |
+| Bram | 4 | 199 ± 16 |
+
+Alfie got stuck once ("tell tell tell me"). In a longer text, 2,422 words, nothing like it came again: 26 words were heard
+otherwise, most of them spelled in another way only, and the pace of the sentences is as even as Arthur's (201 ± 32
+words a minute and 200 ± 35). All nine are offered. Ming's four voices: 2 to 6 words of the 419.
+
+### When each word is said
+
+There is no truth to hold the marked word against, only the other aligner. Kokoro tells its own times, and was held
+against it on the same sentences: the two new sets are as near to it as Kokoro is, but for one word in a hundred.
+
+| How far the start of a word is from the aligner's | Half of them within | 95 in a hundred | 99 in a hundred |
+| --- | --- | --- | --- |
+| Kokoro, which knows (2,017 words) | 30 ms | 70 ms | 100 ms |
+| Characters, the same words | 24 ms | 80 ms | 204 ms |
+| Audiobook, the harder text (1,699 words) | 26 ms | 92 ms | 574 ms |
+
+The last figure is mostly words that Ming left out: they have no place in the sound.
+
 ## How long Ming's pieces are
 
 A text of 274 words, spoken three times in each way and heard by a speech recogniser:

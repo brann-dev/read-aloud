@@ -4,8 +4,8 @@ The rule: open source only, MIT or Apache-2.0 where there is a choice, nothing u
 AGPL, LGPL or a non-commercial licence in what we ship as our own code. There is one exception,
 [LAME, which is under the LGPL](#lame-and-the-lgpl) ([open-items.md](open-items.md), item 20).
 `node scripts/check-licences.mjs` holds every Rust and npm package to the list of allowed
-licences (741 packages on 2026-12-30) and lets LAME's two through by name; CI runs it.
-`node scripts/notices.mjs` collects the texts of those that end up in the app (502, tests and build
+licences (742 packages on 2026-12-30) and lets LAME's two through by name; CI runs it.
+`node scripts/notices.mjs` collects the texts of those that end up in the app (503, tests and build
 tools left out) for the [Licences page](architecture.md#the-licences).
 
 ## The model and other data
@@ -29,6 +29,7 @@ tools left out) for the [Licences page](architecture.md#the-licences).
 | `misaki-rs` =0.12.0, without its `espeak` feature | Text to Kokoro's phonemes: dictionaries, numbers, abbreviations, which reading of a word. | MIT | all three | espeak-ng (GPL-3.0), which Kokoro's own tools use. |
 | `sentencex` | Where sentences end ("Dr." is not an end). | MIT | all three | Cutting at full stops by hand. |
 | `ureq` 3 with rustls | The download of the voices, and the page behind a link. Blocking: one thread, no async runtime. | MIT OR Apache-2.0 | all three | reqwest, which brings tokio for one download. |
+| `fs4` 1, without its locks for async runtimes | How much room there is on the disk, to say so before two gigabytes are fetched. One new package on the systems' own calls (`rustix`, `windows-sys`), which are here through others. | MIT OR Apache-2.0 | all three | Calling the systems ourselves: `unsafe`, and two of the three untried. `sysinfo`: a dozen packages for one number. Finding out when the disk is full: then nothing else on the computer can write either. |
 | `sha2` | Checks every downloaded file. | MIT OR Apache-2.0 | all three | Taking the digest from the TLS library, which would tie the two together. |
 | `rodio` 0.23, playback only | Sound out of the speakers (WASAPI, CoreAudio, ALSA through `cpal`). | MIT OR Apache-2.0 | all three | The web view's audio element: on Linux it needs GStreamer plugins. |
 | `rusqlite` 0.44 with `bundled` (SQLite 3 compiled in; the C source is public domain) | The library: texts, chapters, the place in each. | MIT | all three | sqlx, which brings an async runtime. A JSON file, which is written whole at every saved place. A key-value store in pure Rust (redb), which has no SQL to search and sort with. |
@@ -86,8 +87,8 @@ one without AVX2 gets plain code, whose speed was not measured.
 ## audio.cpp, for the voices that ask for a graphics card
 
 Built by `scripts/build-voices.mjs` from its source at commit `0e4a6bba9474` (v0.9.10-preview; the archive's
-SHA-256 is in the script), with Ming and Qwen3-TTS only. Not in an installer yet
-([open-items.md](open-items.md), item 81).
+SHA-256 is in the script), with Ming and Qwen3-TTS only. It comes with the installers as files of its own, beside the
+program that loads it.
 
 | What | For | Licence | Runs on | Decided against |
 | --- | --- | --- | --- | --- |
@@ -103,12 +104,20 @@ at anew**. `lz4` and `cpp-httplib` lie in audio.cpp's source and are not in the 
 
 | Voice file, fetched on request | Size | Licence |
 | --- | --- | --- |
-| Ming 3.0 TTS 0.5B, 8 bit (`audio-cpp/Ming-3.0-TTS-0.5B-GGUF`, pinned) | 1,742,280,896 bytes | MIT (inclusionAI) |
-| Qwen3-TTS 0.6B Base, 8 bit (`audio-cpp/audio.cpp-gguf`, pinned) | 1,991,217,728 bytes | Apache-2.0 (Alibaba Cloud's Qwen team) |
-| Qwen3-TTS 1.7B Base, 8 bit (the same) | 2,695,186,240 bytes | Apache-2.0 (the same) |
+| Audiobook: Ming 3.0 TTS 0.5B, 8 bit (`audio-cpp/Ming-3.0-TTS-0.5B-GGUF`, pinned) | 1,742,280,896 bytes | MIT (inclusionAI) |
+| Characters: Qwen3-TTS 1.7B Base, 8 bit (`audio-cpp/audio.cpp-gguf`, pinned) | 2,695,186,240 bytes | Apache-2.0 (Alibaba Cloud's Qwen team) |
+| Not offered: Qwen3-TTS 0.6B Base, 8 bit (the same; [open-items.md](open-items.md), item 101) | 1,991,217,728 bytes | Apache-2.0 (the same) |
 
 Their addresses and SHA-256 are in `crates/voices/src/files.rs`. audio.cpp's makers put them in this form. The
 repository with Qwen's has the label "other" as a whole, and says Apache-2.0 for these two in its table.
+
+**Audiobook's voices** are the four for English that Ming's makers put into its file: UK_George, US_Emma, UK_Charlotte
+and US_James.
+
+**The voices of Characters are nobody's.** Qwen3-TTS speaks like a recording of some seconds. Each of ours was made by
+the same team's Qwen3-TTS VoiceDesign 1.7B (Apache-2.0), from a description in words and with no recording of
+anybody. They are in the program, 4.2 MB, and each has its description in
+[crates/voices/data/voices/README.md](../crates/voices/data/voices/README.md).
 
 ## The screens (npm)
 
