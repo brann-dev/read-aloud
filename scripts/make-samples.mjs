@@ -1,7 +1,8 @@
 // The voices' samples that come with the app: each voice says a short line with its own
 // name in it, spoken by the app's engine through the command-line tool. Files only: nothing
 // is played. Needs the voices (`cargo run --release -p readaloud-cli -- fetch storyteller`, and
-// `fetch better`).
+// `fetch better`). Those of `ming` and `qwen` also need a graphics card, and what speaks on it:
+// `node scripts/build-voices.mjs` and `cargo build --release -p readaloud-helper --features engine`.
 //   node scripts/make-samples.mjs [LEVEL...]     all sets of voices, or only these
 //
 // The files are kept in the repository: ID.wav for the standard set, and LEVEL-ID.wav for each
@@ -17,8 +18,8 @@ const FOLDER = "src-tauri/resources/samples";
 const LOUDNESS = "-21";
 const line = (name) => `Hello, I'm ${name}. This is how I sound when I read to you.`;
 
-// As in crates/core/src/levels.rs.
-const LEVELS = ["standard", "storyteller", "better"];
+// As in crates/voices/src/levels.rs.
+const LEVELS = ["standard", "storyteller", "ming", "qwen", "better"];
 const asked = process.argv.slice(2);
 const levels = asked.length === 0 ? LEVELS : asked;
 

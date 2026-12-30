@@ -413,7 +413,13 @@ fn the_samples_are_equally_loud_and_none_is_cut_off_at_full_scale() {
 #[test]
 fn the_samples_are_in_the_installers_of_all_three_systems() {
     // The Windows file's list takes the place of the other one: it must have them too.
-    for file in [include_str!("../../tauri.conf.json"), include_str!("../../tauri.windows.conf.json")] {
+    // And so must that of an installer with the voices for a graphics card.
+    let files = [
+        include_str!("../../tauri.conf.json"),
+        include_str!("../../tauri.windows.conf.json"),
+        include_str!("../../tauri.voices.conf.json"),
+    ];
+    for file in files {
         let resources =
             serde_json::from_str::<serde_json::Value>(file).unwrap()["bundle"]["resources"].clone();
         assert!(resources.to_string().contains(r#""resources/samples/*""#), "{resources}");

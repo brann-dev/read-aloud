@@ -286,6 +286,20 @@ const STATES = {
     await page.press("Play");
     await page.speaking("retired");
   }],
+  "sets-card": ["desk", (page) => sets(page, "Get Characters")],
+  "sets-card-none": ["desk,no-card", (page) => sets(page, "Play a sample of the Characters set")],
+  "sets-card-small": ["desk,small-card", (page) => sets(page, "Get Audiobook")],
+  "sets-card-coming": ["desk,qwen-coming", (page) => sets(page, "Stop getting Characters")],
+  "sets-card-in-use": ["desk,ming", (page) => sets(page, "Remove Audiobook")],
+  "player-card-gone": ["desk,card-gone", async (page) => {
+    await page.go(LIGHTHOUSE);
+    await page.see(/Standard reads on\./);
+  }],
+  "player-card-first": ["desk,ming,slow,card-first", async (page) => {
+    await page.go(LIGHTHOUSE);
+    await page.press("Play");
+    await page.see(/The voices are getting ready\./);
+  }],
   "settings-end": ["desk", async (page) => {
     await page.go("#/settings");
     await page.see(/American woman/);
