@@ -81,6 +81,7 @@ fn document(title: &str, chapters: &[Option<&str>]) -> Document {
     let chapter = |(number, title): (usize, &Option<&str>)| Chapter {
         title: title.map(str::to_string),
         text: format!("The text of number {number} in {title:?}."),
+        manner: String::new(),
     };
     Document {
         title: title.to_string(),
@@ -448,6 +449,51 @@ fn only_the_chapters_whose_text_changed_are_made_again() {
 }
 
 #[test]
+fn only_the_chapters_in_which_a_word_is_said_otherwise_are_made_again_and_each_stays_until_then() {
+    let scratch = Scratch::new("manner");
+    export(&book(), &heart(), &scratch.music()).unwrap();
+    let old = scratch.files();
+    let mut changed = book();
+    for chapter in [0, 2] {
+        changed.chapters[chapter].manner = "Queequeg\tKWEE-kweg\n".to_string();
+    }
+    let prepared = Export::prepare(&changed, &heart(), &scratch.music()).unwrap();
+    assert_eq!(prepared.chapters_there().collect::<Vec<_>>(), [false, true, false]);
+    assert_eq!(prepared.outdated().collect::<Vec<_>>(), [&heart(); 2]);
+    let quieter =
+        |chapter| [Ok::<_, Infallible>(tone(chapter, 20_000).iter().map(|sample| sample / 2.0).collect())];
+    let mut progress = |now: Progress| {
+        // Nobody has a book with holes in it meanwhile: it is all in one voice.
+        assert_eq!(scratch.names().iter().filter(|name| name.ends_with(".mp3")).count(), 3);
+        let files = scratch.files();
+        let last = "music/Moby-Dick/03 Chapter 3.mp3";
+        assert_eq!(files[last], old[last], "in chapter {}", now.chapter);
+        Go::On
+    };
+    assert_eq!(prepared.run(quieter, &mut progress).unwrap().written, 2);
+    assert_eq!(scratch.names().len(), 3);
+
+    let prepared = Export::prepare(&changed, &heart(), &scratch.music()).unwrap();
+    assert!(prepared.chapters_there().all(|there| there));
+    assert_eq!(prepared.outdated().len(), 0);
+    // What is noted beside the files is a fingerprint: they are taken along to other devices.
+    let record = String::from_utf8(scratch.files()["music/Moby-Dick/.read-aloud.json"].clone()).unwrap();
+    assert!(record.contains("manner") && !record.contains("Queequeg"), "{record}");
+
+    // And back again.
+    assert_eq!(Export::prepare(&book(), &heart(), &scratch.music()).unwrap().outdated().len(), 2);
+}
+
+#[test]
+fn a_record_from_before_there_were_manners_still_counts() {
+    let scratch = Scratch::new("no-manner");
+    export(&book(), &heart(), &scratch.music()).unwrap();
+    let record = String::from_utf8(scratch.files()["music/Moby-Dick/.read-aloud.json"].clone()).unwrap();
+    assert!(!record.contains("manner"), "where there is none, none is written: {record}");
+    assert_eq!(export(&book(), &heart(), &scratch.music()).unwrap().written, 0);
+}
+
+#[test]
 fn single_files_in_one_folder_know_nothing_of_each_other() {
     let scratch = Scratch::new("singles");
     let other = document("On Ships", &[None]);
@@ -492,7 +538,8 @@ fn what_is_not_from_this_export_is_not_touched() {
     // One of its files is put in the place of a chapter by hand.
     fs::rename(folder.join("01 Loomings.mp3"), folder.join("04 The Counterpane.mp3")).unwrap();
     let mut longer = book();
-    longer.chapters.push(Chapter { title: Some("The Counterpane".to_string()), text: "More.".to_string() });
+    let (title, text) = (Some("The Counterpane".to_string()), "More.".to_string());
+    longer.chapters.push(Chapter { title, text, manner: String::new() });
     refused(&longer, &music, &folder.join("04 The Counterpane.mp3"));
 }
 

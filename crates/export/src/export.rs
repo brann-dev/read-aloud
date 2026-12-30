@@ -29,8 +29,9 @@ pub struct Export {
 struct Planned {
     file: String,
     tag: Vec<u8>,
-    /// The fingerprint of its text.
+    /// The fingerprint of its text, and of its manner.
     text: String,
+    manner: String,
     /// How long it is, when it is there already.
     there: Option<u64>,
 }
@@ -64,6 +65,7 @@ impl Export {
                 file: format!("{file}.mp3"),
                 tag: tag.to_bytes(),
                 text: record::fingerprint(&chapter.text),
+                manner: record::manner(&chapter.manner),
                 there: None,
             });
         }
@@ -104,7 +106,8 @@ impl Export {
         }
         for made in made {
             let fits = |chapter: &&mut Planned| {
-                chapter.file == made.file && chapter.text == made.text && self.reading == made.reading
+                (&chapter.file, &chapter.text, &chapter.manner) == (&made.file, &made.text, &made.manner)
+                    && self.reading == made.reading
             };
             match self.chapters.iter_mut().find(fits) {
                 Some(chapter) => chapter.there = Some(made.samples),
@@ -127,8 +130,8 @@ impl Export {
         self.chapters.iter().map(|chapter| chapter.there.is_some())
     }
 
-    /// How the chapters sound that are there and no longer fit. They are deleted once the first
-    /// new one is ready: a person who has them in another voice may want to be told.
+    /// How the chapters sound that are there and no longer fit. Those in another voice are deleted
+    /// once the first new one is ready: a person who has them so may want to be told.
     pub fn outdated(&self) -> impl ExactSizeIterator<Item = &Reading> {
         self.outdated.iter().map(|made| &made.reading)
     }
@@ -181,8 +184,8 @@ impl Export {
                 return Err(error);
             }
         }
-        // Chapters that the document no longer has, when all the others were there.
-        self.delete_outdated()?;
+        // Chapters that the document no longer has.
+        self.delete_outdated(|_, _| true)?;
         Ok(Finished { path: self.path(), written: missing.len(), audio: duration(self.samples_there()) })
     }
 
@@ -247,10 +250,12 @@ impl Export {
         let made = Made {
             file: chapter.file.clone(),
             text: chapter.text.clone(),
+            manner: chapter.manner.clone(),
             reading: self.reading.clone(),
             samples,
         };
-        self.delete_outdated()?;
+        let is_in_the_way = made.file.clone();
+        self.delete_outdated(|made, reading| made.reading != *reading || made.file == is_in_the_way)?;
         // Hours may have passed since the folder was looked at.
         if exists(&path)? {
             return Err(ExportError::NameTaken { path });
@@ -259,6 +264,7 @@ impl Export {
         // written before the file has its name, so that no file is ever there that it does not
         // know; one that it knows and that is not there counts for nothing.
         let mut files = record::read(&self.folder)?.unwrap_or_default();
+        files.retain(|known| known.file != made.file);
         files.push(made);
         record::write(&self.folder, files)?;
         file.rename(&path)?;
@@ -266,12 +272,13 @@ impl Export {
         Ok(())
     }
 
-    fn delete_outdated(&mut self) -> Result<(), ExportError> {
-        while let Some(made) = self.outdated.last() {
-            let path = self.folder.join(&made.file);
+    /// Those of which `goes` says so, given how the new ones sound.
+    fn delete_outdated(&mut self, goes: impl Fn(&Made, &Reading) -> bool) -> Result<(), ExportError> {
+        while let Some(at) = self.outdated.iter().position(|made| goes(made, &self.reading)) {
+            let path = self.folder.join(&self.outdated[at].file);
             match std::fs::remove_file(&path) {
                 Err(error) if error.kind() != ErrorKind::NotFound => return Err(failed(&path)(error)),
-                _ => self.outdated.pop(),
+                _ => self.outdated.remove(at),
             };
         }
         Ok(())
@@ -350,7 +357,7 @@ mod tests {
             .join(format!("readaloud-export-{}-full-{room}-{kind:?}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir(&folder).unwrap();
-        let chapter = |text: &str| Chapter { title: None, text: text.to_string() };
+        let chapter = |text: &str| Chapter { title: None, text: text.to_string(), manner: String::new() };
         let document =
             Document { title: "B".to_string(), author: None, chapters: vec![chapter("1"), chapter("2")] };
         let reading = Reading { engine: "e".to_string(), voice: "v".to_string(), speed: "1".to_string() };

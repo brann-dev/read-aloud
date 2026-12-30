@@ -76,6 +76,8 @@ struct State {
     ready: VecDeque<Prepared>,
     /// How much of what was handed over has not been heard, as the listener said last.
     unheard_ms: u64,
+    /// The last sentence that was begun.
+    begun: Option<usize>,
     finished: bool,
 }
 
@@ -99,6 +101,7 @@ impl Narration {
                     if !working.0.wait_until_wanted(ahead) {
                         return;
                     }
+                    working.0.state().begun = Some(sentence);
                     let said = working.0.say(&*engine, sentence, text, &voice, speed);
                     match said {
                         Ok(()) => {}
@@ -133,6 +136,11 @@ impl Narration {
     /// heard nothing.
     pub fn note_unheard(&self, sound: Duration) {
         self.shared.state().unheard_ms = u64::try_from(sound.as_millis()).unwrap_or(u64::MAX);
+    }
+
+    /// The last sentence that it has begun to speak, which may be far ahead of what is heard.
+    pub fn begun(&self) -> Option<usize> {
+        self.shared.state().begun
     }
 
     /// Ends it without waiting. The engine leaves off in the middle of what it is saying, and
@@ -314,6 +322,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(200));
         // Three wait in the queue and one more is spoken and held until there is room.
         assert_eq!(engine.spoken.load(Ordering::SeqCst), 4);
+        assert_eq!(narration.begun(), Some(3));
         let Next::Ready(_) = narration.next(LONG) else { panic!("expected a sentence") };
         std::thread::sleep(Duration::from_millis(200));
         assert_eq!(engine.spoken.load(Ordering::SeqCst), 5);

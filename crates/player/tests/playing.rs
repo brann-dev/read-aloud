@@ -549,6 +549,40 @@ fn a_new_speed_while_it_is_paused_leaves_it_paused_at_that_sentence() {
 }
 
 #[test]
+fn a_word_that_is_said_otherwise_is_said_so_where_it_is_ready_already() {
+    let stage = held_stage(&["aa", "bb", "cc"]);
+    let asked = |stage: &Stage| stage.asked().into_iter().map(|(text, _)| text).collect::<Vec<_>>();
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    // The last one is not in the output yet, and has been made all the same.
+    stage.wait("the last sentence", |stage| stage.asked().len() == 3);
+    stage.player.say_anew(|text| text == "cc");
+    stage.wait("all of them again", |stage| stage.asked().len() == 6);
+    assert_eq!(asked(&stage), ["aa", "bb", "cc", "aa", "bb", "cc"]);
+    stage.until_playing(0);
+    stage.wait_for_sounds(4);
+    stage.forward(2500);
+    stage.until_playing(1);
+    // The first has been heard, and of the other two nothing is another now.
+    stage.player.say_anew(|text| text == "aa");
+    assert_eq!(stage.pause().position_ms, 500, "nobody has heard anything of it");
+    assert_eq!(stage.asked().len(), 6);
+}
+
+#[test]
+fn a_word_that_is_said_otherwise_while_it_is_paused_begins_its_sentence_again() {
+    let stage = held_stage(&["aa", "bb"]);
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(700);
+    assert_eq!(stage.pause().position_ms, 700);
+    stage.player.say_anew(|text| text == "aa");
+    let seen = stage.until("the pause to change", |status| matches!(status, Status::Paused(_)));
+    let Some(Status::Paused(paused)) = seen.last() else { unreachable!() };
+    assert_eq!((paused.sentence, paused.position_ms), (0, 0));
+}
+
+#[test]
 fn the_speed_it_has_already_changes_nothing() {
     let stage = held_stage(&["aa"]);
     stage.player.play(None);

@@ -14,9 +14,6 @@ const FOLDER = "src-tauri/resources/samples";
 // samples are heard one right after another.
 const LOUDNESS = "-21";
 const line = (name) => `Hello, I'm ${name}. This is how I sound when I read to you.`;
-// The names that no dictionary has, and that the guess from their spelling gets wrong: the
-// sounds are given with them.
-const SAID = { Nicole: "[Nicole](/nɪkˈOl/)", Fenrir: "[Fenrir](/fˈɛnɹɪɹ/)" };
 
 const readaloud = (...args) =>
   execFileSync("cargo", ["run", "--quiet", "--release", "-p", "readaloud-cli", "--", ...args], {
@@ -33,7 +30,7 @@ const voices = readaloud("voices")
 mkdirSync(FOLDER, { recursive: true });
 for (const [id, name] of voices) {
   const file = `${FOLDER}/${id}.wav`;
-  readaloud("speak", "--voice", id, "--loudness", LOUDNESS, "--out", file, line(SAID[name] ?? name));
+  readaloud("speak", "--voice", id, "--loudness", LOUDNESS, "--out", file, line(name));
   // Speech, and about four seconds of it.
   execFileSync("node", ["scripts/check-wav.mjs", file, "3", "6"], { stdio: "inherit" });
 }

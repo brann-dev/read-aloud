@@ -6,11 +6,14 @@
 //! not kept: the place the listener is at is kept so that it is found again when a later
 //! version of the app cuts them otherwise ([`Place`]).
 //!
+//! Beside the documents it keeps the words that the person has said how to say ([`OwnWord`]).
+//!
 //! A file or a page is in the list from the moment it is added, before it has been read:
 //! [`Library::add_reading`], then [`Library::fill`] or [`Library::fail`].
 
 #[macro_use]
 mod document;
+mod own_word;
 mod saving;
 mod schema;
 
@@ -23,6 +26,7 @@ pub use document::{
     Arrival, Chapter, Contents, Device, Document, DocumentId, Entry, Failure, FailureKind, Kind, Origin,
     Place, Progress, State,
 };
+pub use own_word::OwnWord;
 pub use saving::{Saving, SavingFailure, SavingFailureKind, SavingState};
 
 #[derive(Debug, thiserror::Error)]

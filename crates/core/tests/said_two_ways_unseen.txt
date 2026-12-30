@@ -1,0 +1,287 @@
+# The second set: longer sentences of the kind that stands in books and articles, for the same words
+# as said_two_ways.txt, which has their sounds. They were written before there was any rule, and the
+# rules were not made with a look at what comes out wrong here: this is the honest figure.
+
+= read
+reed: On Sundays the whole family would sit in the kitchen and *read* without saying a word.
+reed: The two of them *read* everything that comes through the door, from bills to seed catalogues.
+reed: Few politicians *read* the reports that are written for them.
+reed: You have to *read* between the lines with her.
+reed: "I don't *read* novels," said the banker, "but my wife does."
+reed: Scientists who *read* outside their own field tend to have better ideas.
+reed: He taught himself to *read* music at the age of fifty.
+reed: I *read* slowly, and I forget most of it by the next day.
+reed: *Read* it again, and tell me what you think.
+reed: Millions of people *read* his column every week.
+reed: Machines can now *read* handwriting better than most clerks.
+reed: If they *read* the small print, they will find the answer there.
+reed: Whenever I *read* that line, I think of my grandmother.
+reed: My brothers *read* comics and nothing else.
+red: The captain *read* the telegram, folded it, and put it in his pocket without a word.
+red: By the time the summer ended she had *read* every book in the house.
+red: On the train home I *read* the letter again and could not understand it.
+red: A poem was *read* at the grave by his eldest daughter.
+red: The inscription, barely legible now, *read* "To the fallen".
+red: Few of the people who signed it had actually *read* the treaty.
+red: They sat side by side and *read* the same page, and when she reached the end she waited for him.
+red: It was, she later wrote, the first novel she ever *read* in English.
+red: I *read* an article about it the other day.
+red: Her diaries, which nobody had *read* since the war, were in the attic.
+red: "We *read* about you in the papers," the old man told him.
+red: The judge *read* out the names one by one.
+red: Has he really not *read* any of it?
+red: Letters *read* by the censor were stamped in red.
+red: In 1963 they *read* the speech in every school in the country.
+red: He took off his glasses, wiped them, and *read* on.
+
+= lead
+leed: Small mistakes at the start can *lead* to large ones later.
+leed: The Greens hold a narrow *lead* in the latest poll.
+leed: It fell to the eldest daughter to *lead* the horse down the hill.
+leed: Ann Carter, the *lead* investigator, declined to comment.
+led: Romans sweetened their wine with a syrup boiled in *lead* pots.
+led: The roof had been stripped of its *lead* by thieves.
+led: Children who live near the smelter have too much *lead* in their blood.
+led: Church windows are made of coloured glass held together by strips of *lead*.
+led: Petrol no longer contains *lead*.
+
+= bow
+boh: With his *bow* across his back, the hunter climbed towards the ridge.
+boh: She rubbed rosin on the *bow* and began to play the cello part again.
+boh: The parcel was tied with string in a neat *bow*.
+bough: The butler answered with a slight *bow* and withdrew.
+bough: Water was coming in at the *bow*, and the pumps could not keep up.
+bough: When the applause would not stop, she came out for one more *bow*.
+bough: Visitors were expected to *bow* and to speak only when spoken to.
+
+= bass
+base: Underneath the melody a deep *bass* keeps time.
+base: His voice had dropped to a rich *bass* by the age of sixteen.
+base: He sold his drums and learned to play the double *bass*.
+bas: Anglers come from three states to fish for *bass* here.
+bas: The lake was stocked with perch and *bass* in the 1950s.
+
+= wound
+woond: The surgeon closed the *wound* with eleven stitches.
+woond: Salt was rubbed into an open *wound*.
+wownd: The procession *wound* slowly through the old town.
+wownd: She *wound* a scarf round her neck and went out.
+wownd: He *wound* down the window and asked for directions.
+
+= tear
+teer: Not a *tear* was shed when the old manager left.
+teer: A single *tear* rolled down his face.
+tare: Doctors found a *tear* in the wall of the artery.
+tare: The wind threatened to *tear* the tent from its ropes.
+tare: She hid the *tear* in her sleeve with a brooch.
+
+= tears
+teerz: By the end of the film half the audience was in *tears*.
+teerz: He laughed until the *tears* came.
+tarez: She opens the envelope and *tears* the cheque into small pieces.
+
+= wind
+winnd: There was no *wind*, and the smoke rose straight up from the chimneys.
+winnd: *Wind* and solar power now supply a third of it.
+wined: Remember to *wind* the old clock in the hall while we are away.
+wined: Steps cut into the rock *wind* down to the harbour.
+
+= live
+liv: Those who *live* by the river have learned to keep their furniture upstairs.
+liv: He wanted nothing more than to *live* quietly and be left alone.
+lyve: More than a million people watched the *live* broadcast.
+lyve: The soldiers trained with *live* ammunition.
+lyve: The concert was streamed *live* around the world.
+
+= lives
+livz: An old woman *lives* at the end of the lane.
+livz: What *lives* in the deepest part of the ocean is still largely unknown.
+lyvez: They spent most of their *lives* under the same roof.
+lyvez: The new law could cost *lives*, doctors warn.
+
+= close
+kloze: The mine will *close* for good in the autumn.
+kloze: She heard the gate *close* behind him.
+kloze: Towards the *close* of the century the town began to shrink.
+klohs: The village lies *close* to the border.
+klohs: Her sister sat *close* by and said nothing.
+klohs: It was the *closest* thing to a home he had.
+
+= row
+roh: *Row* upon row of white crosses covered the hill.
+roh: She won the title three years in a *row*.
+rau: The neighbours could hear them having a *row* through the wall.
+rau: He resigned after a *row* with the chairman.
+
+= sow
+soh: He tried to *sow* doubt in their minds.
+sau: The farmer's prize *sow* had escaped again.
+
+= dove
+duv: She released a *dove* from the balcony.
+dohv: The boys *dove* under the wave and came up laughing.
+
+= minute
+minnit: For a *minute* or two nobody moved.
+minnit: Every *minute* counts.
+mynewt: Under the lens you can see the *minute* hairs that cover the leaf.
+mynewt: The chance of that is *minute*.
+
+= content
+kontent: The iron *content* of the soil gives it its red colour.
+kontent: Half of the *content* on the site is written by its readers.
+kuntent: She was *content* to let the others do the talking.
+kuntent: They lived a simple and *content* life.
+
+= object
+obbject: He became an *object* of ridicule.
+ubject: Several neighbours *object* to the noise.
+ubject: "I *object*!" shouted the lawyer.
+
+= record
+rekkerd: There is no *record* of his birth.
+rekkerd: Last year the firm made a *record* profit.
+rikord: These notebooks *record* the weather of forty summers.
+rikord: She was the first to *record* the songs of the islanders.
+
+= present
+prezzent: In the *present* crisis nobody wants to hear that.
+prezzent: Three witnesses were *present* when it happened.
+prizent: Both studies *present* the same picture.
+prizent: She was invited to *present* her findings to the committee.
+
+= desert
+dezzert: Nothing grows in that part of the *desert*.
+dizzert: His courage did not *desert* him at the end.
+
+= refuse
+rifuze: Some landlords *refuse* to rent to students.
+reffuse: Rats fed on the *refuse* behind the market.
+
+= use
+yooz: The birds *use* mud and grass to build their nests.
+yoos: The *use* of the word has changed.
+yoos: It's no *use* pretending you didn't know.
+yoos: Land *use* in the valley has hardly changed since then.
+
+= used
+yoozd: Oils were *used* to soften the leather.
+yoozd: The firm *used* cheap steel and paid for it later.
+yoost: My grandfather *used* to say that rain on a Monday means luck.
+yoost: By then we had grown *used* to the silence.
+
+= excuse
+exkuze: His age does not *excuse* him.
+exkuse: Any *excuse* will do.
+
+= house
+howss: The *house* at the end of the road stood empty for years.
+howz: The old barracks now *house* a school.
+
+= separate
+sepprit: They arrived in *separate* cars.
+seprate: Two thousand miles *separate* the brothers.
+
+= estimate
+estimit: The builder gave us an *estimate* in writing.
+estimayt: Researchers *estimate* the age of the bones at nine thousand years.
+
+= produce
+produse: Both factories *produce* parts for tractors.
+prodduse: She sells her *produce* at the Saturday market.
+
+= project
+projekt: The housing *project* was never finished.
+prujekt: Analysts *project* that sales will double.
+
+= permit
+purmit: No building *permit* had ever been issued.
+permitt: Time does not *permit* a full account.
+
+= conduct
+kondukt: He was sent home for bad *conduct*.
+kundukt: They *conduct* interviews in six languages.
+
+= contract
+kontrakt: The *contract* runs until March.
+kuntrakt: The muscles *contract* and relax without our thinking about it.
+
+= perfect
+purfikt: The weather was *perfect* for sailing.
+perfekt: It took the brothers nine years to *perfect* their machine.
+
+= subject
+subbjikt: The *subject* never came up again.
+subjekt: The guards would *subject* newcomers to a long search.
+
+= suspect
+susspekt: Police have released a drawing of the *suspect*.
+suspekt: Historians *suspect* that the letter is a forgery.
+
+= rebel
+rebbl: *Rebel* forces have crossed the river.
+ribell: Sooner or later the provinces were bound to *rebel*.
+
+= progress
+proggress: The *progress* of the disease was slow.
+prugress: Talks continue to *progress*, both sides say.
+
+= attribute
+attribbyoot: Many *attribute* the change to better schools.
+
+= graduate
+grajuit: A recent *graduate* earns less than a plumber.
+grajuate: Fewer than half of them *graduate* on time.
+
+= moderate
+modderit: A *moderate* earthquake shook the coast on Sunday.
+
+= deliberate
+deliberit: The police called it a *deliberate* attack.
+
+= bases
+baysiz: Rebels attacked two military *bases* in the north.
+baysiz: He ran the *bases* with his arms in the air.
+bayseez: The theoretical *bases* of the method are described in the next chapter.
+
+= axes
+aksiz: Firefighters broke down the door with *axes*.
+akseez: The chart has time on one of its *axes* and price on the other.
+
+= resume
+rizoom: Flights are expected to *resume* on Thursday.
+rezzoomay: He lied about his degree on his *resume*.
+
+= Polish
+pollish: *Polish* the wood until you can see your face in it.
+pohlish: The *Polish* government has not replied.
+
+= Reading
+reeding: *Reading* aloud to children helps them learn.
+redding: She was born in *Reading* and studied in Leeds.
+
+= Nice
+nyse: *Nice* people do not talk like that.
+neess: The road from *Nice* to Monaco follows the coast.
+
+= Job
+johb: My aunt had the patience of *Job*.
+
+= aged
+ayjd: Two boys, *aged* nine and eleven, found the bag.
+ayjid: The *aged* king could no longer ride.
+
+= beloved
+biluvvid: He never went back to his *beloved* mountains.
+biluvd: The teacher was *beloved* of three generations.
+
+= blessed
+blest: The valley is *blessed* with rich soil.
+blessid: It was a *blessed* relief to sit down.
+
+= cursed
+kurst: She *cursed* herself for having believed him.
+
+= learned
+lurnd: They *learned* of his death from the radio.
+lurnid: The journal is read by a small and *learned* public.

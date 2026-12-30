@@ -426,9 +426,8 @@ impl Shared {
         let there_ms: u64 = lengths.iter().zip(&there).filter(|(_, there)| **there).map(|(ms, _)| ms).sum();
         let done_before = there.iter().filter(|there| **there).count();
 
-        let kept = self.parts.store.get();
-        let speaker =
-            Speaker::new(Keeping::new(job.engine.clone(), kept.clone()), &kept, &saving.voice, &job.stop);
+        let engine = Keeping::new(job.engine.clone(), self.parts.store.get());
+        let speaker = Speaker::new(engine, &saving.voice, &job.stop);
         let mut begun = 0;
         let mut told: Option<(usize, Instant)> = None;
         let finished = export.run(|chapter| book.sound(chapter, &speaker), &mut |progress| {

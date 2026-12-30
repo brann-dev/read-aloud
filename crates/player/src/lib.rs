@@ -123,6 +123,7 @@ enum Command {
     Load { text: TextId, lines: Vec<Line>, start: usize },
     Voice(String),
     Speed(Speed),
+    SayAnew(Box<dyn Fn(&str) -> bool + Send>),
     Play(Option<usize>),
     Pause,
     Sample { name: String, sound: Sound, begun: Sender<Result<(), Problem>> },
@@ -182,6 +183,12 @@ impl Player {
     /// heard is spoken again.
     pub fn set_speed(&self, speed: Speed) {
         self.send(Command::Speed(speed));
+    }
+
+    /// The engine says some sentences otherwise now, those of which `is_other` says so. If one of
+    /// them is heard or has been made ready, it takes effect as a new voice does.
+    pub fn say_anew(&self, is_other: impl Fn(&str) -> bool + Send + 'static) {
+        self.send(Command::SayAnew(Box::new(is_other)));
     }
 
     /// Plays from `sentence`, or carries on from where it was when none is given.
@@ -367,6 +374,14 @@ where
             Command::Speed(speed) => {
                 if speed != self.speed {
                     self.speed = speed;
+                    self.speak_anew();
+                }
+            }
+            Command::SayAnew(is_other) => {
+                let begun = self.narration.as_ref().and_then(Narration::begun);
+                let given = self.sounding.back().map(|sounding| sounding.sentence());
+                let made = begun.max(given).and_then(|last| self.texts.get(self.at..=last));
+                if made.is_some_and(|texts| texts.iter().any(|text| is_other(text))) {
                     self.speak_anew();
                 }
             }

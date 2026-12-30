@@ -37,3 +37,7 @@ strip = true
 # The pronunciation network is plain arithmetic: unoptimised, its tests take most of a minute.
 [profile.dev.package.readaloud-g2p-fallback]
 opt-level = 3
+
+# And so is the one that finds the kind of every word, which the tests of sounds run hundreds of times.
+[profile.dev.package.misaki-rs]
+opt-level = 3
