@@ -48,6 +48,16 @@ its last minute begins.
 `SpeechEngine` (`core::speech`) is the trait a second engine would implement. Nothing
 above it names Kokoro except the code that loads it.
 
+**Who speaks first.** There is one engine, and it says one sentence at a time. `core::turns` puts two
+others in front of it: `First`, which the player and the phones have, and `Patient`, for what is
+saved as files. A patient sentence begins only when nothing has been wanted by the others for a
+tenth of a second. One that has begun is given up in the middle, and spoken again later, when
+somebody presses Play or a phone asks for a piece (`Turns::give_way`), and whenever the player says
+that nothing is heard until the next sentence is there (`Status::Preparing`): ONNX Runtime ends a run
+between two steps when it is asked to (`speech::Stop`). An engine in front of another (`First`,
+`Patient`, `kept::Keeping`) has to pass on every method of the trait, one with a default of its own
+too.
+
 ## The library
 
 One file, `library.sqlite`, in the app's local data folder. A document has one or more

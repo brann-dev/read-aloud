@@ -5,6 +5,7 @@
 
 pub mod kokoro;
 mod speed;
+mod stop;
 
 use std::ops::Range;
 
@@ -14,6 +15,7 @@ use crate::loudness::{loudness, peak};
 use crate::runtime::RuntimeError;
 
 pub use speed::{NoSuchSpeed, Speed};
+pub use stop::Stop;
 
 /// A model that speaks.
 pub trait SpeechEngine: Send + Sync {
@@ -34,6 +36,30 @@ pub trait SpeechEngine: Send + Sync {
     /// and its silences are shorter or longer in the same measure. The words' times are those
     /// of the audio that is returned.
     fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError>;
+
+    /// The same, for a sentence that may have to be given up. When a stop is asked for, it ends
+    /// soon with [`SpeechError::Stopped`]; an engine that cannot do that finishes the sentence.
+    fn speak_until(
+        &self,
+        text: &str,
+        voice: &str,
+        speed: Speed,
+        stop: &Stop,
+    ) -> Result<Utterance, SpeechError> {
+        if stop.is_asked() { Err(SpeechError::Stopped) } else { self.speak(text, voice, speed) }
+    }
+}
+
+/// Speaks a whole sentence as [`SpeechEngine::speak`] does, but leaves off with
+/// [`SpeechError::Stopped`] when nobody wants it any more.
+pub fn speak_unless_stopped(
+    engine: &dyn SpeechEngine,
+    text: &str,
+    voice: &str,
+    speed: Speed,
+    stop: &Stop,
+) -> Result<Utterance, SpeechError> {
+    engine.speak_until(text, voice, speed, stop)
 }
 
 /// A voice of a speech engine.
@@ -198,6 +224,8 @@ pub enum SpeechError {
     Phonemes(String),
     #[error("the speech model failed: {0}")]
     Model(String),
+    #[error("it was stopped")]
+    Stopped,
     #[error(transparent)]
     Runtime(#[from] RuntimeError),
 }

@@ -12,16 +12,16 @@ mod voices;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use misaki_rs::Fallback;
-use ort::session::Session;
+use ort::session::{RunOptions, Session};
 use ort::value::Tensor;
 
 use self::phonemes::{Phonemized, Phonemizer};
 use self::voices::{STYLE_WIDTH, VoicePack};
 use crate::runtime::OnnxRuntime;
-use crate::speech::{Accent, Speaker, SpeechEngine, SpeechError, Speed, Utterance, Voice, WordTiming};
+use crate::speech::{Accent, Speaker, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, WordTiming};
 
 /// The silence kept around a sentence, and where a long sentence was spoken in two parts.
 /// Two sentences in a row are then 0.4 s apart. These are at normal speed.
@@ -129,7 +129,7 @@ impl Kokoro {
         }
 
         Ok(Self {
-            id: format!("kokoro-82m-v1.0-{}", model_kind(&files.model)),
+            id: id(&files.model),
             session: Mutex::new(session),
             phonemizer: Mutex::new(Phonemizer::new(fallbacks.american, fallbacks.british)?),
             voices,
@@ -145,8 +145,14 @@ impl Kokoro {
     }
 
     /// The audio, and how many frames of it each token has, the padding token at each end
-    /// included.
-    fn run(&self, tokens: &[i64], style: &[f32], speed: Speed) -> Result<(Vec<f32>, Vec<f32>), SpeechError> {
+    /// included. A stop ends it between two steps of the model.
+    fn run(
+        &self,
+        tokens: &[i64],
+        style: &[f32],
+        speed: Speed,
+        stop: &Stop,
+    ) -> Result<(Vec<f32>, Vec<f32>), SpeechError> {
         let failed = |error: ort::Error| SpeechError::Model(error.to_string());
         let mut padded = Vec::with_capacity(tokens.len() + 2);
         padded.push(0);
@@ -156,10 +162,16 @@ impl Kokoro {
         let style = Tensor::from_array(([1, STYLE_WIDTH], style.to_vec())).map_err(failed)?;
         let speed = Tensor::from_array(([1], vec![speed.factor() as f32])).map_err(failed)?;
 
+        let options = Arc::new(RunOptions::new().map_err(failed)?);
+        let ending = options.clone();
+        // If it cannot be ended, it goes on to its end.
+        let end = move || drop(ending.terminate());
         let mut session = self.session.lock().map_err(|_| poisoned())?;
-        let outputs = session
-            .run(ort::inputs!["input_ids" => input_ids, "style" => style, "speed" => speed])
-            .map_err(failed)?;
+        let inputs = ort::inputs!["input_ids" => input_ids, "style" => style, "speed" => speed];
+        let outputs = stop
+            .during(end, || session.run_with_options(inputs, &*options))
+            .ok_or(SpeechError::Stopped)?
+            .map_err(|error| if stop.is_asked() { SpeechError::Stopped } else { failed(error) })?;
         let (_, waveform) = outputs["waveform"].try_extract_tensor::<f32>().map_err(failed)?;
         let (_, durations) = outputs["durations"].try_extract_tensor::<f32>().map_err(failed)?;
         Ok((waveform.to_vec(), durations.iter().copied().map(timing::frames).collect()))
@@ -180,6 +192,16 @@ impl SpeechEngine for Kokoro {
     }
 
     fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
+        self.speak_until(text, voice, speed, &Stop::default())
+    }
+
+    fn speak_until(
+        &self,
+        text: &str,
+        voice: &str,
+        speed: Speed,
+        stop: &Stop,
+    ) -> Result<Utterance, SpeechError> {
         let unknown = || SpeechError::UnknownVoice(voice.to_string());
         let pack = self.packs.get(voice).ok_or_else(unknown)?;
         let accent = self.voices.iter().find(|known| known.id == voice).ok_or_else(unknown)?.accent;
@@ -197,7 +219,7 @@ impl SpeechEngine for Kokoro {
         let pieces = phonemes::pieces(&spoken);
         for (number, piece) in pieces.iter().enumerate() {
             let tokens = &spoken.tokens[piece.clone()];
-            let (samples, durations) = self.run(tokens, pack.style(tokens.len()), speed)?;
+            let (samples, durations) = self.run(tokens, pack.style(tokens.len()), speed, stop)?;
             let words: Vec<_> = spoken.words.iter().filter(|word| inside(&word.tokens, piece)).collect();
             let spans: Vec<Range<usize>> = words
                 .iter()
@@ -242,6 +264,11 @@ fn inside(word: &Range<usize>, piece: &Range<usize>) -> bool {
 
 fn poisoned() -> SpeechError {
     SpeechError::Model("an earlier sentence ended in a crash, and the model was left unusable".to_string())
+}
+
+/// What the engine with this model calls itself: to be known before it has been opened too.
+pub fn id(model: &Path) -> String {
+    format!("kokoro-82m-v1.0-{}", model_kind(model))
 }
 
 /// `q8` for the 8-bit model file, `f32` for the full one: part of the engine's id, since

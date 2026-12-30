@@ -1,0 +1,454 @@
+//! Who speaks first, where one engine serves what somebody is listening to and what can wait,
+//! such as a book that is being written to files.
+//!
+//! [`First`] and [`Patient`] are the same engine with other manners. A patient sentence is begun
+//! only when nothing is wanted by those who come first, and when one of them hears nothing until
+//! the next sentence is there ([`Turns::awaited`]), a patient sentence that has been begun is
+//! given up and spoken again later: a long one can take a slow computer several seconds.
+
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use crate::pace::Pace;
+use crate::speech::{SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice};
+
+/// Whoever comes first asks for one sentence right after the other until there are enough. In
+/// between nothing is wanted for a moment, which is no time to begin a long sentence.
+const NOTHING_FOR: Duration = Duration::from_millis(100);
+
+#[derive(Default)]
+pub struct Turns {
+    state: Mutex<State>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct State {
+    /// Sentences that come first and are not done.
+    first: usize,
+    /// When the last of them was done, or somebody has asked for one.
+    last_done: Option<Instant>,
+    /// Somebody hears nothing until the next sentence is there.
+    awaited: bool,
+    /// Ends the patient sentence that is being spoken.
+    patient: Option<Arc<Stop>>,
+    pace: Pace,
+}
+
+impl Turns {
+    /// Whether somebody hears nothing now, and waits for a sentence. Nothing patient is spoken
+    /// meanwhile.
+    pub fn awaited(&self, awaited: bool) {
+        let patient = {
+            let mut state = self.state();
+            state.awaited = awaited;
+            if awaited { state.patient.clone() } else { None }
+        };
+        match patient {
+            Some(sentence) => sentence.ask(),
+            None => self.changed.notify_all(),
+        }
+    }
+
+    /// Somebody has asked to hear something, and it will be wanted in a moment: a patient sentence
+    /// is given up. Before whoever plays it can say so with [`awaited`](Self::awaited), it may have
+    /// to wait for a sentence of its own that stands behind the patient one.
+    pub fn give_way(&self) {
+        let patient = {
+            let mut state = self.state();
+            state.last_done = Some(Instant::now());
+            state.patient.clone()
+        };
+        if let Some(sentence) = patient {
+            sentence.ask();
+        }
+    }
+
+    /// How fast this computer speaks, by all that was spoken in turns.
+    pub fn pace(&self) -> Pace {
+        self.state().pace
+    }
+
+    fn note(&self, utterance: &Utterance, begun: Instant) {
+        let took_ms = u64::try_from(begun.elapsed().as_millis()).unwrap_or(u64::MAX);
+        self.state().pace.note(utterance.duration_ms().into(), took_ms);
+    }
+
+    /// Waits until a patient sentence may be spoken, and returns what ends it.
+    fn wait_for_turn(&self, stop: &Stop) -> Result<Arc<Stop>, SpeechError> {
+        let mut state = self.state();
+        loop {
+            if stop.is_asked() {
+                return Err(SpeechError::Stopped);
+            }
+            let since = state.last_done.map_or(NOTHING_FOR, |done| done.elapsed());
+            if state.first > 0 || state.awaited {
+                state = self.changed.wait(state).unwrap_or_else(PoisonError::into_inner);
+            } else if since < NOTHING_FOR {
+                state = match self.changed.wait_timeout(state, NOTHING_FOR - since) {
+                    Ok((state, _)) => state,
+                    Err(poisoned) => poisoned.into_inner().0,
+                };
+            } else {
+                let sentence = Arc::<Stop>::default();
+                state.patient = Some(sentence.clone());
+                return Ok(sentence);
+            }
+        }
+    }
+
+    /// Has whoever waits look again. Not between their last look and their waiting, when they
+    /// would not notice: they hold the lock then.
+    fn wake(&self) {
+        drop(self.state());
+        self.changed.notify_all();
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A sentence that comes first, for as long as this lives.
+struct Ahead<'a>(&'a Turns);
+
+impl<'a> Ahead<'a> {
+    fn of(turns: &'a Turns) -> Self {
+        turns.state().first += 1;
+        Self(turns)
+    }
+}
+
+impl Drop for Ahead<'_> {
+    fn drop(&mut self) {
+        let mut state = self.0.state();
+        state.first -= 1;
+        state.last_done = Some(Instant::now());
+        drop(state);
+        self.0.changed.notify_all();
+    }
+}
+
+/// A patient sentence that is being spoken, for as long as this lives.
+struct Begun<'a>(&'a Turns);
+
+impl Drop for Begun<'_> {
+    fn drop(&mut self) {
+        self.0.state().patient = None;
+    }
+}
+
+/// The engine for what somebody listens to.
+pub struct First {
+    engine: Arc<dyn SpeechEngine>,
+    turns: Arc<Turns>,
+}
+
+impl First {
+    pub fn new(engine: Arc<dyn SpeechEngine>, turns: Arc<Turns>) -> Self {
+        Self { engine, turns }
+    }
+}
+
+impl SpeechEngine for First {
+    fn id(&self) -> &str {
+        self.engine.id()
+    }
+
+    fn sample_rate(&self) -> u32 {
+        self.engine.sample_rate()
+    }
+
+    fn voices(&self) -> &[Voice] {
+        self.engine.voices()
+    }
+
+    fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
+        self.speak_until(text, voice, speed, &Stop::default())
+    }
+
+    fn speak_until(
+        &self,
+        text: &str,
+        voice: &str,
+        speed: Speed,
+        stop: &Stop,
+    ) -> Result<Utterance, SpeechError> {
+        let _ahead = Ahead::of(&self.turns);
+        // With a patient sentence before it, how long it takes says nothing about the computer.
+        let alone = self.turns.state().patient.is_none();
+        let begun = Instant::now();
+        let utterance = self.engine.speak_until(text, voice, speed, stop)?;
+        if alone {
+            self.turns.note(&utterance, begun);
+        }
+        Ok(utterance)
+    }
+}
+
+/// The engine for what can wait.
+pub struct Patient {
+    engine: Arc<dyn SpeechEngine>,
+    turns: Arc<Turns>,
+}
+
+impl Patient {
+    pub fn new(engine: Arc<dyn SpeechEngine>, turns: Arc<Turns>) -> Self {
+        Self { engine, turns }
+    }
+}
+
+impl SpeechEngine for Patient {
+    fn id(&self) -> &str {
+        self.engine.id()
+    }
+
+    fn sample_rate(&self) -> u32 {
+        self.engine.sample_rate()
+    }
+
+    fn voices(&self) -> &[Voice] {
+        self.engine.voices()
+    }
+
+    fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
+        self.speak_until(text, voice, speed, &Stop::default())
+    }
+
+    fn speak_until(
+        &self,
+        text: &str,
+        voice: &str,
+        speed: Speed,
+        stop: &Stop,
+    ) -> Result<Utterance, SpeechError> {
+        loop {
+            // Whoever stops it may do so while it waits.
+            let turns = self.turns.clone();
+            let turn = stop.during(move || turns.wake(), || self.turns.wait_for_turn(stop));
+            let sentence = turn.ok_or(SpeechError::Stopped)??;
+            let _begun = Begun(&self.turns);
+            let begun = Instant::now();
+            let end = sentence.clone();
+            let speak = || self.engine.speak_until(text, voice, speed, &sentence);
+            match stop.during(move || end.ask(), speak).ok_or(SpeechError::Stopped)? {
+                // It has given way, and is spoken from its beginning when its turn has come again.
+                Err(SpeechError::Stopped) if !stop.is_asked() => {}
+                Ok(utterance) => {
+                    self.turns.note(&utterance, begun);
+                    return Ok(utterance);
+                }
+                refused => return refused,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Speaks for as long as it is let: every sentence waits for a word from the test.
+    #[derive(Default)]
+    struct Slow {
+        state: Mutex<Spoken>,
+        changed: Condvar,
+    }
+
+    #[derive(Default)]
+    struct Spoken {
+        /// What was begun, in its order.
+        begun: Vec<String>,
+        given_up: Vec<String>,
+        /// How many sentences may end.
+        let_go: usize,
+    }
+
+    const PATIENCE: Duration = Duration::from_secs(20);
+
+    impl Slow {
+        fn let_go(&self) {
+            self.state.lock().unwrap().let_go += 1;
+            self.changed.notify_all();
+        }
+
+        fn until(&self, there: impl Fn(&Spoken) -> bool) {
+            let state = self.state.lock().unwrap();
+            let (_state, late) =
+                self.changed.wait_timeout_while(state, PATIENCE, |state| !there(state)).unwrap();
+            assert!(!late.timed_out(), "it never came");
+        }
+
+        fn begun(&self) -> Vec<String> {
+            self.state.lock().unwrap().begun.clone()
+        }
+
+        fn given_up(&self) -> Vec<String> {
+            self.state.lock().unwrap().given_up.clone()
+        }
+    }
+
+    impl SpeechEngine for Arc<Slow> {
+        fn id(&self) -> &str {
+            "slow"
+        }
+        fn sample_rate(&self) -> u32 {
+            1000
+        }
+        fn voices(&self) -> &[Voice] {
+            &[]
+        }
+        fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
+            self.speak_until(text, voice, speed, &Stop::default())
+        }
+        fn speak_until(
+            &self,
+            text: &str,
+            _voice: &str,
+            _speed: Speed,
+            stop: &Stop,
+        ) -> Result<Utterance, SpeechError> {
+            let waking = self.clone();
+            let end = move || {
+                drop(waking.state.lock().unwrap());
+                waking.changed.notify_all();
+            };
+            let work = || {
+                let mut state = self.state.lock().unwrap();
+                state.begun.push(text.to_string());
+                self.changed.notify_all();
+                state = self.changed.wait_while(state, |now| now.let_go == 0 && !stop.is_asked()).unwrap();
+                if stop.is_asked() {
+                    state.given_up.push(text.to_string());
+                    self.changed.notify_all();
+                    return Err(SpeechError::Stopped);
+                }
+                state.let_go -= 1;
+                Ok(())
+            };
+            stop.during(end, work).ok_or(SpeechError::Stopped)??;
+            Ok(Utterance {
+                samples: vec![0.0; 10_000],
+                sample_rate: 1000,
+                words: Vec::new(),
+                skipped: Vec::new(),
+            })
+        }
+    }
+
+    struct Stage {
+        engine: Arc<Slow>,
+        turns: Arc<Turns>,
+        first: Arc<First>,
+        patient: Arc<Patient>,
+    }
+
+    fn stage() -> Stage {
+        let engine = Arc::new(Slow::default());
+        let turns = Arc::new(Turns::default());
+        let first = Arc::new(First::new(Arc::new(engine.clone()), turns.clone()));
+        let patient = Arc::new(Patient::new(Arc::new(engine.clone()), turns.clone()));
+        Stage { engine, turns, first, patient }
+    }
+
+    type Speaking = std::thread::JoinHandle<Result<Utterance, SpeechError>>;
+
+    fn speak(engine: Arc<impl SpeechEngine + 'static>, text: &'static str, stop: &Arc<Stop>) -> Speaking {
+        let stop = stop.clone();
+        std::thread::spawn(move || engine.speak_until(text, "v", Speed::NORMAL, &stop))
+    }
+
+    #[test]
+    fn what_can_wait_is_spoken_when_nothing_else_is_wanted() {
+        let Stage { engine, patient, turns, .. } = stage();
+        let speaking = speak(patient, "patient", &Arc::default());
+        engine.let_go();
+        assert_eq!(speaking.join().unwrap().unwrap().duration_ms(), 10_000);
+        assert!(turns.pace().time_for(1000).is_some(), "it was noted how long that took");
+    }
+
+    #[test]
+    fn it_is_not_begun_while_somebody_who_comes_first_has_a_sentence_spoken() {
+        let Stage { engine, first, patient, .. } = stage();
+        let one = speak(first.clone(), "first 1", &Arc::default());
+        engine.until(|state| state.begun.len() == 1);
+        let waiting = speak(patient, "patient", &Arc::default());
+        std::thread::sleep(2 * NOTHING_FOR);
+        assert_eq!(engine.begun(), ["first 1"]);
+        engine.let_go();
+        one.join().unwrap().unwrap();
+        // The next one of theirs comes at once, and before it.
+        let two = speak(first, "first 2", &Arc::default());
+        engine.until(|state| state.begun.len() == 2);
+        assert_eq!(engine.begun(), ["first 1", "first 2"]);
+        engine.let_go();
+        two.join().unwrap().unwrap();
+        engine.let_go();
+        waiting.join().unwrap().unwrap();
+        assert_eq!(engine.begun(), ["first 1", "first 2", "patient"]);
+    }
+
+    #[test]
+    fn it_is_given_up_when_somebody_hears_nothing_and_spoken_again_afterwards() {
+        let Stage { engine, turns, first, patient } = stage();
+        let waiting = speak(patient, "patient", &Arc::default());
+        engine.until(|state| state.begun.len() == 1);
+        turns.awaited(true);
+        engine.until(|state| state.given_up.len() == 1);
+        let heard = speak(first, "first", &Arc::default());
+        engine.until(|state| state.begun.len() == 2);
+        engine.let_go();
+        heard.join().unwrap().unwrap();
+        std::thread::sleep(2 * NOTHING_FOR);
+        assert_eq!(engine.begun(), ["patient", "first"], "somebody still waits");
+        turns.awaited(false);
+        engine.let_go();
+        waiting.join().unwrap().unwrap();
+        assert_eq!(engine.begun(), ["patient", "first", "patient"]);
+    }
+
+    #[test]
+    fn it_is_given_up_at_once_when_something_is_asked_for_and_begun_again_when_nothing_comes() {
+        let Stage { engine, turns, patient, .. } = stage();
+        let waiting = speak(patient, "patient", &Arc::default());
+        engine.until(|state| state.begun.len() == 1);
+        turns.give_way();
+        engine.until(|state| state.given_up.len() == 1);
+        engine.until(|state| state.begun.len() == 2);
+        engine.let_go();
+        waiting.join().unwrap().unwrap();
+        turns.give_way();
+    }
+
+    #[test]
+    fn a_sentence_that_is_only_made_ahead_does_not_end_it() {
+        let Stage { engine, first, patient, .. } = stage();
+        let waiting = speak(patient, "patient", &Arc::default());
+        engine.until(|state| state.begun.len() == 1);
+        let ahead = speak(first, "first", &Arc::default());
+        engine.until(|state| state.begun.len() == 2);
+        engine.let_go();
+        engine.let_go();
+        waiting.join().unwrap().unwrap();
+        ahead.join().unwrap().unwrap();
+        assert!(engine.given_up().is_empty());
+    }
+
+    #[test]
+    fn whoever_asked_for_it_can_stop_it_while_it_waits_and_while_it_is_spoken() {
+        let Stage { engine, turns, patient, .. } = stage();
+        let stop = Arc::<Stop>::default();
+        let speaking = speak(patient.clone(), "patient", &stop);
+        engine.until(|state| state.begun.len() == 1);
+        stop.ask();
+        assert!(matches!(speaking.join().unwrap(), Err(SpeechError::Stopped)));
+
+        turns.awaited(true);
+        let stop = Arc::<Stop>::default();
+        let waiting = speak(patient, "waiting", &stop);
+        std::thread::sleep(Duration::from_millis(30));
+        stop.ask();
+        assert!(matches!(waiting.join().unwrap(), Err(SpeechError::Stopped)));
+        assert_eq!(engine.begun(), ["patient"]);
+    }
+}

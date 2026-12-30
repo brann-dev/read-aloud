@@ -20,7 +20,7 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::speech::{SpeechEngine, SpeechError, Speed, Utterance, Voice, WordTiming};
+use crate::speech::{SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, WordTiming};
 use crate::wav::FULL_SCALE;
 
 /// What a sentence's file is found by.
@@ -268,11 +268,21 @@ impl SpeechEngine for Keeping {
     }
 
     fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
+        self.speak_until(text, voice, speed, &Stop::default())
+    }
+
+    fn speak_until(
+        &self,
+        text: &str,
+        voice: &str,
+        speed: Speed,
+        stop: &Stop,
+    ) -> Result<Utterance, SpeechError> {
         let key = Key::new(self.engine.id(), voice, speed, text);
         if let Some(utterance) = self.kept.get(key) {
             return Ok(utterance);
         }
-        let utterance = self.engine.speak(text, voice, speed)?;
+        let utterance = self.engine.speak_until(text, voice, speed, stop)?;
         // A full disk is no reason not to say it.
         let _ = self.kept.put(key, &utterance);
         Ok(utterance)
@@ -466,6 +476,19 @@ mod tests {
             assert!(engine.speak("fail", "a", Speed::NORMAL).is_err());
         }
         assert_eq!(fake.spoken.load(Ordering::SeqCst), 5, "a failure is not kept");
+    }
+
+    #[test]
+    fn a_stop_ends_what_has_to_be_spoken_and_not_what_is_there() {
+        let folder = Folder::new("stop");
+        let engine = Keeping::new(Arc::new(Fake::default()), Arc::new(Kept::open(&folder.0, LARGE)));
+        engine.speak("One.", "a", Speed::NORMAL).unwrap();
+        let stop = Stop::default();
+        stop.ask();
+        let again = engine.speak_until("One.", "a", Speed::NORMAL, &stop);
+        assert_eq!(again.unwrap(), utterance());
+        let other = engine.speak_until("Two.", "a", Speed::NORMAL, &stop);
+        assert!(matches!(other, Err(SpeechError::Stopped)));
     }
 
     #[test]

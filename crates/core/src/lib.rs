@@ -7,6 +7,8 @@
 //! - [`runtime`] loads ONNX Runtime from the library file shipped with the app.
 //! - [`narrate`] prepares sentences ahead of the listener.
 //! - [`kept`] keeps sentences that were spoken, to be heard again.
+//! - [`turns`] has what somebody listens to spoken before what can wait, and [`pace`] tells how
+//!   long the rest will take.
 //! - [`loudness`] measures how loud speech sounds.
 //! - [`wav`] reads and writes sound files.
 //!
@@ -17,7 +19,9 @@ pub mod kept;
 pub mod loudness;
 pub mod models;
 pub mod narrate;
+pub mod pace;
 pub mod runtime;
 pub mod speech;
 pub mod text;
+pub mod turns;
 pub mod wav;
