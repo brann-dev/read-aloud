@@ -32,7 +32,7 @@ licences (651 packages on 2026-12-29), and CI runs it.
 | `hayro-interpret` 0.10, with its fonts and without its character maps | The letters on a PDF's page and where each stands; lines, columns and paragraphs are put together here. The crate forbids `unsafe` in itself. Its stand-ins for the 14 standard fonts are PDFium's (BSD-3-Clause, 240 KB). | MIT OR Apache-2.0 | all three | `pdf-extract`, `pdf_oxide`, `unpdf`, `pdf-inspector`, `oxidize-pdf`: all give text, but with the labels of drawings, notes and page heads in it, and without the places needed to take them out. PDFium: a library file of its own for each system. MuPDF is AGPL-3.0. |
 | `flate2`, `zlib-rs` | Measures what a PDF's parts unpack to before they are. Already here through Tauri. | MIT OR Apache-2.0; Zlib | all three | |
 | `encoding_rs` | Files and pages that are not UTF-8. | (Apache-2.0 OR MIT) AND BSD-3-Clause | all three | Guessing the encoding as well (`chardetng`): what is not marked is taken for Windows-1252, and the voices read English. |
-| `unicode-normalization`, `url`, `percent-encoding` | Accents in one piece; addresses. Already here through others. | MIT OR Apache-2.0 (the first also Unicode-3.0) | all three | |
+| `unicode-normalization`, `url`, `percent-encoding` | Accents in one piece; addresses; a file's name on its way from the page. Already here through others. | MIT OR Apache-2.0 (the first also Unicode-3.0) | all three | |
 | `tauri` 2 | The window, on the system's web view. | Apache-2.0 OR MIT | all three | The brief's choice. |
 | `serde`, `serde_json`, `thiserror` | JSON, error types. | MIT OR Apache-2.0 | all three | |
 
