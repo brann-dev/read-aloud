@@ -730,6 +730,20 @@ fn when_the_card_goes_away_the_standard_one_reads_on_at_that_sentence_and_the_pe
 }
 
 #[test]
+fn while_a_card_does_the_work_it_is_found_out_all_the_same_how_fast_the_processor_is() {
+    let folder = Folder::new("quality-card-and-processor");
+    put(&folder, "better/voice.bin", FILE);
+    let desk = desk_on_a_card(&folder, || a_card(8192));
+    desk.session.choose_quality(BETTER).unwrap();
+    desk.until_using(BETTER);
+    desk.session.try_quality();
+    let fit = |level: usize| desk.session.quality().levels[level].keeps_up;
+    desk.wait("the trials", |_| fit(0).is_some() && fit(1).is_some());
+    assert_eq!((fit(0).map(|fit| fit.measured), fit(1).map(|fit| fit.measured)), (Some(true), Some(true)));
+    assert_eq!((desk.session.quality().using, desk.given()), (BETTER, 0), "nothing is heard of it");
+}
+
+#[test]
 fn whoever_has_a_card_that_is_too_slow_is_offered_the_standard_one() {
     let folder = Folder::new("quality-card-slow");
     put(&folder, "better/voice.bin", FILE);

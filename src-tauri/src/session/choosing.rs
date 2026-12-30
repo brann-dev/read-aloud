@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use readaloud_core::levels::{News, STANDARD};
+use readaloud_core::levels::{Needs, News, STANDARD};
 use readaloud_core::speech::{SpeechEngine, SpeechError, Speed, Stop};
 use readaloud_core::turns::Patient;
 
@@ -167,9 +167,17 @@ impl Session {
         let _ = std::thread::Builder::new().name("cards".to_string()).spawn(move || {
             session.quality.look_for_cards();
         });
-        let using = self.quality.using().id;
-        let is_known = || self.quality.share(using).is_some_and(|share| share.measured);
-        if is_known() {
+        let using = self.quality.using();
+        let is_measured = |id| self.quality.share(id).is_some_and(|share| share.measured);
+        let mut untried: Vec<&'static str> = Vec::new();
+        if !is_measured(using.id) {
+            untried.push(using.id);
+        }
+        // How fast a graphics card is says nothing of the sets that the processor speaks.
+        if matches!(using.needs, Needs::Card { .. }) && self.quality.share(STANDARD).is_none() {
+            untried.push(STANDARD);
+        }
+        if untried.is_empty() {
             // The window may have been told before that was.
             return self.quality.say_again();
         }
@@ -178,18 +186,27 @@ impl Session {
         }
         let session = self.clone();
         let begun = std::thread::Builder::new().name("trying".to_string()).spawn(move || {
-            if let Ok(engine) = session.quality.engine(using) {
-                let engine = Patient::new(engine, session.turns.clone());
-                let voice = session.voice();
-                for sentence in TRIAL {
-                    let _ = engine.speak(sentence, &voice, Speed::NORMAL);
-                }
+            for id in untried {
+                session.try_out(id);
+                session.quality.say_again();
             }
             session.trying.store(false, Ordering::SeqCst);
-            session.quality.say_again();
         });
         if begun.is_err() {
             self.trying.store(false, Ordering::SeqCst);
+        }
+    }
+
+    fn try_out(&self, id: &'static str) {
+        let (Ok(level), Ok(engine)) = (self.quality.level(id), self.quality.engine(id)) else { return };
+        let engine = Patient::new(engine, self.turns.clone());
+        let voice = self.quality.voice_in(level);
+        for sentence in TRIAL {
+            let _ = engine.speak(sentence, &voice, Speed::NORMAL);
+        }
+        drop(engine);
+        if self.quality.using().id != id {
+            self.quality.let_go(id);
         }
     }
 

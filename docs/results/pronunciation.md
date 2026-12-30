@@ -82,3 +82,6 @@ Worse in both: "Goethe", "Keynes", "Nicole", "Trollope".
 **Straight quotation marks** are said by Ming now and then: `"Well," she said` was "Melon, she said" in all four voices,
 in every try. With the marks that books are printed with it is "Well" again, in George's mouth nearly "Will"; 13 other
 sentences with speech in them are right with either. So it is handed those (`feeding::said`).
+
+**"Hear it"**, a word alone, was tried with ten spellings and four voices: most are said as they are written. Audiobook
+says the letters of "WY-uht" one by one.

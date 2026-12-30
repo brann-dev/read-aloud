@@ -326,6 +326,8 @@ app  -- crates/voices (OnCard, Speaker) --  pipes  -- crates/helper (read-aloud-
   seconds, given with its words. These recordings are in the program (`crates/voices/data/voices`, whose README says
   how each was made); they are nobody's voice.
 - **Which card** (`voices::cards`): the one with the most memory of its own. `READALOUD_VOICES_CARD=N` names another.
+- **What a driver keeps for the next start** is in a folder for each set (Linux; elsewhere the system sees to it). In one
+  folder for both, NVIDIA's lost what was added by the second of two helpers.
 - **The card's memory** is only held while it is needed. The helper is started for the first sentence, and ends when
   another set is chosen or nothing was made for ten minutes. Before it opens a voice file it looks whether there is
   room for it; where a game has it, it is not tried. If another set of ours has it, which something is being saved

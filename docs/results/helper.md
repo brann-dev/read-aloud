@@ -36,12 +36,18 @@ novels, 5,172 words, and a harder one of 2,709 words with long sentences and Fre
 | --- | --- | --- |
 | First sound for somebody who presses Play, the middle one and the slowest of 24 | 0.79 and 0.92 s | 0.83 and 0.97 s |
 | Work for a second of speech | 0.38 s | 0.20 to 0.26 s |
+| Ready after it was chosen, the first time on a computer and later | 11 s, 1.9 s | 16 s, 3.5 s |
 | Of the cuts between two sentences, inside the pause | 23 of 24, and the other 15 ms from it | 56 of 58, the others at most 30 and 85 ms from it |
 | The pause itself, the middle one | 0.41 s | 0.59 s |
 
 The cuts were held against another aligner's words (Qwen3's, which goes in steps of 80 ms) and against what is quiet in
 the sound. No word was cut in two. Most sentences of Audiobook need no cut: 139 sentences were said in 115 runs, those
 of Characters 91 in 33.
+
+**The card's memory** was back within two seconds after another set was chosen, and at once when the app was closed. After
+ten minutes without reading it was back too, and a phone that asked then had its first 22 seconds of sound 8 seconds
+later. With the program ended by hand in the middle of a book, the reading went on; ended three times in a row,
+Standard read on at the same sentence.
 
 ### Words that are left out
 

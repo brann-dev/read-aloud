@@ -109,7 +109,9 @@ fn level(
                 helper: parts.helper.clone(),
                 library: parts.library.clone(),
                 voices: given.files.join(name),
-                driver_cache: parts.drivers.clone(),
+                // Two helpers that run at the same time do not share one: NVIDIA's driver writes what the second
+                // of them adds where it does not look for it later, and the next start is as slow as the first.
+                driver_cache: parts.drivers.as_ref().map(|drivers| drivers.join(name)),
             };
             let (own, news) = (given.own_words.clone(), given.news.clone());
             let opened = OnCard::new(set.clone(), program, own, news, &neighbours, REST_AFTER)?;
