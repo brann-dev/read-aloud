@@ -42,11 +42,11 @@ jobs:
       # The library depends on these files and on nothing else, so it is built once for each of their states.
       - name: The voice library (kept between runs)
         id: library
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src-tauri/resources/voice-library
           key: voice-library-${{ matrix.name }}-${{ env.VULKAN }}-${{ hashFiles('scripts/build-voices.mjs', 'scripts/voice-library/*') }}
-      # Khronos' headers, the compiler for the cards' programs, and what a program is linked with.
+      # Khronos' headers and the compiler for the cards' programs.
       - name: Vulkan SDK (Linux)
         if: runner.os == 'Linux' && steps.library.outputs.cache-hit != 'true'
         run: |
@@ -56,6 +56,8 @@ jobs:
           mkdir "$RUNNER_TEMP/vulkan"
           tar -xJf "$file" -C "$RUNNER_TEMP/vulkan" --strip-components=1 "$VULKAN/x86_64"
           echo "VULKAN_SDK=$RUNNER_TEMP/vulkan/x86_64" >> "$GITHUB_ENV"
+          # The SDK has no libvulkan.so to link with: that is the system's, on every computer as well.
+          sudo apt-get update -q && sudo apt-get install -y -q libvulkan-dev
       - name: Vulkan SDK (Windows)
         if: runner.os == 'Windows' && steps.library.outputs.cache-hit != 'true'
         shell: pwsh
@@ -76,6 +78,13 @@ jobs:
         run: |
           cmake --version
           node scripts/build-voices.mjs
+      # At once, so that a test that fails does not cost the library as well.
+      - name: Keep the voice library
+        if: steps.library.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src-tauri/resources/voice-library
+          key: ${{ steps.library.outputs.cache-primary-key }}
       - name: What is in it
         run: ls -l src-tauri/resources/voice-library && cat src-tauri/resources/voice-library/VERSION
 
@@ -85,6 +94,7 @@ jobs:
         with:
           key: helper-${{ matrix.name }}
       - name: Linter and tests, without the engine and with it
+        timeout-minutes: 20
         run: |
           cargo clippy -p readaloud-helper -p readaloud-voices --all-targets -- -D warnings
           cargo clippy -p readaloud-helper --all-targets --features engine -- -D warnings
@@ -118,8 +128,11 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           otool -L target/release/read-aloud-voices src-tauri/resources/voice-library/*.dylib
-          vtool -show-build src-tauri/resources/voice-library/*.dylib target/release/read-aloud-voices | grep -E 'minos|sdk'
-          codesign --display --verbose=2 src-tauri/resources/voice-library/*.dylib target/release/read-aloud-voices 2>&1 | grep -E 'Executable|Signature|flags'
+          for file in src-tauri/resources/voice-library/*.dylib target/release/read-aloud-voices; do
+            echo "$file:"
+            vtool -show-build "$file" | grep -E 'minos|sdk'
+            codesign --display --verbose=2 "$file" 2>&1 | grep -E 'Signature|flags'
+          done
       - name: What the files need (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

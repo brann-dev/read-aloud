@@ -14,8 +14,10 @@ use crate::EngineKind;
 pub struct KnownFile {
     pub engine: EngineKind,
     pub asset: Asset,
-    /// Memory that is needed on the card, for the voice file and the work, in MB: the most that was seen,
-    /// and a little more.
+    /// Memory that is needed on the card, for the voice file and the work, in the MB that a [`Card`] tells
+    /// (1,048,576 bytes): the most that was seen over some ten minutes of speech, and a little more.
+    ///
+    /// [`Card`]: crate::Card
     pub card_mb: u64,
 }
 
@@ -27,7 +29,7 @@ pub fn ming() -> KnownFile {
         "ming-3.0-tts-0.5b-q8_0.gguf",
         "fcf2aa25e8e9cf2065a936e506581735c64d6255fb7869f09fbb61a2dde09aa1",
         1_742_280_896,
-        2_000,
+        2_200,
     )
 }
 
@@ -39,7 +41,7 @@ pub fn qwen_small() -> KnownFile {
         "qwen3-tts-12hz-0.6b-base-q8_0.gguf",
         "c7d0e6c9485a25ae1f6a4c0796f0023230a0051c44cbd2bd05d73770f2cce637",
         1_991_217_728,
-        3_000,
+        3_600,
     )
 }
 
@@ -51,7 +53,7 @@ pub fn qwen_large() -> KnownFile {
         "qwen3-tts-12hz-1.7b-base-q8_0_v2.gguf",
         "92641a8022d521efd79a5db45e952589b3f2b781680f9abfcf26f075d37b86c6",
         2_695_186_240,
-        5_000,
+        4_500,
     )
 }
 
@@ -72,7 +74,7 @@ mod tests {
             assert!(asset.url.ends_with(&format!("/{}", asset.file)));
             assert_eq!(asset.sha256.len(), 64, "{}", asset.file);
             assert!(!asset.file.contains('/'), "the helper opens files of its folder only");
-            assert!(card_mb * 1_000_000 > asset.bytes, "{} has to fit on the card", asset.file);
+            assert!(card_mb << 20 > asset.bytes, "{} has to fit on the card", asset.file);
         }
     }
 }

@@ -280,6 +280,14 @@ fn a_helper_that_cannot_be_used_is_an_error_and_not_a_wait() {
             assert!(is_it(&error), "{wrong}: {error}");
         }
     }
+    // Nor is it left behind: it might not notice that the app has gone.
+    let trial = trial("never-greets", Patience { greeting: Duration::from_millis(300), ..patience() });
+    trial.open().expect_err("it never greets");
+    std::thread::sleep(Duration::from_millis(200));
+    std::fs::remove_file(trial.folder.join("alive")).expect("it was there");
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!trial.folder.join("alive").exists(), "it is still at it");
+
     let missing = Program {
         helper: "/there/is/no/helper".into(),
         library: "well".into(),

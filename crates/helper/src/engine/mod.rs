@@ -58,8 +58,8 @@ pub trait Engine {
     /// that the two are never on the card together.
     fn open(&mut self, engine: EngineKind, file: &Path, card: Option<u32>) -> Result<(), EngineError>;
 
-    /// Speaks a text in one go, with the voice file that is open. The same text in the same `take` is said
-    /// in the same way every time, and in another take in another way.
+    /// Speaks a text in one go, with the voice file that is open. Another `take` is said in another way; how
+    /// far the same one is said alike is told at [`Ask::Speak`](crate::protocol::Ask::Speak).
     fn speak(
         &mut self,
         voice: &Voice,

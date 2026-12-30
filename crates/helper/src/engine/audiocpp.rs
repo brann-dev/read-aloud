@@ -77,8 +77,7 @@ impl Engine for AudioCpp {
             EngineKind::Ming => (1895, vec![("raw_text", "true")]),
             EngineKind::Qwen => (7, vec![("max_tokens", "4000")]),
         };
-        // Everything begins from the same noise: what was spoken once can be kept, and a piece does not
-        // depend on what was said before it. Another take is another noise.
+        // Everything begins from the same noise, whatever was said before it. Another take is another noise.
         let seed = first.wrapping_add(take).to_string();
         options.push(("seed", &seed));
         let recording = match (voice, engine) {

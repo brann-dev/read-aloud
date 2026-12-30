@@ -174,8 +174,9 @@ impl Speaker {
     }
 
     /// Begins to speak one piece of a text once more, by itself and in another way: `piece` is a
-    /// [`Part::text`] of an earlier reading, and `take` counts from 1. Take 0 is what [`speak`](Self::speak)
-    /// gives, to the sample. For a piece that turned out not to have all of its words.
+    /// [`Part::text`] of an earlier reading, and `take` counts from 1. (Take 0 is that of
+    /// [`speak`](Self::speak): with Ming the same sound to the sample, with Qwen another one all the same.)
+    /// For a piece that turned out not to have all of its words.
     pub fn speak_again(
         &self,
         text: &str,

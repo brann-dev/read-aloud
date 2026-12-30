@@ -7,12 +7,14 @@
 //! ```
 //!
 //! `--voice` is the name of a voice that is in the voice file, or a recording at 24,000 samples a second
-//! with its words beside it, `friend.txt`. `--card none` has the processor do it. `--drivers FOLDER` is where a driver keeps its work. `--stop-after
-//! SECONDS` leaves the text off after so long and says how soon the next one is heard. `--times 2` reads it
-//! twice.
+//! with its words beside it, `friend.txt`. `--card none` has the processor do it. `--drivers FOLDER` is where
+//! a driver keeps its work. `--stop-after SECONDS` leaves the text off after so long and says how soon the
+//! next one is heard. `--times 2` reads it twice. `--again 3` asks for the third piece three times more, and
+//! says whether the first of them is what was heard in the text.
 
 use std::collections::HashMap;
 use std::error::Error;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -68,6 +70,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     if let Some(seconds) = given.get("stop-after") {
         return stopped(&speaker, &text, Duration::from_secs_f32(seconds.parse()?));
+    }
+    if let Some(piece) = given.get("again") {
+        return again(&speaker, &text, piece.parse()?);
     }
     let times = given.get("times").map_or(Ok(1), |times| times.parse())?;
     for _ in 0..times {
@@ -151,6 +156,42 @@ fn stopped(speaker: &Speaker, text: &str, after: Duration) -> Result<(), Box<dyn
     let ended = ended.map_err(|_| "the thread that asks has failed")?;
     println!("{:.3} s after it was asked to", ended.as_secs_f32());
     read(speaker, "And this is what comes next.")?;
+    Ok(())
+}
+
+fn again(speaker: &Speaker, text: &str, number: usize) -> Result<(), Box<dyn Error>> {
+    let mut pieces: Vec<(Range<usize>, Vec<f32>)> = Vec::new();
+    let mut reading = speaker.speak(text, "it")?;
+    while let Some(part) = reading.next_part(&Stop::default())? {
+        if part.begins {
+            pieces.push((part.text, Vec::new()));
+        }
+        if let Some((_, samples)) = pieces.last_mut() {
+            samples.extend(&part.samples);
+        }
+    }
+    drop(reading);
+    let (piece, heard) =
+        number.checked_sub(1).and_then(|at| pieces.get(at)).ok_or("there is no such piece")?;
+    println!("piece {number} of {}: {}", pieces.len(), start_of(&text[piece.clone()]));
+    for take in 0..3 {
+        let begun = Instant::now();
+        let mut samples = Vec::new();
+        let mut reading = speaker.speak_again(text, piece.clone(), "it", take)?;
+        while let Some(part) = reading.next_part(&Stop::default())? {
+            samples.extend(part.samples);
+        }
+        println!(
+            "take {take}: {:.2} s of speech in {:.2} s, {}",
+            samples.len() as f32 / SAMPLE_RATE as f32,
+            begun.elapsed().as_secs_f32(),
+            if samples == *heard {
+                "the same as in the text, to the sample"
+            } else {
+                "another than in the text"
+            }
+        );
+    }
     Ok(())
 }
 

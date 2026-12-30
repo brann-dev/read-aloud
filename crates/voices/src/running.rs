@@ -37,6 +37,8 @@ pub struct Program {
 pub struct Patience {
     /// From the start to its first word. A virus scanner may look at the library first.
     pub greeting: Duration,
+    /// A Mac translates the programs for its card before it can say anything about it: 15 s the first time,
+    /// on GitHub's.
     pub cards: Duration,
     /// Reading a voice file of 3 GB from a slow disk.
     pub loading: Duration,
@@ -53,7 +55,7 @@ impl Default for Patience {
     fn default() -> Self {
         Self {
             greeting: Duration::from_secs(30),
-            cards: Duration::from_secs(30),
+            cards: Duration::from_secs(120),
             loading: Duration::from_secs(180),
             preparing: Duration::from_secs(300),
             sound: Duration::from_secs(60),
@@ -156,11 +158,15 @@ impl Running {
         });
 
         let mut running = Self { child: Some(child), asks, events, nudge, printed };
-        match running.wait(patience.greeting, "starting", None)? {
-            Frame::Message(Tell::Hello { protocol: PROTOCOL, .. }) => Ok(running),
-            Frame::Message(Tell::Hello { protocol, .. }) => Err(VoicesError::OtherVersion(protocol)),
-            _ => Err(VoicesError::NotUnderstood("it did not greet".to_string())),
-        }
+        let error = match running.wait(patience.greeting, "starting", None) {
+            Ok(Frame::Message(Tell::Hello { protocol: PROTOCOL, .. })) => return Ok(running),
+            Ok(Frame::Message(Tell::Hello { protocol, .. })) => VoicesError::OtherVersion(protocol),
+            Ok(_) => VoicesError::NotUnderstood("it did not greet".to_string()),
+            Err(error) => error,
+        };
+        // It may not even listen, and so would not notice that nobody wants it.
+        running.kill();
+        Err(error)
     }
 
     pub fn ask(&self, ask: &Ask) -> Result<(), VoicesError> {
