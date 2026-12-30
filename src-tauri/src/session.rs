@@ -15,8 +15,7 @@ use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{self, Fallbacks, Kokoro, KokoroFiles};
 use readaloud_core::speech::{SpeechEngine, SpeechError, Speed};
 use readaloud_core::{text, wav};
-use readaloud_ingest::Reach;
-use readaloud_library::{Arrival, Chapter, Contents, DocumentId, Kind, LibraryError};
+use readaloud_library::{Arrival, Chapter, Contents, Device, DocumentId, Kind, LibraryError};
 use readaloud_player::{Output, OutputError, Player, Report, Speakers};
 
 use crate::contract::{
@@ -298,16 +297,15 @@ impl Session {
         self.intake.file(name, bytes)
     }
 
-    /// Adds the page behind a link, or the file it leads to, in the same way. `reach` says
-    /// which computers it may lead to: any for whoever sits at this one.
-    pub fn add_link(&self, address: &str, reach: Reach) -> Result<Entry, Problem> {
-        self.intake.link(address, reach)
+    /// Adds the page behind a link, or the file it leads to, in the same way. One from this
+    /// computer may lead to any other; one from a phone only to the public internet.
+    pub fn add_link(&self, address: &str, device: Device) -> Result<Entry, Problem> {
+        self.intake.link(address, device)
     }
 
-    /// Tries a link that has failed once more. The reach it was added with is not kept, and is
-    /// for the one who asks now to say.
-    pub fn retry(&self, id: DocumentId, reach: Reach) -> Result<Entry, Problem> {
-        self.intake.again(id, reach)
+    /// Tries a link that has failed once more.
+    pub fn retry(&self, id: DocumentId, device: Device) -> Result<Entry, Problem> {
+        self.intake.again(id, device)
     }
 
     /// A title of only white space changes nothing.

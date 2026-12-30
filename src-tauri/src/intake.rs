@@ -10,7 +10,8 @@ use std::sync::{Arc, Mutex, Weak};
 
 use readaloud_ingest::{self as ingest, IngestError, Reach};
 use readaloud_library::{
-    Arrival, Chapter, Contents, DocumentId, Failure, FailureKind, Kind, Library, LibraryError, State,
+    Arrival, Chapter, Contents, Device, DocumentId, Failure, FailureKind, Kind, Library, LibraryError,
+    Origin, State,
 };
 
 use crate::contract::{Entry, Problem, ProblemKind};
@@ -68,7 +69,8 @@ impl Intake {
         self.add(&arrival, Source::File { name: name.to_string(), bytes })
     }
 
-    pub fn link(&self, address: &str, reach: Reach) -> Result<Entry, Problem> {
+    /// `device` is where the link was added. That is kept with it.
+    pub fn link(&self, address: &str, device: Device) -> Result<Entry, Problem> {
         let address = address.trim();
         if address.is_empty() {
             let detail = "there is no link".to_string();
@@ -78,9 +80,9 @@ impl Intake {
             title: address.to_string(),
             kind: Kind::Web,
             source: ingest::site_of(address),
-            origin: Some(address.to_string()),
+            origin: Some(Origin { address: address.to_string(), device }),
         };
-        self.add(&arrival, Source::Link { address: address.to_string(), reach })
+        self.add(&arrival, Source::Link { address: address.to_string(), reach: reach(device) })
     }
 
     fn add(&self, arrival: &Arrival, source: Source) -> Result<Entry, Problem> {
@@ -90,11 +92,12 @@ impl Intake {
     }
 
     /// Fetches a link that has failed once more. One that is on its way already stays so. What
-    /// was in a file is not kept: it cannot be read again from here.
-    pub fn again(&self, id: DocumentId, reach: Reach) -> Result<Entry, Problem> {
+    /// was in a file is not kept: it cannot be read again from here. `device` is where it is
+    /// asked for. A link that came from a phone is one from a phone for good, whoever asks.
+    pub fn again(&self, id: DocumentId, device: Device) -> Result<Entry, Problem> {
         let jobs = lock(&self.jobs);
         let (origin, entry) = self.shelf.look(|library| Ok((library.origin(id)?, library.entry(id)?)))?;
-        let Some(address) = origin else {
+        let Some(origin) = origin else {
             return Err(Problem::other(format!(
                 "document {id} is no link, and what it was read from is gone"
             )));
@@ -103,7 +106,8 @@ impl Intake {
             return Ok(entry.into());
         }
         let entry = self.shelf.change(|library| library.read_again(id))?;
-        self.send(&jobs, entry, address.clone(), Source::Link { address, reach })
+        let reach = if origin.device == Device::Phone { Reach::Public } else { reach(device) };
+        self.send(&jobs, entry, origin.address.clone(), Source::Link { address: origin.address, reach })
     }
 
     fn send(
@@ -120,6 +124,15 @@ impl Intake {
         let detail = "there is nothing that reads it in".to_string();
         let failure = Failure { kind: FailureKind::Other, detail };
         self.shelf.change(|library| library.fail(id, &failure)).map(Entry::from)
+    }
+}
+
+/// Which computers a link may lead to. Somebody with a phone in the house must not get through
+/// this computer to what only it can reach.
+fn reach(device: Device) -> Reach {
+    match device {
+        Device::Computer => Reach::Anywhere,
+        Device::Phone => Reach::Public,
     }
 }
 

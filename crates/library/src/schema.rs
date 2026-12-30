@@ -44,6 +44,9 @@ pub(crate) const STEPS: &[&str] = &[
         PRIMARY KEY (document, chapter, paragraph),
         FOREIGN KEY (document, chapter) REFERENCES chapter (document, number) ON DELETE CASCADE
     ) STRICT, WITHOUT ROWID;",
+    // Which device the link in `origin` came from. Before there were phones, all were the
+    // computer's.
+    "ALTER TABLE document ADD COLUMN origin_device TEXT NOT NULL DEFAULT 'computer';",
 ];
 
 /// Makes the file fit for use, or says why it is not. Until the version has been looked at,
@@ -94,7 +97,7 @@ fn migrate(connection: &mut Connection, steps: &[&str]) -> Result<(), LibraryErr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Kind, Library, Place, Progress, State};
+    use crate::{Device, Kind, Library, Origin, Place, Progress, State};
 
     fn titles(connection: &Connection) -> Vec<String> {
         let mut statement = connection.prepare("SELECT title FROM document ORDER BY id").unwrap();
@@ -156,6 +159,22 @@ mod tests {
         let texts: Vec<&str> = document.chapters.iter().map(|chapter| chapter.text.as_str()).collect();
         assert_eq!(texts, ["One\n\nFirst.", "Second. Third."]);
         assert!(document.chapters.iter().all(|chapter| chapter.headings.is_empty()), "nobody noted any");
+    }
+
+    #[test]
+    fn a_link_from_before_there_were_phones_came_from_the_computer() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        prepare(&mut connection, &STEPS[..2]).unwrap();
+        connection
+            .execute(
+                "INSERT INTO document (id, title, kind, origin, state, added_at, turn)
+                 VALUES (3, 'Page', 'web', 'https://example.org/a', 'failed', 0, 0)",
+                [],
+            )
+            .unwrap();
+        let library = Library::from_connection(connection).unwrap();
+        let origin = Origin { address: "https://example.org/a".to_string(), device: Device::Computer };
+        assert_eq!(library.origin(3).unwrap(), Some(origin));
     }
 
     #[test]

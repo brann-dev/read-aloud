@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use readaloud_library::{
-    Arrival, Chapter, Contents, DocumentId, Entry, Failure, FailureKind, Kind, Library, LibraryError, Place,
-    Progress, State,
+    Arrival, Chapter, Contents, Device, DocumentId, Entry, Failure, FailureKind, Kind, Library, LibraryError,
+    Origin, Place, Progress, State,
 };
 
 /// A folder of its own for one test, removed at its end.
@@ -40,6 +40,10 @@ impl Drop for Scratch {
 
 fn arrival(title: &str, kind: Kind) -> Arrival {
     Arrival { title: title.to_string(), kind, source: None, origin: None }
+}
+
+fn origin(address: &str, device: Device) -> Origin {
+    Origin { address: address.to_string(), device }
 }
 
 fn chapter(title: Option<&str>, text: &str, estimated_ms: u32) -> Chapter {
@@ -88,7 +92,7 @@ fn what_is_added_is_there_at_the_next_start() {
             title: "book.epub".to_string(),
             kind: Kind::Epub,
             source: Some("book.epub".to_string()),
-            origin: Some("/home/someone/book.epub".to_string()),
+            origin: Some(origin("/home/someone/book.epub", Device::Computer)),
         };
         let contents = Contents {
             title: Some("The Book".to_string()),
@@ -106,7 +110,7 @@ fn what_is_added_is_there_at_the_next_start() {
     assert_eq!((entry.source.as_deref(), entry.author.as_deref()), (Some("book.epub"), Some("A. Writer")));
     assert!(entry.added_at > 1_700_000_000_000, "{}", entry.added_at);
     assert_eq!(entry.state, State::Ready { estimated_ms: 1500, progress: Progress::NotStarted });
-    assert_eq!(library.origin(id).unwrap().as_deref(), Some("/home/someone/book.epub"));
+    assert_eq!(library.origin(id).unwrap(), Some(origin("/home/someone/book.epub", Device::Computer)));
 
     let document = library.document(id).unwrap();
     assert_eq!(document.title, "The Book");
@@ -243,15 +247,17 @@ fn a_document_that_is_being_read_in_is_listed_and_cannot_be_opened_until_it_is_t
 #[test]
 fn a_document_that_failed_says_why_until_it_is_tried_again() {
     let mut library = Library::in_memory().unwrap();
-    let link =
-        Arrival { origin: Some("https://example.org/a".to_string()), ..arrival("example.org", Kind::Web) };
+    let link = Arrival {
+        origin: Some(origin("https://example.org/a", Device::Phone)),
+        ..arrival("example.org", Kind::Web)
+    };
     let id = library.add_reading(&link).unwrap().id;
     let failure = Failure { kind: FailureKind::PageUnreachable, detail: "timed out".to_string() };
     assert_eq!(library.fail(id, &failure).unwrap().state, State::Failed(failure));
     assert!(matches!(library.document(id), Err(LibraryError::NotReady(_))));
 
     assert_eq!(library.read_again(id).unwrap().state, State::Reading);
-    assert_eq!(library.origin(id).unwrap().as_deref(), Some("https://example.org/a"));
+    assert_eq!(library.origin(id).unwrap(), Some(origin("https://example.org/a", Device::Phone)));
     let source = Some("The Example".to_string());
     let found = Contents { source, ..contents(vec![chapter(None, "There after all.", 900)]) };
     let filled = library.fill(id, &found).unwrap();

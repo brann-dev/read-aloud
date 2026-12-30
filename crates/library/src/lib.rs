@@ -18,8 +18,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, Transaction, params};
 
 pub use document::{
-    Arrival, Chapter, Contents, Document, DocumentId, Entry, Failure, FailureKind, Kind, Place, Progress,
-    State,
+    Arrival, Chapter, Contents, Device, Document, DocumentId, Entry, Failure, FailureKind, Kind, Origin,
+    Place, Progress, State,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -163,11 +163,13 @@ impl Library {
         self.entry(id)
     }
 
-    /// Where to get a document again: its link or its file's path. `None` for one that was
-    /// pasted.
-    pub fn origin(&self, id: DocumentId) -> Result<Option<String>, LibraryError> {
+    /// Where to get a document again. `None` for one that was pasted.
+    pub fn origin(&self, id: DocumentId) -> Result<Option<Origin>, LibraryError> {
         self.connection
-            .query_row("SELECT origin FROM document WHERE id = ?", [id], |row| row.get(0))
+            .query_row("SELECT origin, origin_device FROM document WHERE id = ?", [id], |row| {
+                let device = row.get(1)?;
+                Ok(row.get::<_, Option<String>>(0)?.map(|address| Origin { address, device }))
+            })
             .optional()?
             .ok_or(LibraryError::NoSuchDocument(id))
     }
@@ -278,9 +280,16 @@ fn found(id: DocumentId, changed: usize) -> Result<(), LibraryError> {
 /// `turn` orders the list, and not the times: a computer's clock can be set back.
 fn insert(transaction: &Transaction<'_>, arrival: &Arrival) -> Result<DocumentId, LibraryError> {
     transaction.execute(
-        "INSERT INTO document (title, kind, source, origin, state, added_at, turn)
-         VALUES (?, ?, ?, ?, 'reading', ?, (SELECT COALESCE(MAX(turn), 0) + 1 FROM document))",
-        params![arrival.title, arrival.kind, arrival.source, arrival.origin, now_ms()],
+        "INSERT INTO document (title, kind, source, origin, origin_device, state, added_at, turn)
+         VALUES (?, ?, ?, ?, ?, 'reading', ?, (SELECT COALESCE(MAX(turn), 0) + 1 FROM document))",
+        params![
+            arrival.title,
+            arrival.kind,
+            arrival.source,
+            arrival.origin.as_ref().map(|origin| &origin.address),
+            arrival.origin.as_ref().map_or(Device::Computer, |origin| origin.device),
+            now_ms()
+        ],
     )?;
     Ok(transaction.last_insert_rowid())
 }

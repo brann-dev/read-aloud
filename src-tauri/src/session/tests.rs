@@ -4,7 +4,7 @@ use crate::testing::{Folder, Stage, stage, stage_without_voices};
 use readaloud_core::loudness::{loudness, peak};
 use readaloud_core::speech::LOUDEST;
 use readaloud_core::wav::Sound;
-use readaloud_library::{Failure, FailureKind};
+use readaloud_library::{Failure, FailureKind, Origin};
 
 const TEXT: &str = "The Notebook\n\nOne. Two. Three.";
 
@@ -270,7 +270,7 @@ fn what_is_not_read_in_cannot_be_opened_and_stays_in_the_list() {
         title: "report.pdf".to_string(),
         kind: Kind::Pdf,
         source: None,
-        origin: Some("/somewhere/report.pdf".to_string()),
+        origin: Some(Origin { address: "/somewhere/report.pdf".to_string(), device: Device::Computer }),
     };
     let id = stage.session.shelf.change(|library| library.add_reading(&arrival)).unwrap().id;
     assert!(stage.session.open(id).is_err());

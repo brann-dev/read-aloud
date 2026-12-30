@@ -83,6 +83,23 @@ pub struct Failure {
     pub detail: String,
 }
 
+words! {
+    /// Which device something was added at. A link that came from a phone may lead to fewer
+    /// places than one from this computer, also when it is tried again later.
+    Device {
+        Computer = "computer",
+        Phone = "phone",
+    }
+}
+
+/// Where to get a document again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Origin {
+    /// The link, or the file's path.
+    pub address: String,
+    pub device: Device,
+}
+
 /// What is known of a document before it has been read in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Arrival {
@@ -90,8 +107,7 @@ pub struct Arrival {
     pub kind: Kind,
     /// Where it is from, as a person would say it: a site or a file name.
     pub source: Option<String>,
-    /// Where to get it again: the link, or the file's path.
-    pub origin: Option<String>,
+    pub origin: Option<Origin>,
 }
 
 /// What reading a document in has found.

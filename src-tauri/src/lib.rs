@@ -21,8 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::Speed;
-use readaloud_ingest::Reach;
-use readaloud_library::DocumentId;
+use readaloud_library::{Device, DocumentId};
 use tauri::ipc::{Invoke, Request};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, State};
 
@@ -109,12 +108,12 @@ fn add_file(session: Held<'_>, request: Request<'_>) -> Result<Entry, Problem> {
 
 #[tauri::command(async)]
 fn add_link(session: Held<'_>, url: String) -> Result<Entry, Problem> {
-    session.add_link(&url, Reach::Anywhere)
+    session.add_link(&url, Device::Computer)
 }
 
 #[tauri::command(async)]
 fn retry(session: Held<'_>, id: DocumentId) -> Result<Entry, Problem> {
-    session.retry(id, Reach::Anywhere)
+    session.retry(id, Device::Computer)
 }
 
 #[tauri::command(async)]

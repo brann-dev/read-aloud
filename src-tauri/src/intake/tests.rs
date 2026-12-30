@@ -231,7 +231,7 @@ fn a_link_is_named_by_its_address_until_its_page_says_what_it_is() {
     let folder = Folder::new("intake-link");
     let stage = stage(&folder);
     let site = Site::page();
-    let added = stage.session.add_link(&format!(" {}\n", site.address), Reach::Anywhere).unwrap();
+    let added = stage.session.add_link(&format!(" {}\n", site.address), Device::Computer).unwrap();
     assert_eq!(about(&added), (site.address.as_str(), "web", Some("127.0.0.1")));
     assert_eq!(added.state, EntryState::Reading);
     let read = read_in(&stage, added.id);
@@ -239,7 +239,7 @@ fn a_link_is_named_by_its_address_until_its_page_says_what_it_is() {
     assert_eq!(read.author.as_deref(), Some("Ada Quay"));
     assert_ready(&read);
 
-    assert!(stage.session.add_link("  ", Reach::Anywhere).is_err());
+    assert!(stage.session.add_link("  ", Device::Computer).is_err());
     assert_eq!(stage.session.library().unwrap().entries.len(), 1);
 }
 
@@ -248,7 +248,7 @@ fn a_link_to_a_file_becomes_a_document_of_that_kind() {
     let folder = Folder::new("intake-link-file");
     let stage = stage(&folder);
     let site = Site::new(|_| ("200 OK", "text/plain", "A plain letter.\n\nCome soon.".into()));
-    let id = stage.session.add_link(&site.address, Reach::Anywhere).unwrap().id;
+    let id = stage.session.add_link(&site.address, Device::Computer).unwrap().id;
     assert_eq!(about(&read_in(&stage, id)), ("news", "text", Some("127.0.0.1")));
 }
 
@@ -258,9 +258,9 @@ fn several_are_read_one_after_another_while_the_app_goes_on() {
     let stage = stage(&folder);
     let site = Site::page();
     site.hold(true);
-    let first = stage.session.add_link(&site.address, Reach::Anywhere).unwrap().id;
+    let first = stage.session.add_link(&site.address, Device::Computer).unwrap().id;
     let second = stage.session.add_file("second.md", NOTES.into()).unwrap().id;
-    let third = stage.session.add_link(&site.address, Reach::Anywhere).unwrap().id;
+    let third = stage.session.add_link(&site.address, Device::Computer).unwrap().id;
     let fourth = stage.session.add_file("fourth.txt", "The fourth.".into()).unwrap().id;
     stage.wait("the page to be asked for", |_| site.asked() == 1);
 
@@ -297,19 +297,19 @@ fn a_link_that_failed_is_fetched_again_when_asked_and_once_only() {
         0 => ("503 Service Unavailable", "text/html", Vec::new()),
         _ => ("200 OK", "text/html", PAGE.into()),
     });
-    let id = stage.session.add_link(&site.address, Reach::Anywhere).unwrap().id;
+    let id = stage.session.add_link(&site.address, Device::Computer).unwrap().id;
     let failed = read_in(&stage, id);
     assert_eq!(problem(&failed), ProblemKind::PageUnreachable);
     assert_eq!(about(&failed), (site.address.as_str(), "web", Some("127.0.0.1")));
 
     site.hold(true);
     for _ in ["pressed", "pressed twice"] {
-        assert_eq!(stage.session.retry(id, Reach::Anywhere).unwrap().state, EntryState::Reading);
+        assert_eq!(stage.session.retry(id, Device::Computer).unwrap().state, EntryState::Reading);
     }
     site.hold(false);
     let read = read_in(&stage, id);
     assert_eq!(about(&read), ("Lighthouse sold", "web", Some("The Harbour Post")));
-    assert!(stage.session.retry(id, Reach::Anywhere).is_err(), "it is there");
+    assert!(stage.session.retry(id, Device::Computer).is_err(), "it is there");
 
     // What comes after it has been read only when nothing of it is left to do.
     let last = stage.session.add_file("last.txt", "Last.".into()).unwrap().id;
@@ -323,23 +323,38 @@ fn a_file_that_failed_cannot_be_tried_again_and_stays_as_it_is() {
     let stage = stage(&folder);
     let id = stage.session.add_file("empty.txt", Vec::new()).unwrap().id;
     let failed = read_in(&stage, id);
-    assert_eq!(stage.session.retry(id, Reach::Anywhere).unwrap_err().kind, ProblemKind::Other);
+    assert_eq!(stage.session.retry(id, Device::Computer).unwrap_err().kind, ProblemKind::Other);
     assert_eq!(entry(&stage, id), failed);
-    assert!(stage.session.retry(id + 1, Reach::Anywhere).is_err(), "nor can one that is not there");
+    assert!(stage.session.retry(id + 1, Device::Computer).is_err(), "nor can one that is not there");
 }
 
 #[test]
-fn a_link_from_somebody_else_does_not_reach_into_the_house() {
+fn a_link_from_a_phone_never_reaches_into_the_house_also_when_the_computer_tries_it_again() {
     let folder = Folder::new("intake-reach");
-    let stage = stage(&folder);
     let site = Site::page();
-    let id = stage.session.add_link(&site.address, Reach::Public).unwrap().id;
-    assert_eq!(problem(&read_in(&stage, id)), ProblemKind::PageUnreachable);
-    stage.session.retry(id, Reach::Public).unwrap();
-    assert_eq!(problem(&read_in(&stage, id)), ProblemKind::PageUnreachable);
+    let (from_phone, from_here) = {
+        let stage = stage(&folder);
+        let from_phone = stage.session.add_link(&site.address, Device::Phone).unwrap().id;
+        assert_eq!(problem(&read_in(&stage, from_phone)), ProblemKind::PageUnreachable);
+        // One of the computer's own is not opened up by a phone that asks for it.
+        let gone = Site::new(|_| ("503 Service Unavailable", "text/html", Vec::new()));
+        let from_here = stage.session.add_link(&gone.address, Device::Computer).unwrap().id;
+        assert_eq!(problem(&read_in(&stage, from_here)), ProblemKind::PageUnreachable);
+        stage.session.retry(from_here, Device::Phone).unwrap();
+        assert_eq!(problem(&read_in(&stage, from_here)), ProblemKind::PageUnreachable);
+        assert_eq!(gone.asked(), 1);
+        stage.session.retry(from_here, Device::Computer).unwrap();
+        assert_eq!(problem(&read_in(&stage, from_here)), ProblemKind::PageUnreachable);
+        assert_eq!(gone.asked(), 2, "the computer may go there");
+        (from_phone, from_here)
+    };
+    assert_ne!(from_phone, from_here);
+
+    // Where it came from is still known when the app is opened again.
+    let stage = stage(&folder);
+    stage.session.retry(from_phone, Device::Computer).unwrap();
+    assert_eq!(problem(&read_in(&stage, from_phone)), ProblemKind::PageUnreachable);
     assert_eq!(site.asked(), 0);
-    stage.session.retry(id, Reach::Anywhere).unwrap();
-    assert_ready(&read_in(&stage, id));
 }
 
 #[test]
@@ -348,7 +363,7 @@ fn a_name_that_was_given_meanwhile_stays_and_what_was_removed_does_not_come_back
     let stage = stage(&folder);
     let site = Site::page();
     site.hold(true);
-    let renamed = stage.session.add_link(&site.address, Reach::Anywhere).unwrap().id;
+    let renamed = stage.session.add_link(&site.address, Device::Computer).unwrap().id;
     let removed = stage.session.add_file("removed.txt", "Gone.".into()).unwrap().id;
     let last = stage.session.add_file("last.txt", "Last.".into()).unwrap().id;
     stage.session.rename(renamed, "My lighthouse").unwrap();
@@ -368,7 +383,7 @@ fn closing_the_app_does_not_wait_for_a_page_and_only_what_was_not_read_in_has_fa
         let ready = stage.session.add_file("ready.txt", "Ready.".into()).unwrap().id;
         read_in(&stage, ready);
         site.hold(true);
-        let link = stage.session.add_link(&site.address, Reach::Anywhere).unwrap().id;
+        let link = stage.session.add_link(&site.address, Device::Computer).unwrap().id;
         let file = stage.session.add_file("behind.txt", "Behind it.".into()).unwrap().id;
         stage.wait("the page to be asked for", |_| site.asked() == 1);
         let closing = Instant::now();
@@ -384,6 +399,6 @@ fn closing_the_app_does_not_wait_for_a_page_and_only_what_was_not_read_in_has_fa
     assert_eq!(problem(&entry(&stage, link)), ProblemKind::Other);
     assert_eq!(problem(&entry(&stage, file)), ProblemKind::Other);
     site.hold(false);
-    stage.session.retry(link, Reach::Anywhere).unwrap();
+    stage.session.retry(link, Device::Computer).unwrap();
     assert_ready(&read_in(&stage, link));
 }
