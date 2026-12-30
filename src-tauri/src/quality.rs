@@ -306,15 +306,17 @@ impl Quality {
         state.go_back_to = None;
     }
 
-    /// A level that is here could not be opened. A file of it that is not what it should be is
+    /// A level that is here could not be opened. If a file of it is not what it should be, it is
     /// thrown away: it would be found "already there" at every new try.
-    pub fn could_not_open(&self, id: &str, error: &SpeechError) {
-        let Ok(level) = self.level(id) else { return };
-        let is_damaged = threw_away(error);
+    pub fn could_not_open(&self, id: &str, error: &SpeechError) -> Problem {
+        let Ok(level) = self.level(id) else { return Problem::other(error) };
+        let is_damaged = models::throw_away_damaged(&level.assets, &self.files);
         let kind = if is_damaged { ProblemKind::Damaged } else { ProblemKind::Other };
+        let problem = Problem { kind, detail: error.to_string() };
         let mut state = lock(&self.state);
-        self.put_part(&mut state, level, Some(Problem { kind, detail: error.to_string() }));
+        self.put_part(&mut state, level, Some(problem.clone()));
         self.say(&state);
+        problem
     }
 
     /// Gives back the room that a level takes. Not of the one that speaks, nor of the standard one.
@@ -373,20 +375,9 @@ impl Quality {
             return None;
         }
         let is_here = |level: &&Level| matches!(state.got.get(level.id), Some(Got::All));
-        let cost = |level: &Level| level.cost.beside_standard;
+        // What comes later in the list asks more.
         (self.levels[..using].iter().rev().filter(is_here))
-            .filter(|level| cost(level) < cost(&self.levels[using]))
             .find(|level| fit(level).is_some_and(|keeps| keeps > Keeps::Not))
             .map(|level| level.id)
-    }
-}
-
-/// Removes the file that an engine could not be opened with, if it was one of its own.
-pub fn threw_away(error: &SpeechError) -> bool {
-    match error {
-        SpeechError::ModelFile { path, .. } | SpeechError::VoiceFile { path, .. } => {
-            std::fs::remove_file(path).is_ok()
-        }
-        _ => false,
     }
 }

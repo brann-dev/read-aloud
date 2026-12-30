@@ -7,8 +7,8 @@ are the same four threads held to 200% and 130% of a core, to stand in for a slo
 
 | Engine | File | Full | Half | A third | First sentence (6.8 s long) | Memory |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Kokoro 82M v1.0, 8-bit (in use)** | 92 MB | 0.136 | 0.275 | 0.429 | 0.9 s / 1.8 s / 2.9 s | 587 MB |
-| Kokoro 82M v1.0, 32-bit | 326 MB | 0.163 | 0.327 | 0.523 | 1.1 s / 2.1 s / 3.5 s | 800 MB |
+| **Kokoro 82M v1.0, 8-bit (in use: Standard)** | 92 MB | 0.136 | 0.275 | 0.429 | 0.9 s / 1.8 s / 2.9 s | 587 MB |
+| **Kokoro 82M v1.0, 32-bit (in use: Better)** | 326 MB | 0.163 | 0.327 | 0.523 | 1.1 s / 2.1 s / 3.5 s | 800 MB |
 | Kokoro-Turbo (another vocoder), 32-bit | 393 MB | 0.043 | 0.086 | 0.136 | 0.3 s / 0.6 s / 0.9 s | 639 MB |
 | Phonon 31M, 8-bit (pure Rust, streams) | 65 MB | 0.065 | 0.126 | 0.192 | first sound after 0.05 s | 364 MB |
 | Supertonic 3 through sherpa-onnx | 122 MB | 0.107 | | | 0.8 s | 398 MB |
@@ -48,8 +48,34 @@ are the same four threads held to 200% and 130% of a core, to stand in for a slo
   20 ms of a join is over 0.003, where one in a hundred in speech is over 0.12; none is quiet for
   more than 0.40 s; every word's time follows the one before; no piece was late in the middle of
   a sentence. Nobody has listened to them.
-- **Kokoro 16-bit** was no faster (0.169) and its output was four times louder than the
-  others: not used.
+- **What Better costs beside Standard** (2026-12-30, medians of three rounds, by threads). The app reckons
+  with 1.3, and takes an estimate to be a quarter off either way, 1.04 to 1.63:
+
+  | Processor | 4 | 2 | 1 |
+  | --- | --- | --- | --- |
+  | as it is | 1.22 | 1.28 | 1.38 |
+  | without AVX-512 and VNNI, as many laptops | 1.21 | 1.25 | 1.29 |
+  | without AVX2 too, as before 2013 | 0.77 | 0.78 | 0.76 |
+
+  The last two are this processor with those instructions hidden from ONNX Runtime. On such an old one
+  Better is the faster of the two, and the app promises too little until it has measured. "Slow" it is
+  1.44: 0.61 and 0.88 of the time, so Better only just keeps up there. Apple's processors were not measured.
+- **At twice the speed Better costs the same** for each second that is heard, as Standard does: 0.20 at 1×,
+  0.21 at 1.5× and at 2× (2026-12-30, with other work going on).
+- **From Play to the first sound, Better** (2026-12-30): 0.7 to 1.4 s for sentences of 11 to 117 words; slow,
+  2.4 to 4.7 s, where Standard takes 1.8 to 3.9 s.
+- **What Better changes** (24 sentences, Heart and Lewis, 2026-12-30): the pace and the pauses are the same
+  (words as long, and within 30 ms in 19 of 20). The melody differs by 0.4 semitones at the median, Standard
+  being a third of one lower on average, and the spectrum by 2.3 dB. The way a text is read, its pace and
+  its stresses, is Kokoro's in both. Nobody has compared them by ear.
+- **Kokoro 16-bit is not to be used** (163 MB; 2026-12-30). It is as fast as 32-bit with the same memory, and
+  nearer to it than 8-bit is (1.0 to 1.3 dB, no difference in melody), but **3 of 24 sentences were
+  silent from beginning to end**, most likely where a number is too large for 16 bits. The files that mix 8
+  or 4 bits with 16 were not tried for that reason.
+- **Kokoro "uint8"** (177 MB; 2026-12-30): as fast as 8-bit (0.153 to 0.175) and no nearer to 32-bit (2.7 dB).
+  Not offered. `q4` is 305 MB, hardly smaller than 32-bit.
+- **Memory of the app** (Linux, 2026-12-30): about 0.5 GB with Standard, 0.7 to 0.8 GB with Better, and at most
+  1.4 GB for the second or two of changing over. Opening Better takes 0.8 s here, 1.5 s slow.
 - **sherpa-onnx 2.0.4** left out a word it had no pronunciation for ("arrived") and only
   wrote a log line.
 - **Word times.** Without correction the words came 40 to 60 ms after the voice (measured
@@ -66,7 +92,7 @@ are the same four threads held to 200% and 130% of a core, to stand in for a slo
 - **Loudness** (ITU-R BS.1770, the page, 2026-12-29). By themselves the voices lie between
   -24.3 LUFS (Michael) and -17.9 (Isabella), with peaks up to 1.6 times full scale; with
   their gains all twelve are at -21.0 to -21.1, and within 0.9 dB on another text, and no
-  peak is over 0.95. `readaloud speak` prints both figures. A line of four seconds comes out
+  peak is over 0.95. In Better they come out at -20.6 to -20.9 with the same gains (2026-12-30). `readaloud speak` prints both figures. A line of four seconds comes out
   up to 2.9 dB apart, so the samples are each brought to -21.0.
 - **A character of prose takes about 57 ms to say**, which is what the time left is
   guessed from before a sentence has been spoken.

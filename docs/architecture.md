@@ -102,6 +102,11 @@ Standard, and how to open it. The rest of the app goes by that and names no engi
   that one, and says the sentence it is at once more, as it does for another voice. For a second or
   two both are in memory. What is chosen while it is still fetched is used as soon as it is here,
   unless something else has been chosen by then.
+- **An engine is closed when nobody has it any more** (`Quality::engine` keeps no hold on it), and then
+  Linux has to be told to take the memory back (`src/memory.rs`): some 400 MB stayed with the program at
+  every change otherwise.
+- **A file is thrown away only if its SHA-256 is wrong.** That it cannot be opened can have other reasons,
+  such as too little memory, and is no reason to download 326 MB again.
 - **Everything that was spoken is named by its engine's id**: the store of kept speech, the record beside
   saved MP3 files, and the pieces for phones. So nothing of one level is ever taken for the other's.
 - **Saving as MP3** stays in the level it was begun in. The library's table `saving` has it, for a start

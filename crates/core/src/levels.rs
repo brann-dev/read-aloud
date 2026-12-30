@@ -99,8 +99,8 @@ pub fn all() -> Vec<Level> {
     };
     vec![
         kokoro(STANDARD, models::KOKORO_MODEL, models::kokoro(), 1.0),
-        // The one of 16 bits is as fast and half as large, and says nothing at all where its numbers
-        // run over: whole sentences are silent (docs/results/speech-engines.md).
+        // Not the one of 16 bits, which is as fast and half as large: one sentence in eight came out
+        // silent (docs/results/speech-engines.md).
         kokoro(BETTER, models::KOKORO_FULL_MODEL, models::kokoro_full(), FULL_BESIDE_STANDARD),
     ]
 }

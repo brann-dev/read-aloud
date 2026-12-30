@@ -171,6 +171,15 @@ pub(super) fn part_path(place: &Path) -> PathBuf {
     place.with_file_name(name)
 }
 
+/// Of a whole file, as an [`Asset`] has it.
+pub(super) fn sha256_of(path: &Path) -> std::io::Result<String> {
+    let mut file = File::open(path)?;
+    let mut sha256 = Sha256::new();
+    let bytes = file.metadata()?.len();
+    hash_start(&mut file, bytes, &mut sha256)?;
+    Ok(hex(&sha256.finalize()))
+}
+
 /// Feeds the first `have` bytes of the part to the hash and leaves the file at its end.
 fn hash_start(file: &mut File, have: u64, sha256: &mut Sha256) -> std::io::Result<()> {
     file.seek(SeekFrom::Start(0))?;

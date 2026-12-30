@@ -8,8 +8,8 @@ mod fetch;
 
 use std::path::{Path, PathBuf};
 
-use fetch::part_path;
 pub use fetch::{FetchError, Go, fetch, fetch_all};
+use fetch::{part_path, sha256_of};
 
 /// One file to download.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +46,17 @@ impl Asset {
 /// Of `assets`, those that are not in place under `root`.
 pub fn missing<'a>(assets: &'a [Asset], root: &Path) -> Vec<&'a Asset> {
     assets.iter().filter(|asset| !asset.is_present(root)).collect()
+}
+
+/// Removes those of the files that are here and are not what they should be, and says whether there
+/// were any. For when one of them cannot be opened, which can have other reasons, such as too little
+/// memory: a file that is right is not to be downloaded once more for that.
+pub fn throw_away_damaged(assets: &[Asset], root: &Path) -> bool {
+    let is_damaged = |asset: &&Asset| {
+        asset.is_present(root) && !sha256_of(&asset.path(root)).is_ok_and(|found| found == asset.sha256)
+    };
+    let thrown = |asset: &&Asset| std::fs::remove_file(asset.path(root)).is_ok();
+    assets.iter().filter(is_damaged).filter(thrown).count() > 0
 }
 
 /// Gives back the room that these files take, with what there is of those that are not whole.
@@ -158,6 +169,27 @@ mod tests {
         std::fs::write(asset.path(&root), b"123").expect("a file");
         assert!(asset.is_present(&root));
         assert!(missing(std::slice::from_ref(&asset), &root).is_empty());
+        std::fs::remove_dir_all(&root).expect("removing the test folder");
+    }
+
+    #[test]
+    fn of_files_that_are_here_only_the_damaged_ones_are_thrown_away() {
+        let root = std::env::temp_dir().join(format!("readaloud-damaged-{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("a folder in the temporary folder");
+        // The SHA-256 of "abc", from the standard's own example.
+        let sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".to_string();
+        let asset = |file: &str| Asset {
+            file: file.to_string(),
+            url: String::new(),
+            sha256: sha256.clone(),
+            bytes: 3,
+        };
+        let assets = ["right.bin", "wrong.bin", "none.bin"].map(asset);
+        std::fs::write(assets[0].path(&root), b"abc").expect("a file");
+        assert!(!throw_away_damaged(&assets, &root));
+        std::fs::write(assets[1].path(&root), b"abd").expect("a file");
+        assert!(throw_away_damaged(&assets, &root));
+        assert_eq!(assets.each_ref().map(|asset| asset.is_present(&root)), [true, false, false]);
         std::fs::remove_dir_all(&root).expect("removing the test folder");
     }
 

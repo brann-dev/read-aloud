@@ -225,6 +225,10 @@ test("the player says when this computer does not keep up, and leads back", asyn
   expect(player().textContent).toContain("This computer doesn’t keep up with Better.");
   await press("Go back to Standard");
   expect(chooser.choose).toHaveBeenCalledExactlyOnceWith("standard");
+  // On a computer that is this slow it takes some seconds.
+  await told({ ...using, goBackTo: "standard", next: "standard" });
+  expect(player().textContent).toContain("Going back to Standard…");
+  expect(button("Go back to Standard")).toBeNull();
   await told(only(here));
   expect(player().textContent).not.toContain("keep up");
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Pause" }));

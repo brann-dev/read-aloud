@@ -257,7 +257,8 @@ to save books as MP3 over night say, can have it.
 
 **When it does not keep up after all.** The reading had to stop and wait twice within five minutes,
 by itself. Then the player says in its bar "This computer doesn’t keep up with Better." with **Go back to
-Standard**, and a cross for somebody who would rather wait. It is a line in the player, no window, and
+Standard**, and a cross for somebody who would rather wait. Pressed, it says "Going back to Standard…"
+until that is so. It is a line in the player, no window, and
 it goes when the reading keeps up again. It is not said when Standard would be too slow as well, nor
 when the computer has time to spare and something else held it up.
 
@@ -268,6 +269,7 @@ What can go wrong, in the row:
 | No internet, or it breaks off three times | "It couldn’t be downloaded. Check that this computer is online." | **Try again**, and **Remove** if a part of it is here |
 | The disk is full | "There isn’t enough free space for it (326 MB needed)." | The same |
 | It arrived damaged twice, or was found to be damaged later, when it was opened (Standard speaks then) | "It was damaged, so it was thrown away. Try again, or tomorrow if that keeps happening." | **Try again** |
+| It is here and cannot be opened: this computer has too little memory free, say | "It couldn’t be made ready. The reading goes on as before.", and the details on request | **Try again**, **Remove** |
 | Stopped, or the app was closed meanwhile | "120 of 326 MB are here." | **Carry on**, **Remove** |
 | Something is still to be saved as MP3 in it | "Something is still to be saved as MP3 in this quality. Let that finish, or take it off the list under the library. Then this can be removed." | |
 

@@ -27,7 +27,7 @@ use crate::contract::{
 use crate::intake::Intake;
 use crate::lock;
 use crate::opened::{self, Opened};
-use crate::quality::{Quality, threw_away};
+use crate::quality::Quality;
 use crate::reading::Reader;
 use crate::savings::{self, Savings, SpeechStore};
 use crate::settings::Settings;
@@ -249,10 +249,7 @@ impl Session {
                 self.quality.say_again();
             }
             Err(error) => {
-                // A file of the right size that is not what it should be: without this it
-                // would be found "already there" at every new try.
-                let kind = if threw_away(&error) { ProblemKind::Damaged } else { ProblemKind::Other };
-                let problem = Problem { kind, detail: error.to_string() };
+                let problem = self.quality.could_not_open(STANDARD, &error);
                 self.say_setup(Setup::Failed { problem, done_bytes: total_bytes, total_bytes });
             }
         }

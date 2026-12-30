@@ -381,6 +381,7 @@ export const words = {
     /** In the player, when the reading had to stop and wait again and again. */
     behind: (level: LevelId) => `This computer doesn’t keep up with ${levels[level].name}.`,
     goBack: (level: LevelId) => `Go back to ${levels[level].name}`,
+    goingBack: (level: LevelId) => `Going back to ${levels[level].name}…`,
     stay: (level: LevelId) => `Stay with ${levels[level].name}`,
 
     problem: (kind: Problem["kind"], bytes: number): string => {
@@ -395,7 +396,7 @@ export const words = {
         case "still-needed":
           return "Something is still to be saved as MP3 in this quality. Let that finish, or take it off the list under the library. Then this can be removed.";
         default:
-          return "That didn’t work.";
+          return "It couldn’t be made ready. The reading goes on as before.";
       }
     },
     announce: {

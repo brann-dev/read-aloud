@@ -20,6 +20,13 @@ export function KeepingUp() {
   // It comes while nothing is heard: the voice is being waited for.
   useAnnouncement(quality === null || goBackTo === null ? "" : words.quality.behind(quality.using));
   if (chooser === null || quality === null || goBackTo === null) return null;
+  if (quality.next === goBackTo) {
+    return (
+      <div className={styles.behind}>
+        <p className={styles.goingBack}>{words.quality.goingBack(goBackTo)}</p>
+      </div>
+    );
+  }
   return <Behind chooser={chooser} using={quality.using} goBackTo={goBackTo} />;
 }
 

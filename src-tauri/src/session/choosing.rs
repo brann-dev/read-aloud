@@ -60,8 +60,13 @@ impl Session {
                 self.speak_with(id, engine);
                 self.quality.let_go(last);
             }
-            Ok(_) => {}
-            Err(error) => self.quality.could_not_open(id, &error),
+            Ok(engine) => {
+                drop(engine);
+                self.quality.let_go(id);
+            }
+            Err(error) => {
+                self.quality.could_not_open(id, &error);
+            }
         }
     }
 

@@ -277,6 +277,25 @@ fn a_file_that_is_damaged_is_thrown_away_and_the_standard_one_speaks() {
 }
 
 #[test]
+fn a_file_that_is_right_and_cannot_be_opened_is_not_fetched_again() {
+    let folder = Folder::new("quality-memory");
+    put(&folder, "better/voice.bin", FILE);
+    // As where there is not enough memory for it: that is said of the file, too.
+    let desk = desk_with(&folder, |levels| {
+        levels[1].open = Arc::new(|given: &Given<'_>| {
+            let path = given.files.join("better/voice.bin");
+            Err(SpeechError::ModelFile { path, reason: "no memory".to_string() })
+        });
+    });
+    desk.session.choose_quality(BETTER).unwrap();
+    desk.wait("the failure", |_| matches!(desk.state(), LevelState::Stopped { problem: Some(_), .. }));
+    let LevelState::Stopped { done_bytes, problem: Some(problem) } = desk.state() else { unreachable!() };
+    assert_eq!((done_bytes, problem.kind), (FILE.len() as u64, ProblemKind::Other));
+    assert!(has(&folder, "better/voice.bin"));
+    assert_eq!((desk.session.quality().using, desk.session.quality().next), (STANDARD, None));
+}
+
+#[test]
 fn how_a_level_suits_this_computer_is_measured_or_told_from_another() {
     let folder = Folder::new("quality-fit");
     let desk = desk(&folder);
