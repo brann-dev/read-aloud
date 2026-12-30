@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/cli", "crates/g2p-fallback", "crates/ingest", "crates/library", "crates/player", "src-tauri"]
+members = ["crates/core", "crates/cli", "crates/export", "crates/g2p-fallback", "crates/ingest", "crates/library", "crates/player", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
