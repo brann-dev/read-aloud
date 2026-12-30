@@ -1,0 +1,12 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "externalBin": ["binaries/read-aloud-voices"],
+    "resources": {
+      "resources/onnxruntime/*": "resources/onnxruntime/",
+      "resources/samples/*": "resources/samples/",
+      "resources/licences.txt": "resources/licences.txt",
+      "resources/voice-library/*": "resources/voice-library/"
+    }
+  }
+}

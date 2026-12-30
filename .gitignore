@@ -7,6 +7,8 @@
 /src-tauri/resources/onnxruntime/
 # audio.cpp's library, made by scripts/build-voices.mjs.
 /src-tauri/resources/voice-library/
+# The program that speaks with it, copied here for the installer (tauri.voices.conf.json).
+/src-tauri/binaries/
 # Microsoft's files, copied from the build computer's Visual Studio.
 /src-tauri/resources/vcruntime/
 *.wav
