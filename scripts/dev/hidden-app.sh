@@ -17,6 +17,10 @@
 #   scripts/dev/hidden-app.sh RUN stop         RUN/played.raw is what was played
 #                                              (16-bit mono, 24 kHz)
 #
+# An app that has replaced itself with a newer version and started again is no child of this
+# run any more: `route` does not see it. Its sound still goes to the run's device, which
+# `pactl list sink-inputs` shows.
+#
 # Why PIPEWIRE_NODE and not an ALSA settings file: a `pcm.!default` of type pipewire with
 # a playback_node was ignored here, and the sound went to the real speakers.
 set -u
@@ -45,6 +49,8 @@ family() {
 case "$ACTION" in
 start)
     mkdir -p "$RUN/data" "$RUN/config" "$RUN/cache" "$RUN/Music" "$RUN/Documents"
+    # What a run before this one left here would be taken for this one's.
+    rm -f "${RUN:?}/display" "${RUN:?}/app.pid" "${RUN:?}/exit"
     # Where the app saves MP3 files when nobody chooses a folder: not the person's own Music.
     printf 'XDG_MUSIC_DIR="%s/Music"\nXDG_DOCUMENTS_DIR="%s/Documents"\n' "$RUN" "$RUN" > "$RUN/config/user-dirs.dirs"
     # A device of this run's own: two runs at once would otherwise play into one file.
