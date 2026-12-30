@@ -72,7 +72,7 @@ The core without a window, `cargo run --release -p readaloud-cli --` and then:
 | | |
 | --- | --- |
 | `fetch` | Downloads the voices into `vendor/models`; `fetch better` those of the better quality too. |
-| `speak --out out.wav "Some text."` | Speaks to a WAV file and says how fast it was and how loud the voice is. `--voice ID`, `--level better` for the better quality (also with `play` and `wait`), `--speed N` (0.8, 1, 1.2, 1.5, 1.75 or 2), `--words` for the time of every word, `--loudness DB` to bring the file to a loudness, `--file` for a text file. |
+| `speak --out out.wav "Some text."` | Speaks to a WAV file, with the app's gaps between sentences and paragraphs, and says how fast it was and how loud the voice is. `--voice ID`, `--level better` for the better quality (also with `play` and `wait`), `--speed N` (0.8, 1, 1.2, 1.5, 1.75 or 2), `--words` for the time of every word, `--loudness DB` to bring the file to a loudness, `--file` for a text file. |
 | `sounds "Some text."` | How every word would be said, in the letters of the voices' dictionaries (A as in "say", I as in "sky"). `--british`, `--like WORD=SAID` for a word written as it sounds, `--file` for a text file. Needs no voices. |
 | `speak --pieces …` | The same, cut as for somebody who has just pressed Play, and says when each piece was there. |
 | `play "Some text."` | Through the speakers, as the app does. |

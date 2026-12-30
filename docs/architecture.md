@@ -37,7 +37,7 @@ others, and `src-tauri` brings them together; the screens know only `Backend`
    peaks that would go over full scale are held down.
 4. **Ahead of the listener.** `core::narrate::Narration` speaks sentences on a thread of
    its own and stays three ahead, and half a minute of sound. `player::Player` keeps what is
-   being heard and what comes next in the sound output, so they join without a gap, and
+   being heard and what comes next in the sound output, so they join without a break, and
    reports which sentence is heard and its word times.
 5. **The window** marks the sentence and moves the word by its own clock between reports.
 
@@ -62,9 +62,9 @@ to the start of the next one's, at normal speed:
   it, a jump does not wait for it, and another voice or speed says the sentence before it again.
 - **At another speed** it is as much shorter or longer as the voice is.
 - **What is a heading** the document says itself: `#` in Markdown, `h1` to `h6` in a web page or an e-book,
-  Word's styles, and in a PDF what `ingest` takes for one by its letters. Of plain text and pasted text only
-  the lines that name a chapter in a text *file* are known ("CHAPTER I."). Where an e-book has a chapter's
-  name as any other paragraph, its table of contents tells. A name that is only there is not spoken.
+  Word's styles, and in a PDF what `ingest` takes for one by its letters. A text file has only the lines that
+  name a chapter ("CHAPTER I."), and pasted text has none. Where an e-book has a chapter's name as any other
+  paragraph, its table of contents tells. A name that is only there is not spoken.
 
 **The first sound comes soon, however long the sentence.** A sentence is made whole wherever
 there is time for that, and is then sample for sample what `SpeechEngine::speak` gives. Where

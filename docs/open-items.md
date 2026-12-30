@@ -172,3 +172,18 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     silence on the line, which `ureq` has only for a download as a whole.
 64. **Better on Windows and on a Mac** is tried by nobody yet. How it compares there with Standard is an
     estimate from other processors; Apple's were not measured at all.
+91. **Headings that the app is not told of** are read as paragraphs: 0.9 s before and after them, and not 1.6
+    and 1.1. A pasted text has none, not even its first line, which the screen shows as the title: only the
+    clipboard's plain text is taken. In a text file only the lines that name a chapter count. In a web page a
+    paragraph in bold is one, and so is, in an e-book, a heading inside a chapter that is a paragraph with a
+    look of its own.
+92. **After a very short chapter it is quiet for longer on a phone.** A piece is made up to 5.5 s with silence,
+    because Android takes a shorter one for a passing sound. After a chapter that is nothing but its name
+    ("Part Two") that is more than four seconds, where the computer and a saved file have 1.6. And between any two
+    pieces there is the moment that the browser takes: 6 ms in Chromium on a computer, not measured on a phone.
+93. **Files that were saved with the gaps of before stay as they are**, and a book that was half saved then has
+    both in it. The record beside the files does not say with which gaps they were made. If it did, every book
+    that was ever saved would be offered again, as in item 53.
+94. **Where every line is a paragraph** each is 0.9 s from the next: the entries of a list, the rows of a table,
+    a dialogue. The page on which the gaps were chosen has none of these, and nobody has listened to one. Two
+    headings in a row ("Part One", "The Lamp") are 1.6 s apart.

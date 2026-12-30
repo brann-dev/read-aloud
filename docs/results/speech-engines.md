@@ -90,7 +90,10 @@ are the same four threads held to 200% and 130% of a core, to stand in for a slo
 - **Silence.** Kokoro puts about 0.3 s of silence before a sentence and 0.5 s after, which is cut
   to 0.1 s and 0.3 s. Two sentences were 0.4 s apart then, as long as the voice is quiet at a comma, and
   a page ran together. The owner heard one page with three sets of gaps and chose 0.45 s in a paragraph,
-  0.9 before a new one, 1.1 after a heading and 1.6 before one (2026-12-30).
+  0.9 before a new one, 1.1 after a heading and 1.6 before one (2026-12-30). The app's own sound for that
+  page is the chosen recording sample for sample on a phone, and has the same gaps within 0.02 s out of the
+  speakers and in the saved MP3. At 2× they are half as long. The page takes 5% longer than before (45.9 s
+  and not 43.7), and the built-in story 2.5% by the guess at its length.
 - **Loudness** (ITU-R BS.1770, the page, 2026-12-29). By themselves the voices lie between
   -24.3 LUFS (Michael) and -17.9 (Isabella), with peaks up to 1.6 times full scale; with
   their gains all twelve are at -21.0 to -21.1, and within 0.9 dB on another text, and no
