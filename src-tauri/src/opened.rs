@@ -7,17 +7,13 @@
 
 use std::ops::Range;
 
+use readaloud_core::pauses;
 use readaloud_core::speech::WordTiming;
-use readaloud_core::text::{Passage, estimated_ms as estimated_sentence_ms, utf16_offset};
+use readaloud_core::text::{self, Passage, estimated_ms as estimated_sentence_ms, utf16_offset};
 use readaloud_library::{self as library, DocumentId};
 use readaloud_player::{Line, Status};
 
 use crate::contract::{self, Place, Playback, Sentence, Spoken, Word};
-
-/// The silence between two paragraphs, on top of the 0.4 s between two sentences.
-const PARAGRAPH_PAUSE_MS: u32 = 350;
-/// The silence before a new chapter, on top of the same.
-const CHAPTER_PAUSE_MS: u32 = 1200;
 
 pub struct Opened {
     pub id: DocumentId,
@@ -53,41 +49,51 @@ pub struct Length {
     pub estimated_ms: u32,
 }
 
-fn cut(text: String) -> Vec<Cut> {
-    let passage = Passage::from_plain_text(text, "en");
-    let sentences = passage.sentences();
-    (sentences.iter().enumerate())
-        .map(|(number, sentence)| {
-            let ends_paragraph =
-                sentences.get(number + 1).is_some_and(|next| next.paragraph != sentence.paragraph);
-            let pause_after_ms = if ends_paragraph { PARAGRAPH_PAUSE_MS } else { 0 };
-            let text = passage.sentence_text(sentence).to_string();
-            let estimated_ms = estimated_sentence_ms(&text) + pause_after_ms;
-            Cut {
-                said: Sentence { text, paragraph: sentence.paragraph, estimated_ms },
-                pause_after_ms,
-                range: sentence.range.clone(),
-            }
+/// The sentences of every chapter. All chapters at once, because how long it is quiet after the last
+/// sentence of one goes by the next one.
+fn cut(chapters: &[library::Chapter]) -> Vec<Vec<Cut>> {
+    let mut standings = Vec::new();
+    let mut cut: Vec<Vec<Cut>> = (chapters.iter().enumerate())
+        .map(|(number, chapter)| {
+            let passage = Passage::from_plain_text(chapter.text.as_str(), "en");
+            standings.extend(passage.standings(number, &chapter.headings));
+            let cut = |sentence: &text::Sentence| {
+                let text = passage.sentence_text(sentence).to_string();
+                let estimated_ms = estimated_sentence_ms(&text);
+                Cut {
+                    said: Sentence { text, paragraph: sentence.paragraph, estimated_ms },
+                    pause_after_ms: 0,
+                    range: sentence.range.clone(),
+                }
+            };
+            passage.sentences().iter().map(cut).collect()
         })
-        .collect()
+        .collect();
+    for (sentence, pause_ms) in cut.iter_mut().flatten().zip(pauses::after_each(&standings)) {
+        sentence.pause_after_ms = pause_ms;
+        sentence.said.estimated_ms = sentence.said.estimated_ms.saturating_add(pause_ms);
+    }
+    cut
 }
 
 fn length_ms(sentences: &[Cut]) -> u32 {
     sentences.iter().fold(0, |length, sentence| length.saturating_add(sentence.said.estimated_ms))
 }
 
-/// How long a chapter with this text takes to say at normal speed, as a guess: what the
-/// library keeps beside the text.
-pub fn estimated_ms(text: &str) -> u32 {
-    length_ms(&cut(text.to_string()))
+/// Guesses how long each chapter of a document takes to say at normal speed, with the silence before the
+/// next one: what the library keeps beside the text.
+pub fn estimate(chapters: &mut [library::Chapter]) {
+    for (sentences, chapter) in cut(chapters).iter().zip(chapters) {
+        chapter.estimated_ms = length_ms(sentences);
+    }
 }
 
 impl Opened {
     pub fn new(document: library::Document) -> Self {
         let mut first = 0;
-        let chapters: Vec<Chapter> = (document.chapters.into_iter())
-            .map(|chapter| {
-                let sentences = cut(chapter.text);
+        let cut = cut(&document.chapters);
+        let chapters: Vec<Chapter> = (document.chapters.into_iter().zip(cut))
+            .map(|(chapter, sentences)| {
                 let cut = Chapter { title: chapter.title, headings: chapter.headings, first, sentences };
                 first += cut.sentences.len();
                 cut
@@ -118,16 +124,15 @@ impl Opened {
         })
     }
 
+    /// The same for each chapter.
+    pub fn chapter_lengths(&self) -> Vec<u32> {
+        self.chapters.iter().map(|chapter| length_ms(&chapter.sentences)).collect()
+    }
+
     /// What the player is to say.
     pub fn lines(&self) -> Vec<Line> {
         let mut lines = Vec::with_capacity(self.chapters.iter().map(|chapter| chapter.sentences.len()).sum());
         for (number, chapter) in self.chapters.iter().enumerate() {
-            // Not after the last chapter, where nothing follows that would take it off.
-            if let Some(Line { pause_after_ms, .. }) = lines.last_mut()
-                && !chapter.sentences.is_empty()
-            {
-                *pause_after_ms = CHAPTER_PAUSE_MS;
-            }
             lines.extend(chapter.sentences.iter().map(|sentence| Line {
                 text: sentence.said.text.clone(),
                 pause_after_ms: sentence.pause_after_ms,
@@ -246,19 +251,15 @@ mod tests {
     }
 
     #[test]
-    fn the_player_gets_every_chapter_with_a_longer_silence_between_them() {
+    fn the_player_gets_every_chapter_and_the_silence_after_each_sentence() {
         let opened = opened(&["One. Two.\n\nThree.", "Four."], None);
         let lines = opened.lines();
         let line =
             |text: &str, pause_after_ms, chapter| Line { text: text.to_string(), pause_after_ms, chapter };
+        // On top of the 0.4 s that are left between two sentences by themselves.
         assert_eq!(
             lines,
-            [
-                line("One.", 0, 0),
-                line("Two.", PARAGRAPH_PAUSE_MS, 0),
-                line("Three.", CHAPTER_PAUSE_MS, 0),
-                line("Four.", 0, 1)
-            ]
+            [line("One.", 50, 0), line("Two.", 500, 0), line("Three.", 1200, 0), line("Four.", 0, 1)]
         );
     }
 
@@ -297,7 +298,7 @@ mod tests {
         let opened = opened(&["Zero.", "One. Two.\n\nThree."], None);
         let kept = opened.kept_place(Place { chapter: 1, sentence: 2 }).expect("it is a sentence");
         assert_eq!((kept.chapter, kept.sentence, kept.offset), (1, 2, 11));
-        assert_eq!(kept.before_ms, 2 * estimated_sentence_ms("One.") + PARAGRAPH_PAUSE_MS);
+        assert_eq!(kept.before_ms, 2 * estimated_sentence_ms("One.") + 50 + 500);
         assert_eq!(opened.kept_place(Place { chapter: 1, sentence: 3 }), None);
     }
 

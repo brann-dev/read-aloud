@@ -60,6 +60,11 @@ impl Sounding {
         !self.is_whole && self.sentence() == sentence
     }
 
+    /// Whether nothing more comes of it.
+    pub fn is_whole(&self) -> bool {
+        self.is_whole
+    }
+
     /// Whether all of it has been heard.
     pub fn is_over(&self) -> bool {
         self.is_whole && self.ends_ms.is_empty()
@@ -73,8 +78,7 @@ impl Sounding {
         self.sample_rate = piece.utterance.sample_rate;
         self.is_whole = piece.rest_ms.is_none();
         if self.is_whole {
-            let silence = u64::from(pause_ms) * u64::from(self.sample_rate) / 1000;
-            samples.resize(samples.len() + usize::try_from(silence).unwrap_or(0), 0.0);
+            samples.resize(samples.len() + self.samples_in(pause_ms), 0.0);
         }
         self.samples += samples.len();
         self.ends_ms.push_back(self.given_ms());
@@ -84,11 +88,21 @@ impl Sounding {
         (samples, self.sample_rate)
     }
 
-    /// The rest of it will not come. False when all of it is there.
-    pub fn end(&mut self) -> bool {
-        let was_whole = std::mem::replace(&mut self.is_whole, true);
+    /// The rest of it will not come. Gives the silence after it for the output, if there is any.
+    pub fn end(&mut self, pause_ms: u32) -> Option<(Vec<f32>, u32)> {
+        self.is_whole = true;
+        let silence = vec![0.0; self.samples_in(pause_ms)];
+        self.samples += silence.len();
         self.spoken.duration_ms = self.given_ms();
-        !was_whole
+        if silence.is_empty() {
+            return None;
+        }
+        self.ends_ms.push_back(self.given_ms());
+        Some((silence, self.sample_rate))
+    }
+
+    fn samples_in(&self, ms: u32) -> usize {
+        usize::try_from(u64::from(ms) * u64::from(self.sample_rate) / 1000).unwrap_or(0)
     }
 
     /// So many sounds have ended in the output. Says how many of them were of this sentence.

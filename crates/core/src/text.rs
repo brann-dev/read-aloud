@@ -5,6 +5,8 @@
 
 use std::ops::Range;
 
+use crate::pauses::Standing;
+
 /// A text, with where its paragraphs and sentences are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Passage {
@@ -55,6 +57,18 @@ impl Passage {
     /// The words of one sentence.
     pub fn sentence_text(&self, sentence: &Sentence) -> &str {
         &self.text[sentence.range.clone()]
+    }
+
+    /// Where each sentence stands, which is what the silence between two goes by. `headings` says which
+    /// paragraphs are headings, in their order, and `chapter` is the number of the chapter that this
+    /// text is.
+    pub fn standings(&self, chapter: usize, headings: &[usize]) -> impl Iterator<Item = Standing> {
+        self.sentences.iter().map(move |sentence| Standing {
+            chapter,
+            paragraph: sentence.paragraph,
+            is_heading: headings.binary_search(&sentence.paragraph).is_ok(),
+            has_words: self.sentence_text(sentence).contains(char::is_alphanumeric),
+        })
     }
 
     /// True when there is nothing to read.

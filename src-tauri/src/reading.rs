@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use readaloud_library::{self as library, DocumentId};
+use readaloud_library::DocumentId;
 use readaloud_player::{Player, Status, TextId};
 
 use crate::contract::{self, Event, Heard, Place, Playback, Tell};
@@ -59,8 +59,7 @@ impl Reader {
 
     /// Makes this the document that is read. Whatever was playing stops. `None`, and nothing
     /// changes, for a document without chapters.
-    pub fn open(&self, document: library::Document, player: &Player) -> Option<contract::Document> {
-        let opened = Opened::new(document);
+    pub fn open(&self, opened: Opened, player: &Player) -> Option<contract::Document> {
         let shown = opened.document(None, opened.start)?;
         let mut now = lock(&self.now);
         let open = Open {

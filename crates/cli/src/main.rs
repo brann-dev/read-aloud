@@ -28,6 +28,7 @@ use readaloud_core::levels::{self, Given, Level, STANDARD, sensible_threads};
 use readaloud_core::loudness::{loudness, peak};
 use readaloud_core::models::{self, Go};
 use readaloud_core::narrate::{Ahead, Narration, Next};
+use readaloud_core::pauses;
 use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{Fallbacks, Sounds};
 use readaloud_core::speech::{Accent, OwnWord, SpeechEngine, Speed, Utterance};
@@ -255,10 +256,14 @@ fn play(arguments: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// With the silences that the app leaves. A plain text does not say which of its lines are headings.
 fn lines(passage: &Passage) -> Vec<Line> {
-    let line =
-        |sentence| Line { text: passage.sentence_text(sentence).to_string(), pause_after_ms: 0, chapter: 0 };
-    passage.sentences().iter().map(line).collect()
+    let pauses = pauses::after_each(&passage.standings(0, &[]).collect::<Vec<_>>());
+    let line = |(sentence, pause_after_ms)| {
+        let text = passage.sentence_text(sentence).to_string();
+        Line { text, pause_after_ms, chapter: 0 }
+    };
+    passage.sentences().iter().zip(pauses).map(line).collect()
 }
 
 /// How often each wait is measured. The one in the middle is given.
@@ -416,7 +421,8 @@ fn speak(arguments: &[String]) -> Result<(), String> {
     let work = started.elapsed().as_secs_f64();
 
     let mut samples = Vec::new();
-    for (sentence, utterance) in options.passage.sentences().iter().zip(spoken) {
+    let lines = lines(&options.passage);
+    for ((sentence, line), utterance) in options.passage.sentences().iter().zip(lines).zip(spoken) {
         for word in &utterance.skipped {
             eprintln!("no pronunciation for: {word}");
         }
@@ -433,6 +439,10 @@ fn speak(arguments: &[String]) -> Result<(), String> {
             }
         }
         samples.extend_from_slice(&utterance.samples);
+        if !utterance.samples.is_empty() {
+            let pause_ms = options.speed.shorten(line.pause_after_ms) as usize;
+            samples.resize(samples.len() + pause_ms * engine.sample_rate() as usize / 1000, 0.0);
+        }
     }
     if let Some(wanted) = options.loudness {
         let sample_rate = engine.sample_rate();

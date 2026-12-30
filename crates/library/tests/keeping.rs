@@ -122,6 +122,26 @@ fn what_is_added_is_there_at_the_next_start() {
 }
 
 #[test]
+fn the_guesses_at_the_lengths_can_be_made_anew_and_nothing_else_changes() {
+    let scratch = Scratch::new("lengths");
+    let mut library = open(&scratch.file());
+    let chapters =
+        vec![Chapter { headings: vec![0], ..chapter(Some("One"), "One.", 900) }, chapter(None, "Two.", 300)];
+    let id = library.add(&arrival("Book", Kind::Epub), &contents(chapters.clone())).unwrap().id;
+    let other = library.add(&arrival("Other", Kind::Epub), &contents(chapters.clone())).unwrap().id;
+    library.note_lengths(id, &[1000, 300]).unwrap();
+    let mut library = open(&scratch.file());
+    let new = [Chapter { estimated_ms: 1000, ..chapters[0].clone() }, chapters[1].clone()];
+    assert_eq!(library.document(id).unwrap().chapters, new);
+    assert_eq!(library.document(other).unwrap().chapters, chapters);
+    let State::Ready { estimated_ms, .. } = library.entry(id).unwrap().state else { panic!("it is ready") };
+    assert_eq!(estimated_ms, 1300);
+    // A chapter that is not there gets none.
+    library.note_lengths(id, &[1000, 300, 7]).unwrap();
+    assert_eq!(library.document(id).unwrap().chapters, new);
+}
+
+#[test]
 fn the_headings_of_every_chapter_are_there_at_the_next_start() {
     let scratch = Scratch::new("headings");
     let chapters = vec![
