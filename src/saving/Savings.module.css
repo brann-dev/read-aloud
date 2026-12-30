@@ -28,11 +28,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* On one line: the whole title is in the list above, and the list needs the room. */
 .title {
   margin-bottom: 3px;
   padding-right: 34px;
+  overflow: hidden;
   font: 600 1.03125rem / 1.25 var(--serif);
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .what > :global(.small) {

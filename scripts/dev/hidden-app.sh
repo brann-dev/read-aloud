@@ -1,8 +1,9 @@
 #!/bin/bash
 # Linux with PipeWire only. Runs the built app where nobody sees or hears it: a display of
 # its own (cage, headless), its sound into a virtual device that writes what it is given to
-# a file, its voices, settings and cache in a folder of its own. "Listen on my phone" answers
-# this computer only. Needs cage, grim, wtype, pactl.
+# a file, its voices, settings and cache in a folder of its own, and a Music folder of its own
+# for what it saves. "Listen on my phone" answers this computer only. Needs cage, grim, wtype,
+# pactl.
 #
 #   npm run tauri build -- --no-bundle
 #   scripts/dev/hidden-app.sh RUN start        RUN is a new, absolute folder for this run;
@@ -43,7 +44,9 @@ family() {
 
 case "$ACTION" in
 start)
-    mkdir -p "$RUN/data" "$RUN/config" "$RUN/cache"
+    mkdir -p "$RUN/data" "$RUN/config" "$RUN/cache" "$RUN/Music" "$RUN/Documents"
+    # Where the app saves MP3 files when nobody chooses a folder: not the person's own Music.
+    printf 'XDG_MUSIC_DIR="%s/Music"\nXDG_DOCUMENTS_DIR="%s/Documents"\n' "$RUN" "$RUN" > "$RUN/config/user-dirs.dirs"
     # A device of this run's own: two runs at once would otherwise play into one file.
     SINK="readaloud_test_$$"
     echo "$SINK" > "$RUN/sink.name"

@@ -45,7 +45,9 @@ fn safe(title: &str) -> Option<String> {
     // A dot in front hides a file, and Windows drops dots and spaces at the end. Without them
     // there is no `..` either.
     let edges: &[char] = &['.', ' '];
-    let name = shortened(words.trim_matches(edges)).trim_end_matches(edges);
+    // The app ends a title that it made from a text's first words with "…": `words….mp3`.
+    let end: &[char] = &['.', ' ', '…'];
+    let name = shortened(words.trim_matches(edges).trim_end_matches(end)).trim_end_matches(end);
     (!name.is_empty()).then(|| name.to_string())
 }
 
@@ -111,6 +113,13 @@ mod tests {
         {
             assert_eq!(of_document(title), title.trim_end_matches('.'));
         }
+    }
+
+    #[test]
+    fn the_dots_that_end_a_title_made_from_the_first_words_stay_out_of_the_name() {
+        assert_eq!(of_document("It was the habit of the old judge…"), "It was the habit of the old judge");
+        assert_eq!(of_document("Wait… what?"), "Wait… what");
+        assert_eq!(of_document("And then. …"), "And then");
     }
 
     #[test]
