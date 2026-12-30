@@ -442,6 +442,8 @@ fn a_document_is_saved_in_the_level_it_was_begun_in_and_carried_on_in_it() {
     desk.session.choose_quality(STANDARD).unwrap();
     desk.wait("the new file", is_saved);
     assert!(desk.better.said().iter().any(|said| said == "Three."));
+    // The file may be there before the other level speaks: the plan is that of the one in use.
+    desk.wait("the other level", |desk| desk.session.quality().using == STANDARD);
     assert_eq!(
         desk.session.saving_plan(id).unwrap().replaces.map(|replaced| replaced.levels),
         Some(vec![BETTER])
