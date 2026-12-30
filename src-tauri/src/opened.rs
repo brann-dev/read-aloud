@@ -49,6 +49,15 @@ pub struct Length {
     pub estimated_ms: u32,
 }
 
+/// Which paragraphs of a chapter are headings, as far as the silence around them goes. In many an e-book
+/// the chapter's name stands there as any other paragraph, and only the table of contents says what it is.
+fn headings(chapter: &library::Chapter) -> Vec<usize> {
+    let first = chapter.text.lines().next().unwrap_or_default().trim().to_lowercase();
+    let is_name = chapter.title.as_ref().is_some_and(|title| title.trim().to_lowercase() == first);
+    let others = chapter.headings.iter().copied().filter(|&paragraph| !is_name || paragraph != 0);
+    is_name.then_some(0).into_iter().chain(others).collect()
+}
+
 /// The sentences of every chapter. All chapters at once, because how long it is quiet after the last
 /// sentence of one goes by the next one.
 fn cut(chapters: &[library::Chapter]) -> Vec<Vec<Cut>> {
@@ -56,7 +65,7 @@ fn cut(chapters: &[library::Chapter]) -> Vec<Vec<Cut>> {
     let mut cut: Vec<Vec<Cut>> = (chapters.iter().enumerate())
         .map(|(number, chapter)| {
             let passage = Passage::from_plain_text(chapter.text.as_str(), "en");
-            standings.extend(passage.standings(number, &chapter.headings));
+            standings.extend(passage.standings(number, &headings(chapter)));
             let cut = |sentence: &text::Sentence| {
                 let text = passage.sentence_text(sentence).to_string();
                 let estimated_ms = estimated_sentence_ms(&text);
@@ -261,6 +270,21 @@ mod tests {
             lines,
             [line("One.", 50, 0), line("Two.", 500, 0), line("Three.", 1200, 0), line("Four.", 0, 1)]
         );
+    }
+
+    #[test]
+    fn the_name_that_the_table_of_contents_has_for_a_chapter_is_a_heading_where_it_is_read() {
+        let pauses = |title: &str, headings: &[usize]| -> Vec<u32> {
+            let mut chapters = crate::testing::chapters(&["THE LAMP\n\nIt was lit.\n\nIt burned."]);
+            chapters[0].title = Some(title.to_string());
+            chapters[0].headings = headings.to_vec();
+            let document = library::Document { id: 1, title: "T".to_string(), chapters, place: None };
+            Opened::new(document).lines().iter().map(|line| line.pause_after_ms).collect()
+        };
+        assert_eq!(pauses("The Lamp", &[]), [700, 500, 0]);
+        assert_eq!(pauses("The Lamp", &[0]), [700, 500, 0]);
+        assert_eq!(pauses("The Lamp", &[2]), [700, 1200, 0]);
+        assert_eq!(pauses("The Lamp and the Sea", &[]), [500, 500, 0], "it is another line");
     }
 
     #[test]
