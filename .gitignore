@@ -13,6 +13,8 @@
 /src-tauri/resources/vcruntime/
 *.wav
 !/src-tauri/resources/samples/*.wav
+# What Characters' voices sound like: Qwen is given one with every sentence.
+!/crates/voices/data/voices/*.wav
 .DS_Store
 /audition/
 # Installers fetched from a Build run, to try or to pass on.
