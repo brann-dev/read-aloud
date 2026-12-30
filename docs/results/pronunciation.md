@@ -20,6 +20,9 @@ first set in view; the second was counted before anybody looked at what was wron
   ribbons; `bass` the music; `lead` with an article the one that leads and without one the metal;
   `tear` the wept one; `row` the line; `bases` as of `base`; `axes` the tools.
 - **Still wrong** in the second set: "Steps cut into the rock *wind* down to the harbour."
+- **A third set, by another hand** and never seen while the rules were made (34 sentences, 47 such
+  words): 44 right, all 19 of `read` among them. Wrong: a `row` that is a quarrel, `does` that are
+  deer, and "left her *content*".
 
 **Names and words no dictionary has.** Of 1,012 common given names some 520 are in none and
 are guessed; many guesses were wrong (Sean as "seen", Hugh as "hug"). `corrections.txt` has 447

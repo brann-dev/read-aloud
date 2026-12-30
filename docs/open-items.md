@@ -140,7 +140,9 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     dictionaries' notation and not from an ear.
 52. **What is written short and is still said oddly:** 3/4 ("three four"), web addresses, 1914-18
     with a hyphen (one word), M. Morrel ("em"), and John Smith III ("three"). And "See Vol. 2" is
-    cut in two sentences after "Vol.", with a pause there: the cut is `sentencex`'s.
+    cut in two sentences after "Vol.", with a pause there: the cut is `sentencex`'s. Also: a
+    newspaper's "$3m" ("three em") and "£2bn" ("two"), "Ave." where it ends a sentence, a street's
+    "Dr." ("doctor"), and a small Roman numeral ("scene ii").
 53. **A new version of the rules has saved books offered again.** `READING` is in the engine's id,
     so after such an update "Save as MP3" says that the files are said in an older way, for every
     book, also where not one word in it is said otherwise; a book that was half saved is begun again.
