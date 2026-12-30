@@ -13,7 +13,7 @@ use misaki_rs::{Fallback, G2P, Language, MToken};
 use super::prepared::Prepared;
 use super::written_out::WrittenOut;
 use super::{corrections, short, spelled, two_ways};
-use crate::speech::{Accent, OwnWord, SpeechError};
+use crate::speech::{Accent, OwnWord, SpeechError, Written};
 
 /// Kokoro takes at most 510 sounds at a time, and begins to rush well below that: with more
 /// than 400, by its maker's own word.
@@ -61,16 +61,6 @@ pub(crate) enum BreakKind {
     Breath,
     /// Read on.
     None,
-}
-
-/// A sentence for an engine that is handed text.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct Written {
-    /// With its numbers and short forms in words, and the person's own words as they are spelled.
-    pub text: String,
-    /// The words as they stand in the sentence as it was given, each with its sounds: what is heard
-    /// when the sentence is spoken, more or less. One that nobody knows how to say has none.
-    pub words: Vec<(Range<usize>, String)>,
 }
 
 /// How many sounds the next piece of a sentence may have.

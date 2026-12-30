@@ -3,6 +3,8 @@
 //! [`SpeechEngine`] is all the rest of the program knows about a speech model. There are two:
 //! [`kokoro::Kokoro`] and [`phonon::Phonon`].
 
+mod finish;
+mod in_words;
 pub mod kokoro;
 mod own_words;
 pub mod phonon;
@@ -16,11 +18,14 @@ use std::ops::Range;
 use serde::Serialize;
 
 use crate::loudness::{loudness, peak};
+use crate::pace::Pace;
 use crate::runtime::RuntimeError;
 
+pub use finish::Finish;
+pub use in_words::{InWords, Written, reading};
 pub use own_words::{NotAWord, OwnWord, OwnWords};
 pub(crate) use pieces::Whole;
-pub use pieces::{Piece, Speaking, speak_unless_stopped};
+pub use pieces::{Piece, Speaking, rest_of_paragraph, speak_among_unless_stopped, speak_unless_stopped};
 pub use speed::{NoSuchSpeed, Speed};
 pub use stop::Stop;
 
@@ -59,6 +64,38 @@ pub trait SpeechEngine: Send + Sync {
         speed: Speed,
     ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
         Ok(Box::new(Whole(Some(self.speak(text, voice, speed)?))))
+    }
+
+    /// Begins a sentence of a text that is read on. `next` are the sentences that come after it in its
+    /// paragraph, in their order. An engine that reads better when it says several in one go makes them
+    /// together, and has the next ones there when they are asked for. What it gives is this sentence
+    /// alone, as [`begin`](Self::begin) does, and to any other engine it is the same.
+    fn begin_among<'a>(
+        &'a self,
+        text: &str,
+        _next: &[&str],
+        voice: &str,
+        speed: Speed,
+    ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
+        self.begin(text, voice, speed)
+    }
+
+    /// Does now what would else take long when somebody waits for the first sentence in this voice.
+    fn get_ready(&self, _voice: &str, _stop: &Stop) -> Result<(), SpeechError> {
+        Ok(())
+    }
+
+    /// Whether nothing is being made any more. An engine that says several sentences in one go can still be
+    /// at the next ones when the first was handed over.
+    fn is_at_rest(&self) -> bool {
+        true
+    }
+
+    /// How fast it speaks at normal speed, where that is not how long somebody waited for a sentence: the
+    /// sentence may have been made already, or something had to be got ready first. `None` for an engine that
+    /// makes just what it is asked for.
+    fn pace(&self) -> Option<Pace> {
+        None
     }
 
     /// What else than its text, the voice, the speed and the engine's [`id`](Self::id) decides now
@@ -274,8 +311,22 @@ pub enum SpeechError {
     Model(String),
     #[error("it was stopped")]
     Stopped,
+    /// It can say nothing at all now, whatever the sentence: another engine has to.
+    #[error("{reason}")]
+    Unavailable { lacks: Lacks, reason: String },
     #[error(transparent)]
     Runtime(#[from] RuntimeError),
+}
+
+/// What an engine needs and does not have now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lacks {
+    /// There is no graphics card that it can work on. There may have been one before.
+    Card,
+    /// There is one, and other programs have too much of its memory.
+    CardMemory,
+    /// The program that works on the card for it cannot be started, or ends again and again.
+    Program,
 }
 
 fn ms_to_samples(ms: u32, sample_rate: u32) -> usize {

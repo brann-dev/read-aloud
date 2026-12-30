@@ -6,7 +6,7 @@
 //! - **The text is in words** before it gets there (`kokoro::written_out`), so that a year, a price
 //!   or "St." is said as the app says it everywhere, and the person's own words as they spelled them.
 //! - **When each word is said** is found in the sound afterwards (`readaloud_word_times`).
-//! - **Another speed** is made of the finished sound (`speech::stretch`). The network can be asked to
+//! - **Another speed** is made of the finished sound (`speech::finish`). The network can be asked to
 //!   speak faster, and gets to 1.2 times at best.
 //!
 //! What it gets are Kokoro's sounds only to find the words by. How they are said is Phonon's own.
@@ -15,7 +15,6 @@ mod model;
 mod tokens;
 
 use std::collections::HashMap;
-use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, Once, PoisonError};
 use std::time::{Duration, Instant};
@@ -23,14 +22,11 @@ use std::time::{Duration, Instant};
 use readaloud_word_times::WordTimes;
 
 use self::model::{Heard, Model, More};
-use super::stretch::Stretch;
-use crate::pauses;
 use crate::runtime;
 use crate::speech::kokoro::Fallbacks;
-use crate::speech::kokoro::phonemes::{Phonemizer, Written};
 use crate::speech::{
-    Accent, OwnWords, Piece, Speaker, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice,
-    WordTiming, speak_unless_stopped,
+    Accent, Finish, InWords, OwnWords, Piece, Speaker, Speaking, SpeechEngine, SpeechError, Speed, Stop,
+    Utterance, Voice, Written, in_words, speak_unless_stopped,
 };
 
 /// Of the time that somebody waits, so much goes to speaking, and the rest to finding the words.
@@ -94,7 +90,7 @@ pub struct Phonon {
     folder: PathBuf,
     /// The voices that have spoken since the engine was opened.
     heard: Mutex<HashMap<String, Arc<Heard>>>,
-    phonemizer: Mutex<Phonemizer>,
+    in_words: InWords,
     times: WordTimes,
     own: Arc<OwnWords>,
 }
@@ -129,7 +125,7 @@ impl Phonon {
             voices,
             folder: files.voices.clone(),
             heard: Mutex::default(),
-            phonemizer: Mutex::new(Phonemizer::new(fallbacks.american, fallbacks.british)?),
+            in_words: InWords::new(fallbacks)?,
             times: WordTimes::new(),
             own: Arc::default(),
         };
@@ -165,19 +161,19 @@ impl Phonon {
         let voice = self.voice(voice)?;
         let text = spoken(&written.text);
         let sentence = self.model.begin(&text, 0).map_err(SpeechError::Model)?;
+        let (words, sounds) = written.words.into_iter().unzip();
+        let finish = Finish::new(self.model.sample_rate(), speed, gain_of(&voice.id), words);
         Ok(Spoken {
             phonon: self,
             voice: voice.clone(),
-            gain: gain_of(&voice.id),
             speed,
             is_silent: !text.contains(char::is_alphanumeric),
             text,
-            words: written.words,
+            sounds,
             sentence,
             tries: 1,
             sound: Vec::new(),
-            given: Given::default(),
-            stretch: Some(Stretch::new(speed.factor(), self.model.sample_rate())),
+            finish,
             over: false,
         })
     }
@@ -207,10 +203,7 @@ impl SpeechEngine for Phonon {
         speed: Speed,
     ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
         let accent = self.voice(voice)?.accent;
-        let written = {
-            let phonemizer = self.phonemizer.lock().map_err(|_| poisoned())?;
-            phonemizer.write(text, accent, &self.own.list())?
-        };
+        let written = self.in_words.write(text, accent, &self.own.list())?;
         Ok(Box::new(self.sentence(written, voice, speed)?))
     }
 
@@ -223,9 +216,7 @@ impl SpeechEngine for Phonon {
     }
 
     fn speak_spelled(&self, said: &str, voice: &str) -> Result<Utterance, SpeechError> {
-        let text = crate::speech::kokoro::spelled_plainly(said);
-        let written = Written { text, words: Vec::new() };
-        let mut spoken = self.sentence(written, voice, Speed::NORMAL)?;
+        let mut spoken = self.sentence(in_words::spelled(said), voice, Speed::NORMAL)?;
         let piece = spoken.next(Duration::MAX, &Stop::default())?;
         Ok(piece.map_or_else(|| Utterance::nothing(self.sample_rate()), |piece| piece.utterance))
     }
@@ -235,29 +226,18 @@ impl SpeechEngine for Phonon {
 struct Spoken<'a> {
     phonon: &'a Phonon,
     voice: Voice,
-    gain: f32,
     speed: Speed,
     /// As Phonon is given it.
     text: String,
     is_silent: bool,
-    /// Their places in the sentence as it was given, and their sounds.
-    words: Vec<(Range<usize>, String)>,
+    /// Those of every word.
+    sounds: Vec<String>,
     sentence: model::Sentence,
     tries: u64,
     /// All that was made, at the pace that Phonon speaks at.
     sound: Vec<f32>,
-    given: Given,
-    stretch: Option<Stretch>,
+    finish: Finish,
     over: bool,
-}
-
-/// How much of a sentence has been handed over: samples of its sound as it was made, samples of what
-/// was made of them for the speed, and words.
-#[derive(Default)]
-struct Given {
-    made: usize,
-    heard: usize,
-    words: usize,
 }
 
 impl Speaking for Spoken<'_> {
@@ -284,7 +264,7 @@ impl Speaking for Spoken<'_> {
             match self.phonon.model.go_on(&mut self.sentence, &heard).map_err(SpeechError::Model)? {
                 More::Sound(sound) => self.sound.extend(sound),
                 More::End => return Ok(Some(self.end())),
-                More::Lost if self.given.made > 0 => return Ok(Some(self.end())),
+                More::Lost if self.finish.given() > 0 => return Ok(Some(self.end())),
                 More::Lost if self.tries == TRIES => {
                     return Err(SpeechError::Model("the sentence did not come to an end".to_string()));
                 }
@@ -296,7 +276,7 @@ impl Speaking for Spoken<'_> {
                 }
             }
             if begun.elapsed() >= time
-                && self.sound.len() >= self.given.made + least
+                && self.sound.len() >= self.finish.given() + least
                 && let Some(piece) = self.so_far()
             {
                 return Ok(Some(piece));
@@ -306,74 +286,17 @@ impl Speaking for Spoken<'_> {
 }
 
 impl Spoken<'_> {
-    /// What can be handed over of a sentence that goes on: up to the last word that is certain to be
-    /// over. The sound goes on there without a seam, and if the rest is late nobody hears half a word.
     fn so_far(&mut self) -> Option<Piece> {
-        let rate = self.phonon.sample_rate();
-        let sounds: Vec<&str> = self.words.iter().map(|(_, sounds)| sounds.as_str()).collect();
-        let said = self.phonon.times.so_far(&self.sound, rate, &sounds);
-        if said.len() <= self.given.words {
-            return None;
-        }
-        let cut =
-            (said.last()?.end_ms as usize * rate as usize / 1000).clamp(self.given.made, self.sound.len());
-        if cut == self.given.made {
-            return None;
-        }
-        let words: Vec<(u32, u32)> = said.iter().map(|word| (word.start_ms, word.end_ms)).collect();
-        let mut out = self.stretch.as_mut()?.add(&self.sound[self.given.made..cut]);
-        // The first piece has the silence that a sentence begins with, and no other has.
-        let utterance = self.piece(&mut out, &words, cut);
-        let left = self.words.len() - self.given.words;
-        let heard_ms = self.given.heard as u64 * 1000 / u64::from(rate);
-        let rest_ms = heard_ms * left as u64 / self.given.words.max(1) as u64;
-        Some(Piece { utterance, rest_ms: Some(u32::try_from(rest_ms).unwrap_or(u32::MAX)) })
+        let sounds: Vec<&str> = self.sounds.iter().map(String::as_str).collect();
+        let said = self.phonon.times.so_far(&self.sound, self.phonon.sample_rate(), &sounds);
+        self.finish.so_far(&self.sound, &said)
     }
 
     fn end(&mut self) -> Piece {
         self.over = true;
-        let rate = self.phonon.sample_rate();
-        let sounds: Vec<&str> = self.words.iter().map(|(_, sounds)| sounds.as_str()).collect();
-        let said = self.phonon.times.of(&self.sound, rate, &sounds);
-        let words: Vec<(u32, u32)> = said.iter().map(|word| (word.start_ms, word.end_ms)).collect();
-        let mut out = Vec::new();
-        if let Some(mut stretch) = self.stretch.take() {
-            out = stretch.add(&self.sound[self.given.made..]);
-            out.extend(stretch.finish());
-        }
-        let utterance = self.piece(&mut out, &words, self.sound.len());
-        Piece { utterance, rest_ms: None }
-    }
-
-    /// Makes a piece of the sound that comes next, with those of the words that were not handed over yet.
-    /// `words` are the times of all that have been said, at the pace of Phonon.
-    fn piece(&mut self, out: &mut Vec<f32>, words: &[(u32, u32)], cut: usize) -> Utterance {
-        let rate = self.phonon.sample_rate();
-        let is_first = self.given.made == 0;
-        let before = self.given.heard as u64 * 1000 / u64::from(rate);
-        let length = out.len() as u64 * 1000 / u64::from(rate);
-        let at = |ms: u32| {
-            let heard = (f64::from(ms) / self.speed.factor()).round() as u64;
-            u32::try_from(heard.saturating_sub(before).min(length)).unwrap_or(u32::MAX)
-        };
-        let new = self.words.iter().zip(words).skip(self.given.words);
-        let words = new.map(|((text, _), (start, end))| WordTiming {
-            text: text.clone(),
-            start_ms: at(*start),
-            end_ms: at(*end),
-        });
-        let mut utterance =
-            Utterance { words: words.collect(), samples: std::mem::take(out), ..Utterance::nothing(rate) };
-        self.given.words += utterance.words.len();
-        self.given.heard += utterance.samples.len();
-        self.given.made = cut;
-        let silence = |is_end: bool, ms: u32| if is_end { self.speed.shorten(ms) } else { u32::MAX };
-        utterance.trim_silence(silence(is_first, pauses::BEFORE_MS), silence(self.over, pauses::AFTER_MS));
-        if self.over {
-            utterance.fill_quiet_after(self.speed.shorten(pauses::AFTER_MS));
-        }
-        utterance.louder(self.gain);
-        utterance
+        let sounds: Vec<&str> = self.sounds.iter().map(String::as_str).collect();
+        let said = self.phonon.times.of(&self.sound, self.phonon.sample_rate(), &sounds);
+        self.finish.end(&self.sound, &said)
     }
 }
 
@@ -402,12 +325,6 @@ fn voice_file(folder: &std::path::Path, voice: &str) -> PathBuf {
 /// How much louder this voice is to be made, in decibels.
 fn gain_of(voice: &str) -> f32 {
     CATALOGUE.iter().find(|(id, ..)| *id == voice).map_or(0.0, |&(.., gain)| gain)
-}
-
-fn poisoned() -> SpeechError {
-    SpeechError::Phonemes(
-        "an earlier sentence ended in a crash, and the dictionaries were left unusable".to_string(),
-    )
 }
 
 #[cfg(test)]
@@ -440,7 +357,7 @@ mod tests {
 
     #[test]
     fn another_text_that_is_handed_over_has_another_number() {
-        let phonemizer = Phonemizer::new(None, None).unwrap();
+        let in_words = InWords::new(Fallbacks::default()).unwrap();
         let mut hash = Sha256::new();
         let sentences = include_str!("../../../tests/said_two_ways.txt").lines();
         let sentences = sentences.filter(|line| !line.starts_with(['#', '=']) && !line.is_empty());
@@ -452,7 +369,7 @@ mod tests {
         let names = names.filter_map(|line| line.split('\t').next());
         for sentence in sentences.chain(numbers).chain(names) {
             for accent in [Accent::American, Accent::British] {
-                hash.update(spoken(&phonemizer.write(&sentence.replace('*', ""), accent, &[]).unwrap().text));
+                hash.update(spoken(&in_words.write(&sentence.replace('*', ""), accent, &[]).unwrap().text));
                 hash.update("\n");
             }
         }

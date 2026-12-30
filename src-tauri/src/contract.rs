@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use readaloud_core::levels::{Fit, Keeps};
 use readaloud_core::models::FetchError;
-use readaloud_core::speech::{Accent, NotAWord, Speaker};
+use readaloud_core::speech::{Accent, Lacks, NotAWord, Speaker, SpeechError};
 use readaloud_library::{DocumentId, FailureKind, LibraryError, SavingFailureKind};
 use readaloud_player::Sleep;
 use serde::{Deserialize, Serialize};
@@ -82,6 +82,12 @@ pub enum ProblemKind {
     StillNeeded,
     NoWord,
     NoSpelling,
+    /// The voices need a graphics card, and there is none that they can use, or none any more.
+    NoCard,
+    /// Other programs have too much of its memory.
+    CardBusy,
+    /// It cannot be used for another reason, which `detail` has.
+    CardTrouble,
     Other,
 }
 
@@ -117,9 +123,30 @@ impl From<&readaloud_player::Problem> for Problem {
     fn from(problem: &readaloud_player::Problem) -> Self {
         let kind = match problem {
             readaloud_player::Problem::NoSpeakers(_) => ProblemKind::NoSpeakers,
+            readaloud_player::Problem::Unavailable { lacks, .. } => (*lacks).into(),
             readaloud_player::Problem::NotReady | readaloud_player::Problem::Speech(_) => ProblemKind::Other,
         };
         Self { kind, detail: problem.to_string() }
+    }
+}
+
+impl From<Lacks> for ProblemKind {
+    fn from(lacks: Lacks) -> Self {
+        match lacks {
+            Lacks::Card => Self::NoCard,
+            Lacks::CardMemory => Self::CardBusy,
+            Lacks::Program => Self::CardTrouble,
+        }
+    }
+}
+
+impl From<&SpeechError> for Problem {
+    fn from(error: &SpeechError) -> Self {
+        let kind = match error {
+            SpeechError::Unavailable { lacks, .. } => (*lacks).into(),
+            _ => ProblemKind::Other,
+        };
+        Self { kind, detail: error.to_string() }
     }
 }
 

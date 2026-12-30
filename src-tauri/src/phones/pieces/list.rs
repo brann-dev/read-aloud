@@ -5,7 +5,9 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use bytes::Bytes;
-use readaloud_core::speech::{SpeechEngine, SpeechError, Speed, Stop, speak_unless_stopped};
+use readaloud_core::speech::{
+    SpeechEngine, SpeechError, Speed, Stop, rest_of_paragraph, speak_among_unless_stopped,
+};
 use readaloud_core::wav::{self, Sound};
 use readaloud_player::Line;
 use serde::Serialize;
@@ -167,14 +169,16 @@ impl List {
         let mut sentences = Vec::with_capacity(cut.sentences.len());
         let mut starts = Vec::with_capacity(cut.sentences.len());
         let mut failure = None;
-        for line in self.lines.get(cut.sentences.clone())? {
+        for (number, line) in cut.sentences.clone().zip(self.lines.get(cut.sentences.clone())?) {
             if stop.is_asked() {
                 return None;
             }
             let start = samples.len();
             starts.push(start);
             let mut words = Vec::new();
-            match speak_unless_stopped(engine, &line.text, &self.voice, self.speed, stop) {
+            let next = rest_of_paragraph(&self.lines, number, |line| line.text.as_str(), |line| line.goes_on);
+            let (voice, speed) = (&self.voice, self.speed);
+            match speak_among_unless_stopped(engine, &line.text, &next, voice, speed, stop) {
                 Err(SpeechError::Stopped) => return None,
                 // As the player here does: what has no sound is passed over, with its silence.
                 Ok(utterance) if utterance.samples.is_empty() => {}

@@ -1,12 +1,13 @@
 //! A document as files: which of its chapters become one, and the sound of each.
 
 use std::cell::{Cell, RefCell};
-use std::slice::Iter;
 use std::time::Instant;
 
 use readaloud_core::kept::Keeping;
 use readaloud_core::pace::Pace;
-use readaloud_core::speech::{OwnWords, SpeechError, Speed, Stop, speak_unless_stopped};
+use readaloud_core::speech::{
+    OwnWords, SpeechError, Speed, Stop, rest_of_paragraph, speak_among_unless_stopped,
+};
 use readaloud_export as export;
 use readaloud_library as library;
 
@@ -29,6 +30,8 @@ pub struct Book {
 struct Said {
     text: String,
     pause_after_ms: u32,
+    /// The next one is in the same paragraph.
+    goes_on: bool,
     /// With that pause.
     estimated_ms: u32,
 }
@@ -56,6 +59,7 @@ impl Book {
                 chapter.push(Said {
                     text: line.text,
                     pause_after_ms: line.pause_after_ms,
+                    goes_on: line.goes_on,
                     estimated_ms: length.estimated_ms,
                 });
             }
@@ -73,8 +77,8 @@ impl Book {
     }
 
     pub fn sound<'a>(&'a self, chapter: usize, speaker: &'a Speaker<'a>) -> Sound<'a> {
-        let lines = self.chapters.get(chapter).map_or([].iter(), |chapter| chapter.iter());
-        Sound { lines, speaker, failures: 0, silent: true }
+        let sentences = self.chapters.get(chapter).map_or(&[][..], Vec::as_slice);
+        Sound { sentences, at: 0, speaker, failures: 0, silent: true }
     }
 }
 
@@ -102,12 +106,14 @@ impl<'a> Speaker<'a> {
         self.pace.borrow().time_for(speech_ms)
     }
 
-    /// The sentence with the silence after it. Nothing when it was given up.
-    fn speak(&self, said: &Said) -> Result<Vec<f32>, SpeechError> {
+    /// The sentence with the silence after it, of a paragraph that goes on with `next`. Nothing when it was
+    /// given up.
+    fn speak(&self, said: &Said, next: &[&str]) -> Result<Vec<f32>, SpeechError> {
         // What was spoken before and is only read says nothing about how fast it goes on.
         let is_kept = self.engine.has(&said.text, self.voice, SPEED);
         let begun = Instant::now();
-        let utterance = match speak_unless_stopped(&self.engine, &said.text, self.voice, SPEED, self.stop) {
+        let (engine, voice) = (&self.engine, self.voice);
+        let utterance = match speak_among_unless_stopped(engine, &said.text, next, voice, SPEED, self.stop) {
             Err(SpeechError::Stopped) => return Ok(Vec::new()),
             spoken => spoken?,
         };
@@ -129,7 +135,9 @@ impl<'a> Speaker<'a> {
 /// The sound of one chapter, a sentence at a time. Once a stop is asked for it goes on with
 /// nothing, until whoever takes it notices.
 pub struct Sound<'a> {
-    lines: Iter<'a, Said>,
+    sentences: &'a [Said],
+    /// The one that comes next.
+    at: usize,
     speaker: &'a Speaker<'a>,
     failures: usize,
     /// Nothing has been heard of it yet.
@@ -143,15 +151,19 @@ impl Iterator for Sound<'_> {
         if self.speaker.stop.is_asked() {
             return Some(Ok(Vec::new()));
         }
-        let Some(said) = self.lines.next() else {
+        let Some(said) = self.sentences.get(self.at) else {
             return std::mem::take(&mut self.silent).then(|| Ok(vec![0.0; samples_in(NOTHING_SAID_MS)]));
         };
-        match self.speaker.speak(said) {
+        let next = rest_of_paragraph(self.sentences, self.at, |said| said.text.as_str(), |said| said.goes_on);
+        self.at += 1;
+        match self.speaker.speak(said, &next) {
             Ok(samples) => {
                 self.failures = 0;
                 self.silent &= samples.is_empty();
                 Some(Ok(samples))
             }
+            // It would be the same with every sentence after this one.
+            Err(error @ SpeechError::Unavailable { .. }) => Some(Err(error)),
             Err(error) => {
                 self.failures += 1;
                 Some(if self.failures < FAILURES_IN_A_ROW { Ok(Vec::new()) } else { Err(error) })

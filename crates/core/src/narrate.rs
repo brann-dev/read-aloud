@@ -14,11 +14,19 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use crate::speech::{Piece, SpeechEngine, SpeechError, Speed, Stop};
+use crate::speech::{Piece, SpeechEngine, SpeechError, Speed, Stop, rest_of_paragraph};
 
 /// How long somebody may wait who has just pressed Play. A sentence that takes no longer than
 /// this is made whole.
 const FIRST_WAIT: Duration = Duration::from_millis(1500);
+
+/// A sentence that is to be said.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sentence {
+    pub text: String,
+    /// The next one is in the same paragraph.
+    pub goes_on: bool,
+}
 
 /// A piece of a sentence, or why there is none: the rest of the sentence is then left out, and
 /// the next one follows.
@@ -86,7 +94,7 @@ impl Narration {
     /// `ahead` of the listener.
     pub fn start(
         engine: Arc<dyn SpeechEngine>,
-        sentences: Arc<[String]>,
+        sentences: Arc<[Sentence]>,
         first: usize,
         voice: String,
         speed: Speed,
@@ -97,16 +105,22 @@ impl Narration {
         let worker = std::thread::Builder::new()
             .name("narration".to_string())
             .spawn(move || {
-                for (sentence, text) in sentences.iter().enumerate().skip(first) {
+                for sentence in first..sentences.len() {
                     if !working.0.wait_until_wanted(ahead) {
                         return;
                     }
                     working.0.state().begun = Some(sentence);
-                    let said = working.0.say(&*engine, sentence, text, &voice, speed);
-                    match said {
+                    match working.0.say(&*engine, &sentences, sentence, &voice, speed) {
                         Ok(()) => {}
                         Err(SpeechError::Stopped) => return,
-                        Err(error) => working.0.put(Prepared { sentence, result: Err(error) }),
+                        Err(error) => {
+                            // It would be the same with every sentence after this one.
+                            let is_over = matches!(error, SpeechError::Unavailable { .. });
+                            working.0.put(Prepared { sentence, result: Err(error) });
+                            if is_over {
+                                return;
+                            }
+                        }
                     }
                 }
             })
@@ -192,12 +206,13 @@ impl Shared {
     fn say(
         &self,
         engine: &dyn SpeechEngine,
+        sentences: &[Sentence],
         sentence: usize,
-        text: &str,
         voice: &str,
         speed: Speed,
     ) -> Result<(), SpeechError> {
-        let mut speaking = engine.begin(text, voice, speed)?;
+        let next = rest_of_paragraph(sentences, sentence, |one| one.text.as_str(), |one| one.goes_on);
+        let mut speaking = engine.begin_among(&sentences[sentence].text, &next, voice, speed)?;
         loop {
             let patience = self.state().patience();
             let Some(piece) = speaking.next(patience, &self.stop)? else { return Ok(()) };
@@ -271,8 +286,12 @@ mod tests {
         }
     }
 
-    fn texts(count: usize) -> Arc<[String]> {
-        (0..count).map(|n| "x".repeat(n + 1)).collect()
+    fn alone(text: impl ToString) -> Sentence {
+        Sentence { text: text.to_string(), goes_on: false }
+    }
+
+    fn texts(count: usize) -> Arc<[Sentence]> {
+        (0..count).map(|n| alone("x".repeat(n + 1))).collect()
     }
 
     const LONG: Duration = Duration::from_secs(5);
@@ -283,7 +302,7 @@ mod tests {
 
     fn start(
         engine: Arc<dyn SpeechEngine>,
-        sentences: Arc<[String]>,
+        sentences: Arc<[Sentence]>,
         first: usize,
         ahead: Ahead,
     ) -> Narration {
@@ -330,7 +349,7 @@ mod tests {
 
     #[test]
     fn a_sentence_that_fails_is_reported_and_the_next_one_follows() {
-        let texts: Arc<[String]> = ["one", "fail", "three"].map(String::from).into();
+        let texts = said(&["one", "fail", "three"]);
         let narration = start(Arc::new(Fake::default()), texts, 0, sentences(2));
         let results: Vec<bool> = (0..3)
             .map(|_| match narration.next(LONG) {
@@ -458,8 +477,8 @@ mod tests {
         }
     }
 
-    fn said(texts: &[&str]) -> Arc<[String]> {
-        texts.iter().map(ToString::to_string).collect()
+    fn said(texts: &[&str]) -> Arc<[Sentence]> {
+        texts.iter().map(alone).collect()
     }
 
     /// The sentence of what comes next, how long it is in seconds, and whether it is the end of
@@ -565,6 +584,43 @@ mod tests {
         let _narration = start(engine.clone(), said(&["aaaaaaaaa"; 20]), 0, ahead);
         // One is ready, and the next is there when it is taken.
         engine.stays_at(2);
+    }
+
+    #[test]
+    fn an_engine_is_told_what_comes_after_a_sentence_in_its_paragraph() {
+        #[derive(Default)]
+        struct Listens(Mutex<Vec<String>>);
+        impl SpeechEngine for Listens {
+            fn id(&self) -> &str {
+                "listens"
+            }
+            fn sample_rate(&self) -> u32 {
+                1000
+            }
+            fn voices(&self) -> &[Voice] {
+                &[]
+            }
+            fn speak(&self, _: &str, _: &str, _: Speed) -> Result<Utterance, SpeechError> {
+                Ok(Utterance::nothing(1000))
+            }
+            fn begin_among<'a>(
+                &'a self,
+                text: &str,
+                next: &[&str],
+                voice: &str,
+                speed: Speed,
+            ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
+                self.0.lock().unwrap().push(format!("{text}: {}", next.join(" ")));
+                self.begin(text, voice, speed)
+            }
+        }
+        let sentence = |(text, goes_on): (&str, bool)| Sentence { text: text.to_string(), goes_on };
+        let two_paragraphs =
+            [("a", true), ("b", true), ("c", false), ("d", true), ("e", false)].map(sentence);
+        let engine = Arc::new(Listens::default());
+        let narration = start(engine.clone(), Arc::new(two_paragraphs), 1, sentences(9));
+        while !matches!(narration.next(LONG), Next::Finished) {}
+        assert_eq!(*engine.0.lock().unwrap(), ["b: c", "c: ", "d: e", "e: "]);
     }
 
     #[test]

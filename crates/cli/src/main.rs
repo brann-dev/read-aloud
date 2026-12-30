@@ -28,11 +28,14 @@ use std::time::{Duration, Instant};
 use readaloud_core::levels::{self, Given, Level, STANDARD, sensible_threads};
 use readaloud_core::loudness::{loudness, peak};
 use readaloud_core::models::{self, Go};
-use readaloud_core::narrate::{Ahead, Narration, Next};
+use readaloud_core::narrate::{Ahead, Narration, Next, Sentence};
 use readaloud_core::pauses;
 use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{Fallbacks, Sounds};
-use readaloud_core::speech::{Accent, OwnWord, SpeechEngine, Speed, Utterance, phonon};
+use readaloud_core::speech::{
+    Accent, OwnWord, SpeechEngine, Speed, Stop, Utterance, phonon, rest_of_paragraph,
+    speak_among_unless_stopped,
+};
 use readaloud_core::text::Passage;
 use readaloud_core::wav::{self, Sound};
 use readaloud_player::{Line, Output, Player, Report, Silent, Speakers, Status};
@@ -275,11 +278,13 @@ fn play(arguments: &[String]) -> Result<(), String> {
 /// With the silences that the app leaves. A plain text does not say which of its lines are headings.
 fn lines(passage: &Passage) -> Vec<Line> {
     let pauses = pauses::after_each(&passage.standings(0, &[]).collect::<Vec<_>>());
-    let line = |(sentence, pause_after_ms)| {
-        let text = passage.sentence_text(sentence).to_string();
-        Line { text, pause_after_ms, chapter: 0 }
+    let sentences = passage.sentences();
+    let line = |(at, pause_after_ms): (usize, u32)| {
+        let text = passage.sentence_text(&sentences[at]).to_string();
+        let goes_on = sentences.get(at + 1).is_some_and(|next| next.paragraph == sentences[at].paragraph);
+        Line { text, pause_after_ms, goes_on, chapter: 0 }
     };
-    passage.sentences().iter().zip(pauses).map(line).collect()
+    pauses.into_iter().enumerate().map(line).collect()
 }
 
 /// How often each wait is measured. The one in the middle is given.
@@ -371,7 +376,8 @@ fn stop(player: &Player, heard: &Receiver<(Instant, Status)>) -> Result<(), Stri
 /// Speaks every sentence as it is made for somebody who has just pressed Play and listens, and
 /// says of each piece when it was there. It does not take as long as listening does.
 fn in_pieces(engine: Arc<dyn SpeechEngine>, options: &Options) -> Result<Vec<Utterance>, String> {
-    let texts = lines(&options.passage).into_iter().map(|line| line.text).collect();
+    let sentence = |line: Line| Sentence { text: line.text, goes_on: line.goes_on };
+    let texts = lines(&options.passage).into_iter().map(sentence).collect();
     // Far enough ahead for all of it: what is taken here is heard later.
     let ahead = Ahead { sentences: usize::MAX, sound: Duration::ZERO };
     let started = Instant::now();
@@ -414,10 +420,12 @@ fn in_pieces(engine: Arc<dyn SpeechEngine>, options: &Options) -> Result<Vec<Utt
 fn whole(engine: &dyn SpeechEngine, options: &Options) -> Result<Vec<Utterance>, String> {
     let started = Instant::now();
     let mut spoken = Vec::new();
-    for sentence in options.passage.sentences() {
-        let text = options.passage.sentence_text(sentence);
-        let said = engine.speak(text, &options.voice, options.speed).map_err(|error| error.to_string())?;
-        spoken.push(said);
+    let lines = lines(&options.passage);
+    for (at, line) in lines.iter().enumerate() {
+        let next = rest_of_paragraph(&lines, at, |line| line.text.as_str(), |line| line.goes_on);
+        let (voice, speed) = (&options.voice, options.speed);
+        let said = speak_among_unless_stopped(engine, &line.text, &next, voice, speed, &Stop::default());
+        spoken.push(said.map_err(|error| error.to_string())?);
         if spoken.len() == 1 {
             eprintln!("first sentence after {:.2} s", started.elapsed().as_secs_f64());
         }

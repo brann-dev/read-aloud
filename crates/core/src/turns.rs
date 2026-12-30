@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 
 use crate::pace::Pace;
 use crate::speech::{
-    Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, speak_unless_stopped,
+    Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, speak_among_unless_stopped,
+    speak_unless_stopped,
 };
 
 /// Whoever comes first asks for one sentence right after the other until there are enough. In
@@ -78,15 +79,20 @@ impl Turns {
         self.state().paces.entry(engine.to_string()).or_default().note(made_ms, took_ms);
     }
 
-    /// `work` is [`SpeechEngine::work_at`] for the speed it was said at: the pace is that of normal speed,
-    /// whatever somebody listens at.
-    fn note_said(&self, engine: &str, utterance: &Utterance, begun: Instant, work: f64) {
-        let took_ms = begun.elapsed().div_f64(work.max(f64::MIN_POSITIVE)).as_millis();
-        self.note(engine, utterance.duration_ms().into(), u64::try_from(took_ms).unwrap_or(u64::MAX));
+    /// The pace is that of normal speed, whatever `speed` somebody listens at. An engine that knows its pace
+    /// itself is taken at its word.
+    fn note_said(&self, engine: &dyn SpeechEngine, utterance: &Utterance, begun: Instant, speed: Speed) {
+        if let Some(pace) = engine.pace() {
+            self.state().paces.insert(engine.id().to_string(), pace);
+            return;
+        }
+        let took_ms = begun.elapsed().div_f64(engine.work_at(speed).max(f64::MIN_POSITIVE)).as_millis();
+        self.note(engine.id(), utterance.duration_ms().into(), u64::try_from(took_ms).unwrap_or(u64::MAX));
     }
 
-    /// Waits until a patient sentence may be spoken, and returns what ends it.
-    fn wait_for_turn(&self, stop: &Stop) -> Result<Arc<Stop>, SpeechError> {
+    /// Waits until a patient sentence may be spoken, and returns what ends it. The engine may still be at
+    /// sentences that somebody will want who comes first.
+    fn wait_for_turn(&self, engine: &dyn SpeechEngine, stop: &Stop) -> Result<Arc<Stop>, SpeechError> {
         let mut state = self.state();
         loop {
             if stop.is_asked() {
@@ -95,8 +101,9 @@ impl Turns {
             let since = state.last_done.map_or(NOTHING_FOR, |done| done.elapsed());
             if state.first > 0 || state.awaited || state.patient.is_some() {
                 state = self.changed.wait(state).unwrap_or_else(PoisonError::into_inner);
-            } else if since < NOTHING_FOR {
-                state = match self.changed.wait_timeout(state, NOTHING_FOR - since) {
+            } else if since < NOTHING_FOR || !engine.is_at_rest() {
+                let look_again = NOTHING_FOR.checked_sub(since).unwrap_or(NOTHING_FOR);
+                state = match self.changed.wait_timeout(state, look_again) {
                     Ok((state, _)) => state,
                     Err(poisoned) => poisoned.into_inner().0,
                 };
@@ -185,11 +192,32 @@ impl SpeechEngine for First {
         voice: &str,
         speed: Speed,
     ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
+        self.begin_among(text, &[], voice, speed)
+    }
+
+    fn begin_among<'a>(
+        &'a self,
+        text: &str,
+        next: &[&str],
+        voice: &str,
+        speed: Speed,
+    ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
         // From here to the end of the sentence nothing patient comes in between.
         let ahead = Ahead::of(&self.turns);
-        let speaking = self.engine.begin(text, voice, speed)?;
-        let work = self.engine.work_at(speed);
-        Ok(Box::new(Aloud { engine: self.engine.id(), speaking, work, ahead }))
+        let speaking = self.engine.begin_among(text, next, voice, speed)?;
+        Ok(Box::new(Aloud { engine: &*self.engine, speaking, speed, ahead }))
+    }
+
+    fn get_ready(&self, voice: &str, stop: &Stop) -> Result<(), SpeechError> {
+        self.engine.get_ready(voice, stop)
+    }
+
+    fn is_at_rest(&self) -> bool {
+        self.engine.is_at_rest()
+    }
+
+    fn pace(&self) -> Option<Pace> {
+        self.engine.pace()
     }
 
     fn work_at(&self, speed: Speed) -> f64 {
@@ -208,9 +236,9 @@ impl SpeechEngine for First {
 
 /// A sentence that comes first, piece by piece.
 struct Aloud<'a> {
-    engine: &'a str,
+    engine: &'a dyn SpeechEngine,
     speaking: Box<dyn Speaking + 'a>,
-    work: f64,
+    speed: Speed,
     ahead: Ahead<'a>,
 }
 
@@ -222,7 +250,7 @@ impl Speaking for Aloud<'_> {
         let begun = Instant::now();
         let piece = self.speaking.next(patience, stop)?;
         if let Some(piece) = piece.as_ref().filter(|_| alone) {
-            turns.note_said(self.engine, &piece.utterance, begun, self.work);
+            turns.note_said(self.engine, &piece.utterance, begun, self.speed);
         }
         Ok(piece)
     }
@@ -263,8 +291,31 @@ impl SpeechEngine for Patient {
         voice: &str,
         speed: Speed,
     ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
+        self.begin_among(text, &[], voice, speed)
+    }
+
+    fn begin_among<'a>(
+        &'a self,
+        text: &str,
+        next: &[&str],
+        voice: &str,
+        speed: Speed,
+    ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
         let (text, voice) = (text.to_string(), voice.to_string());
-        Ok(Box::new(InTurn { patient: self, text, voice, speed, said: false }))
+        let next = next.iter().map(ToString::to_string).collect();
+        Ok(Box::new(InTurn { patient: self, text, next, voice, speed, said: false }))
+    }
+
+    fn get_ready(&self, voice: &str, stop: &Stop) -> Result<(), SpeechError> {
+        self.engine.get_ready(voice, stop)
+    }
+
+    fn is_at_rest(&self) -> bool {
+        self.engine.is_at_rest()
+    }
+
+    fn pace(&self) -> Option<Pace> {
+        self.engine.pace()
     }
 
     fn manner(&self, text: &str) -> String {
@@ -285,6 +336,7 @@ impl SpeechEngine for Patient {
 struct InTurn<'a> {
     patient: &'a Patient,
     text: String,
+    next: Vec<String>,
     voice: String,
     speed: Speed,
     said: bool,
@@ -299,17 +351,19 @@ impl Speaking for InTurn<'_> {
         loop {
             // Whoever stops it may do so while it waits.
             let waking = turns.clone();
-            let turn = stop.during(move || waking.wake(), || turns.wait_for_turn(stop));
+            let turn = stop.during(move || waking.wake(), || turns.wait_for_turn(&**engine, stop));
             let sentence = turn.ok_or(SpeechError::Stopped)??;
             let _begun = Begun(turns);
             let begun = Instant::now();
             let end = sentence.clone();
-            let speak = || speak_unless_stopped(&**engine, &self.text, &self.voice, self.speed, &sentence);
+            let next: Vec<&str> = self.next.iter().map(String::as_str).collect();
+            let (text, voice) = (&self.text, &self.voice);
+            let speak = || speak_among_unless_stopped(&**engine, text, &next, voice, self.speed, &sentence);
             match stop.during(move || end.ask(), speak).ok_or(SpeechError::Stopped)? {
                 // It has given way, and is spoken from its beginning when its turn has come again.
                 Err(SpeechError::Stopped) if !stop.is_asked() => {}
                 Ok(utterance) => {
-                    turns.note_said(engine.id(), &utterance, begun, engine.work_at(self.speed));
+                    turns.note_said(&**engine, &utterance, begun, self.speed);
                     return Ok(Some(Piece { utterance, rest_ms: None }));
                 }
                 Err(error) => return Err(error),

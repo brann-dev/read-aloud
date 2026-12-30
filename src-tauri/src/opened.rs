@@ -142,9 +142,11 @@ impl Opened {
     pub fn lines(&self) -> Vec<Line> {
         let mut lines = Vec::with_capacity(self.chapters.iter().map(|chapter| chapter.sentences.len()).sum());
         for (number, chapter) in self.chapters.iter().enumerate() {
-            lines.extend(chapter.sentences.iter().map(|sentence| Line {
+            let next = chapter.sentences.iter().skip(1).map(|next| Some(next.said.paragraph));
+            lines.extend(chapter.sentences.iter().zip(next.chain([None])).map(|(sentence, next)| Line {
                 text: sentence.said.text.clone(),
                 pause_after_ms: sentence.pause_after_ms,
+                goes_on: next == Some(sentence.said.paragraph),
                 chapter: number,
             }));
         }
@@ -263,12 +265,21 @@ mod tests {
     fn the_player_gets_every_chapter_and_the_silence_after_each_sentence() {
         let opened = opened(&["One. Two.\n\nThree.", "Four."], None);
         let lines = opened.lines();
-        let line =
-            |text: &str, pause_after_ms, chapter| Line { text: text.to_string(), pause_after_ms, chapter };
+        let line = |text: &str, pause_after_ms, goes_on, chapter| Line {
+            text: text.to_string(),
+            pause_after_ms,
+            goes_on,
+            chapter,
+        };
         // On top of the 0.4 s that are left between two sentences by themselves.
         assert_eq!(
             lines,
-            [line("One.", 50, 0), line("Two.", 500, 0), line("Three.", 1200, 0), line("Four.", 0, 1)]
+            [
+                line("One.", 50, true, 0),
+                line("Two.", 500, false, 0),
+                line("Three.", 1200, false, 0),
+                line("Four.", 0, false, 1)
+            ]
         );
     }
 

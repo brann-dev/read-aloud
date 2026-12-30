@@ -20,8 +20,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use readaloud_core::narrate::{Ahead, Narration, Next};
-use readaloud_core::speech::{Piece, SpeechEngine, Speed, WordTiming};
+use readaloud_core::narrate::{Ahead, Narration, Next, Sentence};
+use readaloud_core::speech::{Lacks, Piece, SpeechEngine, SpeechError, Speed, WordTiming};
 use readaloud_core::wav::Sound;
 
 pub use output::{Output, OutputError, Silent};
@@ -45,6 +45,9 @@ const REST_AFTER: Duration = Duration::from_secs(30);
 /// After this many sentences in a row that could not be spoken, something is wrong with
 /// more than a sentence, and the player stops and says so.
 const FAILURES_IN_A_ROW: usize = 3;
+/// When the engine can say nothing at all any more, whoever gave it to the player may give it another one:
+/// so long the listener waits for that, and the reading then goes on. After it, the player says so.
+const ANOTHER_ENGINE_WITHIN: Duration = Duration::from_secs(20);
 /// How much louder the voice gets with every look when it is to be louder again. From the
 /// quietest to its full loudness it takes a quarter of a second: at once, it would crack.
 const LOUDER_BY: f32 = 1.25;
@@ -60,6 +63,8 @@ pub struct TextId(u64);
 pub struct Line {
     pub text: String,
     pub pause_after_ms: u32,
+    /// The next one is in the same paragraph.
+    pub goes_on: bool,
     /// Which chapter of the text it is in, by any number that is another one for the next.
     pub chapter: usize,
 }
@@ -117,6 +122,9 @@ pub enum Problem {
     NotReady,
     #[error("{0}")]
     Speech(String),
+    /// The engine cannot speak any more, and there was no other.
+    #[error("{detail}")]
+    Unavailable { lacks: Lacks, detail: String },
 }
 
 enum Command {
@@ -131,6 +139,7 @@ enum Command {
     StopSample,
     Sleep(Option<Sleep>),
     RestAfter(Duration),
+    AnotherEngineWithin(Duration),
     Quit,
 }
 
@@ -162,7 +171,9 @@ impl Player {
     }
 
     /// Gives the player what speaks, and which of its voices is to. Until then it can play nothing.
-    /// Another one takes effect as a new voice does: the sentence being heard is spoken again.
+    /// Another one takes effect as a new voice does: the sentence being heard is spoken again. A reading
+    /// that stands still because the last one can say nothing any more ([`SpeechError::Unavailable`]) goes on
+    /// with it.
     pub fn set_engine(&self, engine: Arc<dyn SpeechEngine>, voice: String) {
         self.send(Command::Engine { engine, voice });
     }
@@ -232,6 +243,12 @@ impl Player {
         self.send(Command::RestAfter(quiet));
     }
 
+    /// How long it waits for another engine when the one it has can say nothing any more, where twenty
+    /// seconds are not what is wanted.
+    pub fn another_engine_within(&self, time: Duration) {
+        self.send(Command::AnotherEngineWithin(time));
+    }
+
     pub fn status(&self) -> Status {
         self.status.lock().map_or(Status::Idle, |status| status.clone())
     }
@@ -260,7 +277,7 @@ struct Worker<O, L> {
     engine: Option<Arc<dyn SpeechEngine>>,
     text: TextId,
     lines: Vec<Line>,
-    texts: Arc<[String]>,
+    texts: Arc<[Sentence]>,
     voice: String,
     speed: Speed,
 
@@ -276,6 +293,9 @@ struct Worker<O, L> {
     next: Option<(usize, Piece)>,
     /// The narration has handed over its last sentence.
     exhausted: bool,
+    /// The engine can say nothing any more, from the sentence after those that were made; and since when
+    /// the listener has waited for another one.
+    lacking: Option<(Problem, Option<Instant>)>,
     /// The sentence being heard, or the next one when none is.
     at: usize,
     /// The listener wants the text read. Never true while a recording sounds.
@@ -291,6 +311,7 @@ struct Worker<O, L> {
     /// How loud the output was last told to be.
     volume: f32,
     rest_after: Duration,
+    another_engine_within: Duration,
     /// Since when no sound has been wanted while the speakers were held.
     quiet_since: Option<Instant>,
 }
@@ -318,6 +339,7 @@ where
             stopped: Vec::new(),
             next: None,
             exhausted: false,
+            lacking: None,
             at: 0,
             wanted: false,
             sample: None,
@@ -327,6 +349,7 @@ where
             chapter: 0,
             volume: 1.0,
             rest_after: REST_AFTER,
+            another_engine_within: ANOTHER_ENGINE_WITHIN,
             quiet_since: None,
         }
     }
@@ -354,6 +377,7 @@ where
         match command {
             Command::Quit => {}
             Command::RestAfter(quiet) => self.rest_after = quiet,
+            Command::AnotherEngineWithin(time) => self.another_engine_within = time,
             Command::Engine { engine, voice } => {
                 self.engine = Some(engine);
                 self.voice = voice;
@@ -362,7 +386,8 @@ where
             Command::Load { text, lines, start } => {
                 self.forget_sounds();
                 self.text = text;
-                self.texts = lines.iter().map(|line| line.text.clone()).collect();
+                let sentence = |line: &Line| Sentence { text: line.text.clone(), goes_on: line.goes_on };
+                self.texts = lines.iter().map(sentence).collect();
                 self.at = start.min(lines.len().saturating_sub(1));
                 self.lines = lines;
                 self.wanted = false;
@@ -384,7 +409,7 @@ where
                 let begun = self.narration.as_ref().and_then(Narration::begun);
                 let given = self.sounding.back().map(|sounding| sounding.sentence());
                 let made = begun.max(given).and_then(|last| self.texts.get(self.at..=last));
-                if made.is_some_and(|texts| texts.iter().any(|text| is_other(text))) {
+                if made.is_some_and(|texts| texts.iter().any(|sentence| is_other(&sentence.text))) {
                     self.speak_anew();
                 }
             }
@@ -488,6 +513,7 @@ where
         self.stop_sample();
         self.wanted = true;
         self.failures = 0;
+        self.lacking = None;
         self.chapter = self.chapter_of(self.at);
         // It was paused when the listener paused, and stays so through a jump or a new text.
         if let Some(output) = self.output.as_mut() {
@@ -541,7 +567,7 @@ where
         // Before anything is given to it, which would begin as loud as the last one was.
         self.set_volume();
 
-        if self.narration.is_none() && !self.exhausted {
+        if self.narration.is_none() && !self.exhausted && self.lacking.is_none() {
             let first = self.sounding.back().map_or(self.at, |last| last.sentence() + 1);
             self.narration = Some(Narration::start(
                 engine,
@@ -584,6 +610,11 @@ where
                         }
                         self.next = Some((prepared.sentence, piece));
                     }
+                    Err(SpeechError::Unavailable { lacks, reason: detail }) => {
+                        self.narration = None;
+                        self.lacking = Some((Problem::Unavailable { lacks, detail }, None));
+                        self.leave_out_the_rest();
+                    }
                     Err(error) => {
                         self.failures += 1;
                         if self.failures >= FAILURES_IN_A_ROW {
@@ -614,6 +645,12 @@ where
             // The time was over in the last sentence, and the next one is not ready.
             self.fall_asleep();
         } else {
+            if let Some((problem, since)) = &mut self.lacking
+                && since.get_or_insert_with(Instant::now).elapsed() >= self.another_engine_within
+            {
+                let problem = problem.clone();
+                return self.fail(problem);
+            }
             self.set(Status::Preparing { sentence: self.at });
         }
     }
@@ -787,6 +824,7 @@ where
         self.sounding.clear();
         self.next = None;
         self.exhausted = false;
+        self.lacking = None;
         self.stopped.retain(|narration| !narration.has_ended());
         if let Some(narration) = self.narration.take() {
             narration.stop();

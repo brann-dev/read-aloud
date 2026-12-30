@@ -13,7 +13,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use readaloud_core::speech::{
-    Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, WordTiming,
+    Lacks, Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, WordTiming,
 };
 use readaloud_core::wav::Sound;
 use readaloud_player::{
@@ -96,6 +96,12 @@ impl Speaking for Sentence<'_> {
         }
         if text.starts_with("fail") {
             return Err(SpeechError::Model("it would not speak".to_string()));
+        }
+        if text.starts_with("gone") && self.voice != "another" {
+            return Err(SpeechError::Unavailable {
+                lacks: Lacks::Card,
+                reason: "it was unplugged".to_string(),
+            });
         }
         let length = |text: &str| self.speed.shorten(u32::try_from(text.len()).unwrap() * 1000);
         Ok(Some(Piece {
@@ -242,7 +248,7 @@ fn set_up(sentences: &[&str], clock: Option<Arc<Mutex<Instant>>>) -> Stage {
 }
 
 fn line(text: &str) -> Line {
-    Line { text: text.to_string(), pause_after_ms: 0, chapter: 0 }
+    Line { text: text.to_string(), pause_after_ms: 0, goes_on: false, chapter: 0 }
 }
 
 impl Stage {
@@ -1508,4 +1514,38 @@ fn the_voice_comes_back_without_a_jump_when_the_timer_is_turned_off() {
         volumes[quietest..].is_sorted_by(|before, after| before < after && *after < before * 1.3),
         "{volumes:?}"
     );
+}
+
+#[test]
+fn a_reading_whose_engine_can_say_nothing_any_more_goes_on_with_another_one() {
+    let stage = stage(&["one", "gone two", "gone three", "four"]);
+    stage.player.play(None);
+    stage.until_playing(0);
+    let waiting = stage.until("the wait", |status| matches!(status, Status::Preparing { sentence: 1 }));
+    assert!(!waiting.iter().any(|status| matches!(status, Status::Failed { .. })));
+    assert_eq!(stage.engine.asked.lock().unwrap().len(), 2, "it is not asked for what comes after");
+    stage.player.set_engine(stage.engine.clone(), "another".to_string());
+    stage.until_playing(1);
+    let rest = stage.until_finished();
+    let heard = |wanted: usize| {
+        rest.iter().any(|status| matches!(status, Status::Playing(spoken) if spoken.sentence == wanted))
+    };
+    assert!(heard(2) && heard(3), "no sentence is left out: {rest:?}");
+}
+
+#[test]
+fn without_another_engine_it_says_what_is_lacking_and_play_tries_again() {
+    let stage = stage(&["one", "gone two"]);
+    stage.player.another_engine_within(Duration::from_millis(50));
+    stage.player.play(None);
+    let failed = |status: &Status| {
+        matches!(
+            status,
+            Status::Failed { sentence: 1, problem: Problem::Unavailable { lacks: Lacks::Card, .. } }
+        )
+    };
+    stage.until("the end of the wait", failed);
+    stage.player.play(None);
+    stage.until("one more", failed);
+    assert_eq!(stage.engine.asked.lock().unwrap().len(), 3);
 }

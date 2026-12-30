@@ -20,6 +20,7 @@ use std::time::{Duration, SystemTime};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::pace::Pace;
 use crate::speech::{
     Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, Whole, WordTiming,
 };
@@ -300,15 +301,40 @@ impl SpeechEngine for Keeping {
         voice: &str,
         speed: Speed,
     ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
+        self.begin_among(text, &[], voice, speed)
+    }
+
+    fn begin_among<'a>(
+        &'a self,
+        text: &str,
+        next: &[&str],
+        voice: &str,
+        speed: Speed,
+    ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
         let key = self.key(text, voice, speed);
         if let Some(utterance) = self.kept.get(key) {
             return Ok(Box::new(Whole(Some(utterance))));
         }
-        let speaking = self.engine.begin(text, voice, speed)?;
+        // What is here already need not be made together with this one.
+        let is_here = |next: &&str| self.has(next, voice, speed);
+        let next = &next[..next.iter().position(is_here).unwrap_or(next.len())];
+        let speaking = self.engine.begin_among(text, next, voice, speed)?;
         let said = Some(Utterance::nothing(self.engine.sample_rate()));
         let (text, voice) = (text.to_string(), voice.to_string());
         let is_still_so = move || self.key(&text, &voice, speed) == key;
         Ok(Box::new(Noted { speaking, kept: &self.kept, key, is_still_so: Box::new(is_still_so), said }))
+    }
+
+    fn get_ready(&self, voice: &str, stop: &Stop) -> Result<(), SpeechError> {
+        self.engine.get_ready(voice, stop)
+    }
+
+    fn is_at_rest(&self) -> bool {
+        self.engine.is_at_rest()
+    }
+
+    fn pace(&self) -> Option<Pace> {
+        self.engine.pace()
     }
 
     fn manner(&self, text: &str) -> String {
