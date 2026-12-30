@@ -21,6 +21,8 @@ const LOOK_EVERY: Duration = Duration::from_millis(100);
 const PAGE_PATIENCE: Duration = Duration::from_secs(60);
 const VOICES_PATIENCE: Duration = Duration::from_secs(600);
 const SPEECH_PATIENCE: Duration = Duration::from_secs(120);
+/// A text that lies there untouched for so long after it was asked for is asked for once more.
+const ASK_AGAIN_AFTER: Duration = Duration::from_secs(1);
 const SENTENCE: &str = "The app speaks on this computer.";
 
 /// The file named after `--check` among the program's arguments.
@@ -126,7 +128,18 @@ fn sentence_is_spoken(session: &Arc<Session>) -> Result<String, String> {
     // Into the library in memory that a check is given: a person's own is not touched.
     let entry = session.add_text(SENTENCE.to_string(), None).map_err(|problem| problem.detail)?;
     session.open(entry.id).map_err(|problem| problem.detail)?;
+    played_to_its_end(session)
+}
+
+/// Asks for the text that is open, and waits until it was read.
+///
+/// The page acts here too. It opens a text that it hears of before it hears that the text is being read,
+/// as it does for a person who has just added one, and a text that is opened is not playing. Where that came
+/// after the asking here, nothing was ever said, and the check waited to its end: on one Windows build
+/// machine in six (2026-12-30). So a text that lies there untouched is asked for again, and the line says so.
+fn played_to_its_end(session: &Session) -> Result<String, String> {
     session.play(None);
+    let (mut asked, mut asked_at) = (1, Instant::now());
     let (ended, took) = wait(SPEECH_PATIENCE, || match session.playback() {
         Playback::Finished => Some(Ok(None)),
         // A build machine has none, and the app said so in place of falling over.
@@ -134,12 +147,25 @@ fn sentence_is_spoken(session: &Arc<Session>) -> Result<String, String> {
             Some(Ok(Some(problem.detail)))
         }
         Playback::Failed { problem, .. } => Some(Err(format!("{:?}: {}", problem.kind, problem.detail))),
-        Playback::Idle(_) | Playback::Preparing(_) | Playback::Playing(_) | Playback::Paused(_) => None,
+        Playback::Idle(_) => {
+            if asked_at.elapsed() >= ASK_AGAIN_AFTER {
+                session.play(None);
+                asked += 1;
+                asked_at = Instant::now();
+            }
+            None
+        }
+        Playback::Preparing(_) | Playback::Playing(_) | Playback::Paused(_) => None,
     })
     .ok_or_else(|| format!("not finished after {} s: {:?}", SPEECH_PATIENCE.as_secs(), session.playback()))?;
+    let again = if asked > 1 {
+        format!(", asked for {asked} times: the page had opened the text again")
+    } else {
+        String::new()
+    };
     Ok(match ended? {
-        None => format!("a sentence was played to its end in {:.1} s", took.as_secs_f32()),
-        Some(detail) => format!("no speakers here, and the app said so ({detail})"),
+        None => format!("a sentence was played to its end in {:.1} s{again}", took.as_secs_f32()),
+        Some(detail) => format!("no speakers here, and the app said so ({detail}){again}"),
     })
 }
 
@@ -188,6 +214,24 @@ mod tests {
             stage.forward(60_000);
             let found = check.join().unwrap().unwrap();
             assert!(found.contains("played to its end"), "{found}");
+        });
+    }
+
+    #[test]
+    fn a_text_that_the_page_opens_again_is_asked_for_once_more() {
+        let folder = Folder::new("check-again");
+        let stage = stage(&folder);
+        let entry = stage.session.add_text(SENTENCE.to_string(), None).unwrap();
+        stage.session.open(entry.id).unwrap();
+        std::thread::scope(|scope| {
+            let check = scope.spawn(|| played_to_its_end(&stage.session));
+            stage.until_playing(0, 0);
+            // As the page does when it hears of the text before it hears that it is being read.
+            stage.session.open(entry.id).unwrap();
+            stage.until_playing(0, 0);
+            stage.forward(60_000);
+            let found = check.join().unwrap().unwrap();
+            assert!(found.contains("played to its end") && found.contains("asked for 2 times"), "{found}");
         });
     }
 
