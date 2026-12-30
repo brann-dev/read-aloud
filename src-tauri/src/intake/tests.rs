@@ -133,6 +133,37 @@ fn a_file_is_in_the_list_at_once_and_can_be_opened_when_it_has_been_read_in() {
 }
 
 #[test]
+fn a_heading_stays_a_heading_and_is_read_as_a_sentence_of_its_own() {
+    let folder = Folder::new("intake-headings");
+    let id = {
+        let stage = stage(&folder);
+        let book =
+            "# One\n\n## At sea\n\nIt rained. It blew.\n\n# Two\n\nIt cleared.\n\n### Home?\n\nNot yet.\n";
+        let id = stage.session.add_file("book.md", book.into()).unwrap().id;
+        assert_ready(&read_in(&stage, id));
+        id
+    };
+    let stage = stage(&folder);
+    let headings = |chapter| {
+        let document = stage.session.view(id, Some(chapter)).unwrap();
+        let is_heading = |paragraph| document.headings.contains(&paragraph);
+        let said = document.sentences.into_iter();
+        said.map(|sentence| (sentence.text, is_heading(sentence.paragraph))).collect::<Vec<_>>()
+    };
+    let said = |text: &str, heading| (text.to_string(), heading);
+    let (heading, prose) = (true, false);
+    assert_eq!(
+        headings(0),
+        [said("One", heading), said("At sea", heading), said("It rained.", prose), said("It blew.", prose)]
+    );
+    assert_eq!(
+        headings(1),
+        [said("Two", heading), said("It cleared.", prose), said("Home?", heading), said("Not yet.", prose)]
+    );
+    assert_eq!(stage.session.open(id).unwrap().headings, [0, 1]);
+}
+
+#[test]
 fn a_file_is_what_its_content_says_and_is_still_from_the_file() {
     let folder = Folder::new("intake-kinds");
     let stage = stage(&folder);

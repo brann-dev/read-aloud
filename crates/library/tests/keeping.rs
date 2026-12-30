@@ -43,7 +43,7 @@ fn arrival(title: &str, kind: Kind) -> Arrival {
 }
 
 fn chapter(title: Option<&str>, text: &str, estimated_ms: u32) -> Chapter {
-    Chapter { title: title.map(str::to_string), text: text.to_string(), estimated_ms }
+    Chapter { title: title.map(str::to_string), text: text.to_string(), headings: Vec::new(), estimated_ms }
 }
 
 fn contents(chapters: Vec<Chapter>) -> Contents {
@@ -115,6 +115,24 @@ fn what_is_added_is_there_at_the_next_start() {
         [chapter(Some("One"), "Caf\u{e9}.\n\nMore.", 1000), chapter(None, "End.", 500)]
     );
     assert_eq!(document.place, None);
+}
+
+#[test]
+fn the_headings_of_every_chapter_are_there_at_the_next_start() {
+    let scratch = Scratch::new("headings");
+    let chapters = vec![
+        Chapter { headings: vec![0, 2], ..chapter(Some("One"), "One\n\nFirst.\n\nMore\n\nSecond.", 900) },
+        chapter(None, "Third.", 300),
+        Chapter { headings: vec![1], ..chapter(None, "Fourth.\n\nLast\n\nFifth.", 600) },
+    ];
+    let id = open(&scratch.file()).add(&arrival("Book", Kind::Epub), &contents(chapters.clone())).unwrap().id;
+    let mut library = open(&scratch.file());
+    assert_eq!(library.document(id).unwrap().chapters, chapters);
+
+    // They go with their document, and another has none of them.
+    library.remove(id).unwrap();
+    let next = add_book(&mut library, "Next");
+    assert!(library.document(next).unwrap().chapters.iter().all(|chapter| chapter.headings.is_empty()));
 }
 
 #[test]

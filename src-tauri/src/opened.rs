@@ -28,6 +28,8 @@ pub struct Opened {
 
 struct Chapter {
     title: Option<String>,
+    /// Which paragraphs are headings.
+    headings: Vec<usize>,
     /// How many sentences the chapters before it have.
     first: usize,
     sentences: Vec<Cut>,
@@ -75,7 +77,7 @@ impl Opened {
         let chapters: Vec<Chapter> = (document.chapters.into_iter())
             .map(|chapter| {
                 let sentences = cut(chapter.text);
-                let cut = Chapter { title: chapter.title, first, sentences };
+                let cut = Chapter { title: chapter.title, headings: chapter.headings, first, sentences };
                 first += cut.sentences.len();
                 cut
             })
@@ -129,6 +131,7 @@ impl Opened {
                 .collect(),
             chapter: number,
             sentences: shown.sentences.iter().map(|sentence| sentence.said.clone()).collect(),
+            headings: shown.headings.clone(),
             sentence: if number == here.chapter { here.sentence } else { 0 },
         })
     }
@@ -205,7 +208,12 @@ mod tests {
             id: 1,
             title: "T".to_string(),
             chapters: (chapters.iter())
-                .map(|text| library::Chapter { title: None, text: (*text).to_string(), estimated_ms: 0 })
+                .map(|text| library::Chapter {
+                    title: None,
+                    text: (*text).to_string(),
+                    headings: Vec::new(),
+                    estimated_ms: 0,
+                })
                 .collect(),
             place,
         })

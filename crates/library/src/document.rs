@@ -113,6 +113,8 @@ pub struct Chapter {
     pub title: Option<String>,
     /// Plain text, a blank line between two paragraphs.
     pub text: String,
+    /// Which of those paragraphs are headings, counted from 0, in their order.
+    pub headings: Vec<usize>,
     /// A guess at how long it takes to say at normal speed.
     pub estimated_ms: u32,
 }

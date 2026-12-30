@@ -25,7 +25,12 @@ export type LibraryOptions = {
   readingFails: FailureKind | null;
 };
 
-type Chapter = { title: string | null; sentences: Sentence[] };
+type Chapter = {
+  title: string | null;
+  sentences: Sentence[];
+  /** The paragraphs that are headings, if there are any. */
+  headings?: number[];
+};
 
 /** An entry without what follows from its chapters and its place. */
 type Kept = Pick<Entry, "id" | "title" | "kind" | "source" | "author" | "addedAt"> & {
@@ -44,7 +49,8 @@ const KINDS: Record<string, Entry["kind"]> = {
   txt: "text",
 };
 
-export const STORY = `The Kettle
+/** Its first line is its title, and a heading. */
+const STORY = `The Kettle
 
 There was a kettle that whistled a little flat. Nobody minded, except the dog.
 
@@ -129,7 +135,7 @@ export function createLibrary({ filled, slow, readingFails }: LibraryOptions) {
   function fill(): void {
     const ago = (minutes: number): number => Date.now() - minutes * 60_000;
     const web = { kind: "web", source: "example.org" } as const;
-    add({ ...web, title: "An old article", chapters: oneChapter(STORY), finished: true, addedAt: ago(9000) });
+    add({ ...web, title: "An old article", chapters: story(), finished: true, addedAt: ago(9000) });
     add({
       title: "borrowed",
       kind: "epub",
@@ -156,9 +162,21 @@ export function createLibrary({ filled, slow, readingFails }: LibraryOptions) {
     state: library.get,
     onChange: library.onChange,
 
-    addText: (kind: Entry["kind"], source: string | null, text: string, title?: string): Entry => {
+    addText: (text: string, title?: string): Entry => {
       if (!/[\p{L}\p{N}]/u.test(text)) throw problem("no-words", "made up: no words");
-      const added = add({ title: title?.trim() || titleOf(text), kind, source, chapters: oneChapter(text) });
+      const chapters = oneChapter(text);
+      const added = add({ title: title?.trim() || titleOf(text), kind: "pasted", chapters });
+      library.set(list());
+      return entryOf(added);
+    },
+
+    addStory: (): Entry => {
+      const added = add({
+        title: titleOf(STORY),
+        kind: "text",
+        source: "Read Aloud",
+        chapters: story(),
+      });
       library.set(list());
       return entryOf(added);
     },
@@ -170,7 +188,7 @@ export function createLibrary({ filled, slow, readingFails }: LibraryOptions) {
       library.set(list());
       readIn(added.id, () => {
         if (kind === undefined) return { state: problem("unknown-file", name) };
-        if (kind !== "text" && kind !== "markdown") return read(book(), title);
+        if (kind !== "text" && kind !== "markdown") return read(bookWithHeadings(), title);
         const text = new TextDecoder().decode(bytes);
         const chapters = oneChapter(text);
         if (chapters[0]?.sentences.length === 0) return { state: problem("no-words", name) };
@@ -183,7 +201,7 @@ export function createLibrary({ filled, slow, readingFails }: LibraryOptions) {
       const site = URL.canParse(url) ? new URL(url).hostname : url;
       const added = add({ title: url, kind: "web", source: site, state: "reading" });
       library.set(list());
-      readIn(added.id, () => read(oneChapter(STORY), titleOf(STORY)));
+      readIn(added.id, () => read(story(), titleOf(STORY)));
       return entryOf(added);
     },
 
@@ -193,7 +211,7 @@ export function createLibrary({ filled, slow, readingFails }: LibraryOptions) {
       if (kind !== "web") throw problem("other", `document ${id} is no link`);
       if (state === "reading") return entryOf(find(id));
       const again = change(id, { state: "reading" });
-      readIn(id, () => read(oneChapter(STORY), titleOf(STORY)));
+      readIn(id, () => read(story(), titleOf(STORY)));
       return again;
     },
 
@@ -231,6 +249,7 @@ export function createLibrary({ filled, slow, readingFails }: LibraryOptions) {
         chapters: chapters.map((one) => ({ title: one.title, estimatedMs: lengthOf(one.sentences) })),
         chapter: number,
         sentences: shown.sentences,
+        headings: shown.headings ?? [],
         sentence: number === here.chapter ? here.sentence : 0,
       };
     },
@@ -258,8 +277,22 @@ function oneChapter(text: string): Chapter[] {
   return [{ title: null, sentences: splitText(text) }];
 }
 
+function story(): Chapter[] {
+  return [{ title: null, sentences: splitText(STORY), headings: [0] }];
+}
+
+/** Its chapters have names only in the list of them, as in some books. */
 function book(): Chapter[] {
   return BOOK.map(([title, text]) => ({ title, sentences: splitText(text) }));
+}
+
+/** The name of each chapter also stands above it, and is read. */
+function bookWithHeadings(): Chapter[] {
+  return BOOK.map(([title, text]) => ({
+    title,
+    sentences: splitText(`${title}\n\n${text}`),
+    headings: [0],
+  }));
 }
 
 function lengthOf(sentences: readonly Sentence[]): number {

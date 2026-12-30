@@ -248,20 +248,21 @@ impl Session {
 
     /// Adds a pasted text. Without a title it is called by its first line.
     pub fn add_text(&self, text: String, title: Option<&str>) -> Result<Entry, Problem> {
-        self.add(Kind::Pasted, None, text, title)
+        self.add(Kind::Pasted, None, title, text, Vec::new())
     }
 
     /// Adds the short story that comes with the app.
     pub fn add_story(&self) -> Result<Entry, Problem> {
-        self.add(Kind::Text, Some("Read Aloud"), STORY.to_string(), None)
+        self.add(Kind::Text, Some("Read Aloud"), None, STORY.to_string(), vec![0])
     }
 
     fn add(
         &self,
         kind: Kind,
         source: Option<&str>,
-        text: String,
         title: Option<&str>,
+        text: String,
+        headings: Vec<usize>,
     ) -> Result<Entry, Problem> {
         if !text.chars().any(char::is_alphanumeric) {
             let detail = "there is no letter and no digit in the text".to_string();
@@ -275,7 +276,7 @@ impl Session {
             origin: None,
         };
         let estimated_ms = opened::estimated_ms(&text);
-        let chapters = vec![Chapter { title: None, text, estimated_ms }];
+        let chapters = vec![Chapter { title: None, text, headings, estimated_ms }];
         let contents = Contents { chapters, ..Contents::default() };
         self.shelf.change(|library| library.add(&arrival, &contents)).map(Entry::from)
     }

@@ -223,6 +223,20 @@ test("a file of a kind it does not know, or with nothing in it, has failed", asy
   expect(await entryNamed(backend, "empty")).toMatchObject({ problem: { kind: "no-words" } });
 });
 
+test("a heading is a sentence, and the document says which paragraphs are headings", async () => {
+  const { backend } = backendOf("ready");
+  const story = await backend.open((await backend.addStory()).id);
+  expect(story.headings).toEqual([0]);
+  expect(story.sentences[0]).toMatchObject({ text: "The Kettle", paragraph: 0 });
+  expect((await openText(backend, "Pasted\n\nOne here.")).headings).toEqual([]);
+
+  const { id } = await backend.addFile("tower.epub", new Uint8Array([1]));
+  await vi.advanceTimersByTimeAsync(2000);
+  const chapter = await backend.view(id, 1);
+  expect(chapter.headings).toEqual([0]);
+  expect(chapter.sentences[0]?.text).toBe(chapter.chapters[1]?.title);
+});
+
 test("a file that failed cannot be tried again, as on the Rust side", async () => {
   const { backend } = backendOf("ready");
   const { id } = await backend.addFile("empty.txt", new Uint8Array());

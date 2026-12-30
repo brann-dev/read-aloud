@@ -123,6 +123,12 @@ export type Document = {
   /** Which chapter the sentences are of, from 0. */
   chapter: number;
   sentences: Sentence[];
+  /**
+   * The paragraphs of this chapter that are headings, by the number that `Sentence.paragraph`
+   * gives them, in their order. They are read aloud like the others. Empty for a text that was
+   * pasted: nothing in it says what is one.
+   */
+  headings: number[];
   /** Where to carry on in this chapter: where the listener was, or else the first sentence. */
   sentence: number;
 };

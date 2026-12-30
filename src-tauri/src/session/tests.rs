@@ -14,6 +14,7 @@ fn add_book(stage: &Stage, title: &str, chapters: &[&str]) -> DocumentId {
         .map(|text| Chapter {
             title: None,
             text: (*text).to_string(),
+            headings: Vec::new(),
             estimated_ms: opened::estimated_ms(text),
         })
         .collect();
@@ -71,6 +72,9 @@ fn the_story_takes_two_to_three_minutes_and_has_a_title() {
     assert_eq!(entry.title, STORY.lines().next().unwrap());
     let EntryState::Ready { estimated_ms, .. } = entry.state else { panic!("it is ready") };
     assert!((120_000..=180_000).contains(&estimated_ms), "{estimated_ms} ms");
+    let document = stage.session.open(entry.id).unwrap();
+    assert_eq!((document.headings, document.sentences[0].paragraph), (vec![0], 0), "its title is one");
+    assert_eq!(document.sentences[0].text, entry.title);
 }
 
 #[test]

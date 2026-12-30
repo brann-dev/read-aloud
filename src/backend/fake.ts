@@ -14,7 +14,7 @@
  * It follows the Rust side where the contract leaves room: a sentence paused before it was
  * ready has a length of 0 and no words.
  */
-import { createLibrary, READING_FAILURES, STORY } from "./fakeLibrary";
+import { createLibrary, READING_FAILURES } from "./fakeLibrary";
 import type { LibraryOptions } from "./fakeLibrary";
 import { createPlayer } from "./fakePlayer";
 import type { PlayerOptions } from "./fakePlayer";
@@ -82,8 +82,8 @@ export function createFakeBackend(options: FakeOptions): Backend {
 
     library: async () => library.state(),
     onLibrary: library.onChange,
-    addText: async (text, title) => library.addText("pasted", null, text, title),
-    addStory: async () => library.addText("text", "Read Aloud", STORY),
+    addText: async (text, title) => library.addText(text, title),
+    addStory: async () => library.addStory(),
     addFile: async (name, bytes) => library.addFile(name, bytes),
     addLink: async (url) => library.addLink(url),
     retry: async (id) => library.retry(id),

@@ -236,6 +236,8 @@ pub struct Document {
     pub chapters: Vec<Chapter>,
     pub chapter: usize,
     pub sentences: Vec<Sentence>,
+    /// Which paragraphs of that chapter are headings.
+    pub headings: Vec<usize>,
     pub sentence: usize,
 }
 
@@ -391,6 +393,27 @@ mod tests {
         );
         let new = written(State::Ready { estimated_ms: 1200, progress: Kept::NotStarted });
         assert_eq!(new["progress"], json!({"state": "not-started"}));
+    }
+
+    #[test]
+    fn a_document_is_written_as_the_window_reads_it() {
+        let document = Document {
+            id: 7,
+            title: "Book".to_string(),
+            chapters: vec![Chapter { title: Some("One".to_string()), estimated_ms: 171 }],
+            chapter: 0,
+            sentences: vec![Sentence { text: "One".to_string(), paragraph: 0, estimated_ms: 171 }],
+            headings: vec![0],
+            sentence: 0,
+        };
+        assert_eq!(
+            serde_json::to_value(document).unwrap(),
+            json!({
+                "id": 7, "title": "Book", "chapters": [{"title": "One", "estimatedMs": 171}], "chapter": 0,
+                "sentences": [{"text": "One", "paragraph": 0, "estimatedMs": 171}], "headings": [0],
+                "sentence": 0
+            })
+        );
     }
 
     #[test]
