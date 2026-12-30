@@ -376,17 +376,12 @@ fn every_voice_has_a_sample_of_about_four_seconds() {
 
 #[test]
 fn the_samples_are_equally_loud_and_none_is_cut_off_at_full_scale() {
-    let loud: Vec<(String, f64)> = kokoro::catalogue()
-        .map(|voice| {
-            let sound = shipped(&voice.id);
-            assert!(peak(&sound.samples) <= LOUDEST + 0.0001, "{}", voice.id);
-            (voice.id, loudness(&sound.samples, sound.sample_rate).expect("it speaks"))
-        })
-        .collect();
-    let mean = loud.iter().map(|(_, loudness)| loudness).sum::<f64>() / loud.len() as f64;
-    // The gains were found on a page of prose, and one short line is not quite like it.
-    for (voice, loudness) in &loud {
-        assert!((loudness - mean).abs() < 2.0, "{voice} is at {loudness:.1}, and the mean {mean:.1}");
+    for voice in kokoro::catalogue() {
+        let sound = shipped(&voice.id);
+        assert!(peak(&sound.samples) <= LOUDEST + 0.0001, "{}", voice.id);
+        let loudness = loudness(&sound.samples, sound.sample_rate).expect("it speaks");
+        // As loud as a page that is read (docs/results/speech-engines.md).
+        assert!((loudness + 21.0).abs() < 0.1, "{} is at {loudness:.2}", voice.id);
     }
 }
 
@@ -398,6 +393,16 @@ fn the_samples_are_in_the_installers_of_all_three_systems() {
             serde_json::from_str::<serde_json::Value>(file).unwrap()["bundle"]["resources"].clone();
         assert!(resources.to_string().contains(r#""resources/samples/*""#), "{resources}");
     }
+}
+
+#[test]
+fn files_that_are_dropped_on_the_window_reach_the_page() {
+    // With this on, Tauri takes them for itself and the page is given no files.
+    let conf = |file| serde_json::from_str::<serde_json::Value>(file).unwrap();
+    let windows = &conf(include_str!("../../tauri.conf.json"))["app"]["windows"];
+    assert_eq!(windows[0]["dragDropEnabled"], false);
+    // The Windows file changes only what it names, and a list of windows it had would replace this.
+    assert!(conf(include_str!("../../tauri.windows.conf.json")).get("app").is_none());
 }
 
 #[test]
