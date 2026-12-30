@@ -1,14 +1,16 @@
 # Read Aloud
 
 Turns text into narrated audio on your own computer, with the words lit as they are
-spoken. No account, no cloud, nothing leaves the device. Windows, macOS and Linux.
+spoken. No account, no cloud, nothing about you or your documents leaves the device
+([what goes online, and when](docs/privacy.md)). Windows, macOS and Linux.
 
 It is being built. What works today: paste a text and hear it, with the sentence and the
 word marked as they are spoken; pause, jump to any sentence, change the voice and the speed.
 The library, the text and the player are on the screen together: a library that keeps every
 text with the place you were at; files (EPUB, PDF, Word, Markdown, plain text) and links read
 into it; samples of the voices; a sleep timer. A phone on the same Wi-Fi can be let in with a
-code, and shows the same library and plays it. The voices (99 MB) download on first start.
+code, and shows the same library and plays it. The voices (99 MB) download on first start. The app
+looks for a newer version of itself once a day, and replaces itself with it at the press of a button.
 
 | Milestone | |
 | --- | --- |
@@ -16,7 +18,7 @@ code, and shows the same library and plays it. The voices (99 MB) download on fi
 | 2. Library, voice picker with samples, the whole first-run flow | built, with the speed of reading and the sleep timer |
 | 3. EPUB and web articles | built |
 | 4. Listening on a phone | built, and tried with a browser on the same computer; no phone has opened it yet ([what to try](docs/open-items.md), item 14) |
-| 5. PDF and Word, auto-update, export | PDF and Word are read in like the others; writing MP3 files is built as `crates/export` and not yet in the app; auto-update is not started |
+| 5. PDF and Word, auto-update, export | PDF and Word are read in like the others; writing MP3 files is built as `crates/export` and not yet in the app; auto-update is built and tried on Linux, and finds nothing until the repository is public ([open items](docs/open-items.md), 8 and 31) |
 
 To install a build: [docs/install.md](docs/install.md).
 
@@ -37,7 +39,24 @@ or newer. On Linux also what Tauri builds against (`webkit2gtk-4.1`, `libayatana
 | `read-aloud --check FILE` | The built app tries itself as a first run goes (its page comes up, it downloads its voices, it plays a sentence **aloud**), writes what it found to FILE and ends with 0 if all of it worked. The Build workflow does this with each installer it has just installed. |
 | `cargo test --workspace` | The Rust tests. They need neither the voices nor a sound device. |
 | `node scripts/make-samples.mjs` | Makes the voices' samples that come with the app again (`src-tauri/resources/samples`): after a change to how the engine speaks. Files only, nothing is played. |
-| `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check`, `node scripts/check-licences.mjs` | What CI also runs. |
+| `node scripts/notices.mjs` | Writes `src-tauri/resources/licences.txt` again, the licences that every installer carries and the app shows: **after any change of a dependency**. |
+| `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check`, `node scripts/check-licences.mjs`, `node scripts/notices.mjs --check` | What CI also runs. |
+
+### Giving out a version
+
+1. Set the version in `Cargo.toml` (`[workspace.package]`) and in `package.json`, run
+   `cargo check` and `npm install --package-lock-only` for the two lockfiles, and commit.
+2. Tag that commit `v` and the version, and push the tag. The Build workflow makes the
+   installers, signs them for the apps that are installed already, and drafts a release.
+3. Look at the draft and publish it. From then on the apps find it. A draft, and a release marked
+   as a pre-release, is found by none.
+
+The key for the signatures is the repository's secret `TAURI_SIGNING_PRIVATE_KEY`; its public
+half is in `src-tauri/tauri.conf.json`. **An app takes nothing that was not signed with it: if it
+is lost, everybody has to install the next version by hand.** `npm run tauri build` here needs
+no key and signs nothing.
+
+### Without a window
 
 The core without a window, `cargo run --release -p readaloud-cli --` and then:
 
@@ -66,11 +85,12 @@ wide as a window and as a phone, from a running `npm run dev` (its address in `A
 | `crates/ingest` | Files and web pages into text to read: plain text, Markdown, EPUB, Word, PDF, web articles. |
 | `crates/export` | Narration written to MP3 files: names, tags, carrying on where it stopped. Not yet called by the app. |
 | `crates/cli` | `readaloud`, the core and the player on the command line. |
-| `scripts/` | What a build fetches and checks; `bench/` for the engine comparison. |
+| `scripts/` | What a build fetches and checks; `latest-json.mjs` writes the file by which the apps find a new version; `notices/` has the licence texts that packages leave out; `bench/` for the engine comparison. |
 | `.github/workflows/` | `check.yml` on every push; `build.yml` builds the three installers when asked, or for a `v` tag. |
 
-More: [how it is put together](docs/architecture.md), [what it is built from](docs/dependencies.md),
+More: [how it is put together](docs/architecture.md), [what it is built from](docs/dependencies.md), [what goes online](docs/privacy.md),
 what was measured ([the engines](docs/results/speech-engines.md), [the installers](docs/results/installers.md)), [what is open](docs/open-items.md),
 [the flows](docs/ux/flows.md) and [wireframes](docs/ux/wireframes/).
 
-Licence: Apache-2.0.
+Licence: Apache-2.0. The app has LAME in it, under the LGPL: [what that asks of a copy that is passed
+on](docs/dependencies.md#lame-and-the-lgpl).

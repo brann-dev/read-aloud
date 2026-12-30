@@ -4,6 +4,7 @@
     "resources": {
       "resources/onnxruntime/*": "resources/onnxruntime/",
       "resources/samples/*": "resources/samples/",
+      "resources/licences.txt": "resources/licences.txt",
       "resources/vcruntime/*.dll": ""
     }
   }

@@ -25,6 +25,13 @@
       "csp": "default-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
     }
   },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/brann-dev/read-aloud/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg0MjZDREUyODRERkNEQkYKUldTL3pkK0U0czBtaFBFSGFDbXpOeDhjSkZjNiszYlNyQnlWQVVjZndxS1FnL1RyOWovcFNQYjkK",
+      "requireSignedVersion": true
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis", "dmg", "app", "appimage", "deb"],
@@ -34,7 +41,7 @@
     "longDescription": "Turns text into narrated audio on your own computer, with the words lit as they are spoken. No account, no cloud: nothing leaves the device.",
     "license": "Apache-2.0",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
-    "resources": ["resources/onnxruntime/*", "resources/samples/*"],
+    "resources": ["resources/onnxruntime/*", "resources/samples/*", "resources/licences.txt"],
     "macOS": {
       "signingIdentity": "-",
       "hardenedRuntime": false,
@@ -42,7 +49,11 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libasound2"]
+        "depends": ["libasound2"],
+        "files": { "/usr/share/doc/read-aloud/copyright": "resources/licences.txt" }
+      },
+      "appimage": {
+        "files": { "/usr/share/doc/read-aloud/copyright": "resources/licences.txt" }
       }
     },
     "windows": {

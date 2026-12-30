@@ -532,3 +532,25 @@ fn the_sleep_timer_takes_only_what_the_window_offers() {
     }
     assert_eq!(stage.session.sleep_timer().choice, SleepChoice::Off);
 }
+
+#[test]
+fn the_licences_are_the_files_that_come_with_the_app_one_after_another() {
+    let folder = Folder::new("licences");
+    let stage = stage(&folder);
+    let missing = stage.session.licences().unwrap_err();
+    assert!(missing.detail.contains("licences.txt"), "{missing}");
+    std::fs::write(folder.path().join("licences.txt"), "Read Aloud\n").unwrap();
+    // As Microsoft writes: the ends of lines of Windows, and a letter of its old alphabet.
+    std::fs::write(folder.path().join("more.txt"), b"ONNX\r\nRuntime \xA9").unwrap();
+    assert_eq!(stage.session.licences().unwrap(), "Read Aloud\n\n\nONNX\nRuntime \u{fffd}");
+}
+
+/// What the installers carry and the app shows.
+#[test]
+fn the_licences_begin_with_what_the_lgpl_asks_for() {
+    let text = include_str!("../../resources/licences.txt");
+    let first: String = text.chars().take(1500).collect();
+    assert!(first.contains("Read Aloud uses LAME"));
+    assert!(first.contains("GNU Lesser General Public License, version 3"));
+    assert!(text.contains("END OF TERMS AND CONDITIONS"));
+}

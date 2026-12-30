@@ -1,7 +1,8 @@
 # User flows
 
-Three flows are designed here: first run, adding something to listen to, and the player.
-The wireframes in [wireframes/](wireframes/) draw each of them in three directions.
+Four flows are designed here: first run, adding something to listen to, the player, and a new
+version of the app. The wireframes in [wireframes/](wireframes/) draw the first three of them in
+three directions.
 
 ## Rules every screen follows
 
@@ -126,3 +127,45 @@ they do want to move, the text is the map.
 **On a phone** (the same screens, served to the phone's browser, milestone 4) the player is
 one column: the text, and the transport in reach of a thumb at the foot. The phone's lock
 screen shows the title with play, pause and skip.
+
+## 4. A new version
+
+Goal: somebody who does not know what an update is has the newest version, and never hears of
+it while they are listening.
+
+| Step | The person sees | The person does | Behind the screen |
+| --- | --- | --- | --- |
+| 1. Look | Nothing | | A few seconds after the app was opened, once a day at most, it asks whether there is a newer version, and fetches it. |
+| 2. Ready | A line at the foot of the library: "Read Aloud 0.2.0 is ready." and one button, **Restart to update** | Goes on listening, for days if they like | It is on the computer, and stays there when the app is closed. |
+| 3. Restart | "Restarting…", and the app closes and opens again with the same document at the same place, not playing | Presses **Restart to update** when it suits them | The new version takes the place of the old one. Library, voices and settings stay. |
+
+- **No nagging.** One line, in one place. No window over the text, no sound, no mark on an icon,
+  no second reminder. A screen reader finds the line where it is and is not told of it: it would
+  talk over the voice.
+- **Nothing is said of what goes wrong by itself.** Without internet, or when the look fails,
+  there is no line. Settings has the last answer.
+- **Where the app cannot replace itself** (it was installed as a package of the system) the
+  line says "Read Aloud 0.2.0 is out." and the button **Get it** shows the page with the
+  installers in the browser.
+
+**In Settings, under About:** the version, **Check for updates**, and beside it the last answer.
+
+| Situation | What it says |
+| --- | --- |
+| Nobody has looked yet | Nothing |
+| It is looking | "Looking for a newer version…" |
+| There is none | "You have the newest version." |
+| It is being fetched | "Read Aloud 0.2.0 is on its way: 12 of 110 MB" |
+| It is ready | "Read Aloud 0.2.0 is ready." and **Restart to update** in place of **Check for updates** |
+| No internet | "The newest version couldn't be looked up. Check that this computer is online." |
+| The connection broke off | "The newer version didn't arrive whole. Check for updates to try again." |
+| The file is not the one that was signed | "What arrived was not the right file, so it was thrown away. Try again tomorrow. This version goes on working." |
+| The disk is full | "There isn't enough free space for the newer version. Free some, and check again." |
+| It could not take the old one's place | "Read Aloud 0.2.0 couldn't be put in the place of this version. Get it, and install it as you installed this one." and **Get it**. Also in the line at the foot of the library. |
+| Anything else | "Could not check just now. Try again later." |
+
+On a phone there is none of this: what it shows comes from the computer.
+
+**Under it**, in three short paragraphs: what stays on the computer; the three times the app goes
+online; that it is free software and has LAME in it. Then **Licences**, a page with one long text to
+scroll, also by the arrow keys once it has the focus. Escape and **Back to Settings** lead back.

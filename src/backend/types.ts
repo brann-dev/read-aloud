@@ -237,6 +237,48 @@ export interface PhoneDoor {
   forget(id: number): Promise<void>;
 }
 
+/** The version of the app that runs, and what is known of a newer one. */
+export type Updates = { version: string; newer: NewVersion };
+
+export type NewVersion =
+  /** This copy was not installed, as while the app is worked on: nothing is looked for. */
+  | { state: "off" }
+  /** Nobody has looked yet. */
+  | { state: "unknown" }
+  | { state: "looking" }
+  /** There was none newer than this one when somebody last looked. */
+  | { state: "newest" }
+  /** `totalBytes` is null when the server does not say. */
+  | { state: "fetching"; version: string; doneBytes: number; totalBytes: number | null }
+  /** It is on this computer, and takes this one's place with `restart`. */
+  | { state: "ready"; version: string }
+  | { state: "restarting"; version: string }
+  /**
+   * The person has to get it from the page that `openPage` shows: this copy is one that does
+   * not replace itself, or it tried to, and `problem` is why it could not.
+   */
+  | { state: "by-hand"; version: string; problem: Problem | null }
+  /**
+   * Looking or fetching failed. "damaged" is a file that was not what the app's maker signed:
+   * it was thrown away. Shown where somebody looks for it, and nowhere else.
+   */
+  | { state: "failed"; problem: Problem };
+
+/**
+ * Newer versions of the app. It looks by itself after a start, once a day at most, and fetches
+ * what it finds.
+ */
+export interface Updater {
+  state(): Promise<Updates>;
+  onChange(listener: (updates: Updates) => void): Unsubscribe;
+  /** Looks now. Returns at once; what comes of it is told through `onChange`. */
+  look(): Promise<void>;
+  /** With a version that is `ready`: closes the app, and starts it again as that version. */
+  restart(): Promise<void>;
+  /** Shows the page with the newest version in the person's browser. */
+  openPage(): Promise<void>;
+}
+
 export type Unsubscribe = () => void;
 
 export interface Backend {
@@ -329,6 +371,12 @@ export interface Backend {
 
   /** Null on a phone: phones are let in at the computer. */
   readonly phones: PhoneDoor | null;
+
+  /** Null on a phone: what it shows comes from the computer. */
+  readonly updates: Updater | null;
+
+  /** The licences of everything the app is made of: about a megabyte of plain text. */
+  licences(): Promise<string>;
 }
 
 /**
@@ -366,6 +414,11 @@ export interface Backend {
  * | phones.turn   | `set_phones`      | `{ on }`                               |
  * | phones.newCode| `new_phone_code`  |                                        |
  * | phones.forget | `forget_phone`    | `{ id }`                               |
+ * | updates.state | `updates`         |                                        |
+ * | updates.look  | `look_for_update` |                                        |
+ * | updates.restart | `restart_to_update` |                                    |
+ * | updates.openPage | `open_update_page` |                                    |
+ * | licences      | `licences`        |                                        |
  *
  * A file is sent as the raw body of the call, since as JSON every byte would be a number
  * written out, and a body that comes as JSON is refused. Its name goes in the header,
@@ -373,7 +426,7 @@ export interface Backend {
  *
  * Events: `setup` carries a `Setup`, `library` a `Library`, `reading` a `Reading` or null,
  * `playback` a `Playback`, `sample` a voice's id or null, `sleep-timer` a `SleepTimer`,
- * `phones` a `Phones`.
+ * `phones` a `Phones`, `updates` an `Updates`.
  *
  * On a phone the commands about the library go to the computer as `POST /api/COMMAND`, with
  * the same arguments and answers. What is played there is the page's own affair:
@@ -387,4 +440,5 @@ export const TAURI_EVENTS = {
   sample: "sample",
   sleepTimer: "sleep-timer",
   phones: "phones",
+  updates: "updates",
 } as const;

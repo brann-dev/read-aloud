@@ -14,6 +14,8 @@
   min-height: 0;
   overflow-y: auto;
   mask-image: linear-gradient(#000 calc(100% - 34px), transparent calc(100% - 8px));
+  /* What the keyboard comes to stands above where the page fades out. */
+  scroll-padding-bottom: 40px;
   scrollbar-width: thin;
   scrollbar-color: var(--hair) transparent;
 }

@@ -1,0 +1,51 @@
+/* Between the list and the links under it, and as wide as they are. */
+.line {
+  flex: none;
+  margin-right: 1px;
+  padding: 12px var(--column-end) 14px var(--gutter);
+  border-top: 1px solid var(--hair);
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+}
+
+.line .notice {
+  justify-content: space-between;
+  font-size: var(--t-source);
+}
+
+.address {
+  flex-basis: 100%;
+  font-size: var(--t-small);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.check {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+}
+
+.check > :not(button) {
+  flex: 1 1 16rem;
+  min-width: 0;
+  color: var(--ink-2);
+}
+
+.check button[aria-disabled="true"] {
+  border-color: var(--hair);
+  color: var(--ink-2);
+  cursor: default;
+}
+
+@media (max-width: 760px) {
+  .line {
+    margin-right: 0;
+  }
+}

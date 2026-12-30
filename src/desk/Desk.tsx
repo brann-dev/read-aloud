@@ -93,8 +93,9 @@ function Regions() {
       case "smaller":
         return textSize.write(nextSize(textSize.read(), -1));
       case "leave":
-        if (isNarrow()) return void navigate({ to: "/library" });
+        if (isNarrow() && path !== "/licences") return void navigate({ to: "/library" });
         if (path === "/settings" || path === "/phones") return void navigate({ to: "/" });
+        if (path === "/licences") return void navigate({ to: "/settings" });
         // The library is on the screen already: the keyboard goes there.
         return goToColumn();
       default:
@@ -108,7 +109,7 @@ function Regions() {
         ref={column}
         now={now}
         shown={shown}
-        asking={path !== "/settings" && path !== "/phones"}
+        asking={path !== "/settings" && path !== "/licences" && path !== "/phones"}
         settings={!isFirstRun(path)}
       />
       <div className={styles.page} inert={way !== null}>

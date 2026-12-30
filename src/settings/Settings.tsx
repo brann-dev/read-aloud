@@ -3,17 +3,20 @@ import type { ReactNode } from "react";
 import { useId } from "react";
 
 import { version } from "../../package.json";
+import { useBackend } from "../backend/context";
 import { PageHead } from "../desk/PageHead";
 import { VoiceList } from "../player/VoiceList";
 import { Choices } from "../ui/Choices";
 import { Icon } from "../ui/Icon";
 import { useWindowTitle } from "../ui/useWindowTitle";
+import { CheckForUpdates } from "../updates/CheckForUpdates";
 import { words } from "../words";
 import { APPEARANCES, appearance, chooseAppearance } from "./appearance";
 import styles from "./Settings.module.css";
 import { TextSizes } from "./TextSizes";
 
 export function Settings() {
+  const { updates } = useBackend();
   const look = appearance.use();
   const looks = APPEARANCES.map((id) => ({ id, name: words.settings.appearances[id] }));
   useWindowTitle(words.windowTitle(words.settings.title));
@@ -45,12 +48,23 @@ export function Settings() {
             />
           </Part>
           <Part title={words.settings.about}>
+            {updates === null ? (
+              <p>
+                {words.appName}
+                <br />
+                {words.settings.version(version)}
+              </p>
+            ) : (
+              <CheckForUpdates updater={updates} />
+            )}
+            <p className={styles.promise}>{words.settings.stays}</p>
+            <p className={styles.promise}>{words.settings.goesOnline}</p>
+            <p className={styles.promise}>{words.settings.madeOf}</p>
             <p>
-              {words.appName}
-              <br />
-              {words.settings.version(version)}
+              <Link className="button" to="/licences">
+                {words.settings.licences}
+              </Link>
             </p>
-            <p className={styles.promise}>{words.welcome.promise}</p>
           </Part>
         </div>
       </div>

@@ -45,6 +45,8 @@ pub struct Places {
     pub runtime: PathBuf,
     /// The folder of the voices' samples, which come with the app: a file `ID.wav` for each.
     pub samples: PathBuf,
+    /// The licences of what the app is made of, in the order to show them.
+    pub licences: Vec<PathBuf>,
     pub settings: PathBuf,
     /// The folder where large files wait until they are read in.
     pub waiting: PathBuf,
@@ -70,6 +72,21 @@ pub struct Session {
 }
 
 impl Session {
+    /// The licences of everything the app is made of, one text after another.
+    pub fn licences(&self) -> Result<String, Problem> {
+        let mut whole = String::new();
+        for file in &self.places.licences {
+            let bytes = std::fs::read(file)
+                .map_err(|error| Problem::other(format!("{}: {error}", file.display())))?;
+            if !whole.is_empty() {
+                whole.push_str("\n\n");
+            }
+            // Microsoft's has a few letters that are not UTF-8, and Windows' line ends.
+            whole.push_str(&String::from_utf8_lossy(&bytes).replace('\r', ""));
+        }
+        Ok(whole)
+    }
+
     /// If the voices are on disk already, they are opened at once, on another thread.
     pub fn start(places: Places, tell: Tell) -> Result<Arc<Self>, LibraryError> {
         let speakers = || Speakers::open().map(|speakers| Box::new(speakers) as Box<dyn Output>);

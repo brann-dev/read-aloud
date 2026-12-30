@@ -4,7 +4,9 @@ The rule: open source only, MIT or Apache-2.0 where there is a choice, nothing u
 AGPL, LGPL or a non-commercial licence in what we ship as our own code. There is one exception,
 [LAME, which is under the LGPL](#lame-and-the-lgpl) ([open-items.md](open-items.md), item 20).
 `node scripts/check-licences.mjs` holds every Rust and npm package to the list of allowed
-licences (661 packages on 2026-12-29) and lets LAME's two through by name; CI runs it.
+licences (693 packages on 2026-12-29) and lets LAME's two through by name; CI runs it.
+`node scripts/notices.mjs` collects the texts of those that end up in the app (453, tests and build
+tools left out) for the [Licences page](architecture.md#the-licences).
 
 ## The model and other data
 
@@ -12,7 +14,8 @@ licences (661 packages on 2026-12-29) and lets LAME's two through by name; CI ru
 | --- | --- | --- | --- |
 | Kokoro-82M v1.0, ONNX with durations (`onnx-community/Kokoro-82M-v1.0-ONNX-timestamped`, pinned commit) | The voice. Downloaded on first run, 99 MB with 12 voices. | Apache-2.0 | Its author says the training data includes synthetic speech from commercial services ([open-items.md](open-items.md), item 9). |
 | `PeterReid/graphemes_to_phonemes_en_us` and `_gb` | Weights of the network that guesses unknown words, 3 MB each, inside `crates/g2p-fallback`. | Apache-2.0 | Stated on the model cards only: neither repository has a licence file. |
-| misaki's pronunciation dictionaries, inside `misaki-rs` | Words to sounds. | MIT | The "silver" dictionary was made by running espeak-ng (GPL-3.0) over a word list. Both are used (the owner, 2026-12-29: not a concern); the "gold" one alone would mean more guessed words. |
+| misaki's pronunciation dictionaries, inside `misaki-rs` | Words to sounds. | Apache-2.0 (`misaki-rs` itself is MIT) | The "silver" dictionary was made by running espeak-ng (GPL-3.0) over a word list. Both are used (the owner, 2026-12-29: not a concern); the "gold" one alone would mean more guessed words. |
+| spaCy's rules for words and the word tagger of its `en_core_web_sm`, inside `misaki-rs` | Whether "record" is a noun or a verb. | MIT | |
 | ONNX Runtime 1.32.0, Microsoft's build, inside the installer | Runs the model. | MIT | Windows x64 and arm64, macOS arm64, Linux x64 and arm64. No Intel Mac. |
 
 ## Rust, used directly
@@ -40,8 +43,20 @@ licences (661 packages on 2026-12-29) and lets LAME's two through by name; CI ru
 | `hyper` 1.13 (HTTP/1, answering only), `hyper-util` 0.1 (its join to tokio), `http-body-util` 0.1, `bytes` 1 | The web server for phones: reads requests, writes answers. What is behind each address is a `match` of ours. | MIT | all three | `axum`: the same hyper with a router and extractors over it, for five addresses. `tiny_http`: small, and without the bounds on time and size that a network one does not trust asks for. |
 | `tokio` 1 (network, time) | The web server's connections, on two threads that are there only while it is on. Tauri brings it. | MIT | all three | A thread for each connection: every phone holds one open to be told of changes, and others while a sound is made. |
 | `qrcode` 0.15, without its picture formats | Which squares of the code for a phone are dark; the SVG path is drawn here. No packages of its own. | MIT OR Apache-2.0 | all three | `qrcodegen`: as good, and without a change since 2022. `fast_qr`: used by few. |
+| `tauri-plugin-updater` =2.14.1, without its `zip` feature (archives as Tauri 1 made them) | Fetches a newer version of the app, checks its signature (minisign, by `minisign-verify`, MIT) and puts it in place. | Apache-2.0 OR MIT | all three | Doing that ourselves, three times. Sparkle and WinSparkle: one system each. Asking GitHub's API for the newest release and only naming it: no jargon-free way to install it for the person. |
+| `open` 5 | Shows the page with the installers in the browser, where the app cannot replace itself. | MIT | all three | `tauri-plugin-opener`: the same crate with a D-Bus library, and commands for the page that it need not have. |
 | `getrandom` 0.4, `sha2`, `subtle` 2.6 | The secrets that let a phone in: from the system's randomness, kept as digests, compared in constant time. Already here through others. | MIT OR Apache-2.0; `subtle` BSD-3-Clause | all three | `rand`, for a few random bytes. |
 | `serde`, `serde_json`, `thiserror` | JSON, error types. | MIT OR Apache-2.0 | all three | |
+
+Exactly 2.14.1 of the updater, because three things were read in its source and are relied on: that
+`requireSignedVersion` refuses a file signed for another version, which headers it sends, and what
+it does on a system where it was not installed. It brings `reqwest` with `rustls` on `ring`, and
+the system's list of certificate authorities (`rustls-platform-verifier`).
+
+Not taken: `cargo-about` (MIT OR Apache-2.0), to collect the licences. It knows Rust packages only, so
+the screens' packages, the voices, ONNX Runtime and LAME's notice would need a script beside it; where a
+package leaves its licence out it prints the standard text with nobody's name in it, where ours stops and
+wants the right one; and CI would compile or fetch one more tool.
 
 Not taken: `if-addrs` or `local-ip-address`, to find this computer's own address. The system
 says which address it would send from (`src-tauri/src/phones/home.rs`), and picks the right one
@@ -75,20 +90,42 @@ scripts run (`.npmrc`).
 
 ### LAME and the LGPL
 
-LAME is linked into the program, which the LGPL allows. Our own code stays Apache-2.0; the
-program as a whole is no longer under permissive licences alone. Every copy of the app that has
-LAME in it needs:
+LAME is compiled into the program, which the LGPL allows on conditions. Our own code stays
+Apache-2.0; the program as a whole is no longer under permissive licences alone. LAME is under
+"version 2 or later", its two wrapper crates under version 3, so version 3 is what counts. Its
+section 4, "Combined Works", is the one that applies, and this is how each point is met:
 
-- a notice in plain sight that it uses LAME, under the LGPL, with a link to
-  <https://lame.sourceforge.io/>;
-- the texts of the LGPL and of the GPL, version 3 of both. The two wrapper crates are under
-  LGPL-3.0, which is written as an addition to the GPL and asks for both; LAME alone would
-  allow version 2;
-- the app's complete source, public at the commit of each release with `Cargo.lock`, so that
-  anyone can build it again with a changed LAME.
+| LGPL-3.0, section 4 | How |
+| --- | --- |
+| The terms of the whole must allow changing LAME, and taking the program apart to find mistakes in such a change | Apache-2.0 forbids neither, and the notice says so. |
+| a) a prominent notice with each copy that LAME is used, and that it and its use are covered by the LGPL | In Settings under About, at the top of the Licences page, in the same file in every installer, and on the page of each release. |
+| b) a copy of the GPL and of the LGPL | Both, version 3, in that file. |
+| c) where the app shows copyright notices, LAME's among them, and the way to those two texts | On the Licences page, right after its first lines. |
+| d) 0) LAME's source as it is in the program, and the rest in a form that can be put together again with a changed LAME, as section 6 of the GPL has it | Our whole source with `Cargo.lock`, at the tag of the release, and LAME's in two archives beside the installers (`scripts/lame-source.mjs`). Section 6 d) of the GPL lets the source be fetched from a server, when it says beside the program where: the text of the release does. |
+| e) what is needed to install a changed version | Asked for only where the program is sold in a device. Nothing keeps a changed Read Aloud from running: the app's signature is only asked of a newer version that the app itself fetches. |
 
-None of this is in the app yet (item 20). To leave LAME out, use `readaloud-export` with
-`default-features = false`.
+Point d) has a second way, a shared library that can be exchanged. It was not taken: the Rust packages
+compile LAME in, and three systems would each need the library built and loaded.
+
+**To build the app with a changed LAME**, unpack `mp3lame-sys` (LAME is in its folder `lame/`), change
+it, and name it in a file `lame.toml`:
+
+```toml
+[patch.crates-io]
+mp3lame-sys = { path = "/where/it/is/mp3lame-sys-0.2.1" }
+```
+
+Then build as the README says, with that file named: `npm run tauri build -- -- --config /where/it/is/lame.toml`.
+Tried on 2026-12-29 with `readaloud-export` and a LAME that called itself 4.7: the MP3 files said so.
+
+**What is not certain.** This is a careful reading and no lawyer's. (1) As long as the repository is private,
+nobody but the owner may be given an installer with LAME in it: d) is not met ([open-items.md](open-items.md),
+item 8). (2) One file, `fft.c`, has its author's remark that it "may fall under" the GPL (item 20). (3) The
+system's web view in the AppImage is under the LGPL too. Its files are separate and exchangeable, which is the
+easy case; we say where Ubuntu has the source and keep no copy of our own.
+
+To leave LAME out, use `readaloud-export` with `default-features = false`, take it out of `OURS` and
+the notice out of `scripts/notices.mjs`, and the sentence out of About.
 
 ## What the system brings, and an installer may carry
 
@@ -97,4 +134,5 @@ None of this is in the app yet (item 20). To leave LAME out, use `readaloud-expo
 | WebView2 (Windows) | Microsoft's own | Part of Windows 11, and of most Windows 10. The installer fetches it when it is missing. |
 | WebKitGTK, GTK (Linux) | LGPL-2.1 or later | The `.deb` uses the system's. The AppImage carries copies: passing those on is allowed, with their notices, and does not reach our code since they stay separate libraries. |
 | ALSA's library (Linux) | LGPL-2.1 or later | The system's, never shipped. |
-| Visual C++ runtime (Windows): `msvcp140.dll`, `msvcp140_1.dll`, `vcruntime140.dll`, `vcruntime140_1.dll` | Microsoft's own, not open source; free to pass on with a program built with Visual Studio | **Carried by the Windows installer**, beside the program (the owner's choice, 2026-12-29): `onnxruntime.dll` asks for them and a Windows that never had the runtime installed lacks them. Copied from the build machine's Visual Studio by `scripts/fetch-onnxruntime.mjs`, never kept in the repository. Decided against: building ONNX Runtime ourselves with the runtime inside (an hour of CI for each version), and having the installer run Microsoft's (asks for an administrator). |
+| Visual C++ runtime (Windows): `msvcp140.dll`, `msvcp140_1.dll`, `vcruntime140.dll`, `vcruntime140_1.dll` | Microsoft's own, not open source; free to pass on with a program built with Visual Studio | **Carried by the Windows installer**, beside the program (the owner's choice, 2026-12-29): `onnxruntime.dll` asks for them and a Windows that never had the runtime installed lacks them. Copied from the build machine's Visual Studio by `scripts/fetch-onnxruntime.mjs`, never kept in the repository. Decided against: building ONNX Runtime ourselves with the runtime inside (an hour of CI for each version), and having the installer run Microsoft's (asks for an administrator). Microsoft wants the people who get them to be bound to terms that protect them as well as its own do: the Licences page has them. Nobody is made to agree to them by a click, which Microsoft's terms do not ask for in words. |
+| The runtime at the beginning of an AppImage | MIT, with libfuse (LGPL-2.1) and others in it | AppImage's own, put there by Tauri's bundler. It names its licences with `--appimage-help`. |

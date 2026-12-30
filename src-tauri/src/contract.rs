@@ -23,6 +23,7 @@ pub enum Event {
     /// For whoever listens elsewhere: the window has heard it as the playback.
     Heard(Heard),
     Phones(Phones),
+    Updates(Updates),
 }
 
 pub type Tell = Arc<dyn Fn(Event) + Send + Sync>;
@@ -424,6 +425,46 @@ pub enum PhoneKind {
     Other,
 }
 
+/// The version of the app that runs, and what is known of a newer one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Updates {
+    pub version: String,
+    pub newer: Newer,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+pub enum Newer {
+    /// This copy was not installed, as while the app is worked on: nothing is looked for.
+    Off,
+    /// Nobody has looked yet.
+    Unknown,
+    Looking,
+    /// There was none newer than this one when somebody last looked.
+    Newest,
+    Fetching {
+        version: String,
+        done_bytes: u64,
+        total_bytes: Option<u64>,
+    },
+    /// It is on this computer, and takes this one's place when the app is started again.
+    Ready {
+        version: String,
+    },
+    Restarting {
+        version: String,
+    },
+    /// The person has to get it: this copy does not replace itself, or tried and could not.
+    ByHand {
+        version: String,
+        problem: Option<Problem>,
+    },
+    Failed {
+        problem: Problem,
+    },
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -600,6 +641,26 @@ mod tests {
         );
         let failed = Listening::Failed { problem: Problem::other("taken") };
         assert_eq!(written(failed)["listening"]["problem"]["detail"], "taken");
+    }
+
+    #[test]
+    fn a_newer_version_is_written_as_the_window_reads_it() {
+        let written = |newer| serde_json::to_value(Updates { version: "0.1.0".to_string(), newer }).unwrap();
+        assert_eq!(written(Newer::Newest), json!({"version": "0.1.0", "newer": {"state": "newest"}}));
+        let version = || "0.2.0".to_string();
+        let fetching = Newer::Fetching { version: version(), done_bytes: 3, total_bytes: None };
+        assert_eq!(
+            written(fetching)["newer"],
+            json!({"state": "fetching", "version": "0.2.0", "doneBytes": 3, "totalBytes": null})
+        );
+        let by_hand = Newer::ByHand { version: version(), problem: Some(Problem::other("read-only")) };
+        assert_eq!(
+            written(by_hand)["newer"],
+            json!({
+                "state": "by-hand", "version": "0.2.0",
+                "problem": {"kind": "other", "detail": "read-only"}
+            })
+        );
     }
 
     #[test]

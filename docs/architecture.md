@@ -6,6 +6,7 @@ src/                  the screens (React, TypeScript, Vite, TanStack Router and 
   phone/              the contract answered on a phone: the computer's library, its own player
 src-tauri/            the window (Tauri 2): commands that pass on to a Session
   src/phones/         the web server for phones in the house
+  src/updates.rs      a newer version of the app: when to look, and where it waits
 crates/player         playing: sentences ahead, sound out, pause, jump, change of voice, sleep timer
 crates/core           text into sentences, the speech engine, word times, voice download, kept speech
 crates/library        what was added to listen to, and the place in it (SQLite)
@@ -190,6 +191,57 @@ chapter marks inside one file do not.
   and what the rate costs: [results/export.md](results/export.md).
 - **LAME is behind the feature `lame`**, on by default. `default-features = false` leaves it out;
   running an export then gives `ExportError::NoMp3`.
+
+## A newer version of the app
+
+`src-tauri/src/updates.rs`, on Tauri's own updater plugin. The page has none of the plugin's
+commands (`capabilities/`): it can ask for a look and for the restart, and nothing else.
+
+- **When.** Five seconds after a start, if the last look is a day old. A look that reached nobody
+  does not count; one that was answered does, whatever the answer. `update.json` beside the
+  settings has the time. "Check for updates" always looks.
+- **What it trusts.** `latest.json` is not signed and is taken for a rumour. The file it names
+  counts only with a signature by our key, which also says for which version it was made
+  (`requireSignedVersion`): an old build that is offered under a new number is refused, and a
+  version that is not newer is no update.
+- **Where it waits.** In the app's cache folder, with the answer it was announced in, until the
+  person presses the button, also through several starts. A release that is withdrawn meanwhile is
+  dropped at the next look, if an older one with its `latest.json` is then the latest. The signature is held against it again
+  when it is put in place.
+- **How it is put in place**, by how this copy was installed (Tauri writes that into the program
+  as it packs it):
+
+| Installed as | A newer version |
+| --- | --- |
+| AppImage | takes the place of the file that was started, and is started. The person must be able to write in that folder. |
+| Windows installer | is the installer, run with a progress bar and no questions. It closes the app, installs for this person only as before, and starts it. |
+| Mac application | takes the place of the application in one step; macOS asks for an administrator where the folder is not the person's own. |
+| `.deb` | is not fetched. The app says that it is out and shows the page. The plugin would ask for the administrator's password and hand it to `dpkg`; if that fails it asks for it once more in a window of its own. A program that reads aloud should not teach anybody to answer that. |
+| not installed | is not looked for: while working on the app, and with `--check`. |
+
+- **What cannot be put in place** (a folder that only an administrator may write in, an application
+  that runs from its `.dmg`) becomes the same line as for the `.deb`, with the reason.
+- **On Windows the plugin ends the program itself**, past the usual end. What that end has to do,
+  such as keeping the place in the text, is in `close_down`, and is done both ways.
+- **`latest.json`** is written by `scripts/latest-json.mjs` in the Build workflow, from the three
+  systems' files. It holds every signature against the public key first, and refuses a release that
+  lacks a system or was signed for another version than its tag.
+- **The key is only there for the packing**, in a step of its own after everything was compiled, and
+  `bundle.createUpdaterArtifacts` in a file of its own (`tauri.updates.conf.json`): with it on,
+  Tauri refuses to pack without the key.
+
+## The licences
+
+`src-tauri/resources/licences.txt` has the licence of the app, of LAME, of the voices and other data, and
+of every package, with the texts and copyright lines that the packages carry, each text once. It is
+made by `scripts/notices.mjs` and kept in the repository: so it is the same in the installers of
+all systems, and a change in it is seen like any other. CI fails when it is out of date, and when a
+package has no text.
+
+- **In the installers** it is beside the app's other files (`resources/licences.txt`), and on Linux
+  also where Debian looks for it, `/usr/share/doc/read-aloud/copyright`, in the `.deb` and in the AppImage.
+- **In the app** the command `licences` puts ONNX Runtime's own two files behind it, and the page shows
+  the whole as text, on a phone too.
 
 ## The voices on disk
 

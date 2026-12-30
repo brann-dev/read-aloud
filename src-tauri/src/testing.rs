@@ -151,6 +151,7 @@ pub fn stage_without_voices(folder: &Folder) -> Stage {
         voices: folder.path().join("voices"),
         runtime: folder.path().join("no-runtime"),
         samples: Path::new(env!("CARGO_MANIFEST_DIR")).join("resources").join("samples"),
+        licences: vec![folder.path().join("licences.txt"), folder.path().join("more.txt")],
         settings: folder.path().join("settings.json"),
         waiting: folder.path().join("waiting"),
         library: LibraryPlace::File(folder.library()),

@@ -120,6 +120,7 @@ test("the library is the computer's, and each call is the command of the contrac
     ["retry", { id: 7 }],
   ]);
   expect(backend.phones).toBeNull();
+  expect(backend.updates).toBeNull();
 });
 
 test("a file goes as its bytes with its name in a header, and one too large not at all", async () => {

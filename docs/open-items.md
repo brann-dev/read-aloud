@@ -17,8 +17,11 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
    ([install.md](install.md)). Free ways out: the Microsoft Store (MSIX) for Windows, and
    SignPath Foundation once the project is public. For macOS there is none: Apple's
    programme is 99 dollars a year.
-8. **The repository is private** until the app is done (the owner, 2026-12-29). Auto-update
-   needs it public, or a place of its own for the update files.
+8. **The repository is private** until the app is done (the owner, 2026-12-29). Until then the
+   address the app asks for a newer version answers "not found", which the app takes in silence.
+   Two things switch updates on: making the repository public, and publishing a release that the
+   Build workflow made with the secret `TAURI_SIGNING_PRIVATE_KEY` in place. Only apps from builds
+   that have this updater in them will find it.
 9. **Kokoro's training data** includes synthetic speech from commercial text-to-speech
    services, by its author's account. The weights are Apache-2.0; the owner should know.
 10. **Other engines worth a listen.** Kokoro-Turbo is three times faster with the same
@@ -68,8 +71,35 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     only to phones that were let in. Tying it to the network it was turned on in needs a way to
     know a network again, which is another one on each system.
 20. **LAME is under the LGPL**, the one exception to the rule in [dependencies.md](dependencies.md).
-    The owner has no strong view on the file type (2026-12-29), so MP3 stays. Before an installer
-    with it goes to other people, the repository must be public (item 8) and the app carry the
-    notice and the licence texts. One of LAME's files, `fft.c`, carries its author's own note
+    The owner has no strong view on the file type (2026-12-29), so MP3 stays. The app carries the
+    notice and the texts. Before an installer with it goes to other people, the repository must be
+    public (item 8): the LGPL asks for the source. One of LAME's files, `fft.c`, carries its author's own note
     from 1993 that it "may fall under" the GPL; LAME itself and the systems that ship it give
     it out under the LGPL.
+31. **The app replacing itself was tried on Linux only**, with an AppImage and a made-up key. For
+    Windows and macOS it was read in the plugin's source. With two versions, the older installed:
+    - Windows: does **Restart to update** show the progress bar and open the new version, without
+      the blue box and without asking for an administrator? Is the reading at the place it was at?
+      Is the entry in Settings, Apps the new version, and only one?
+    - macOS, the app in Applications: does it open again without **Open Anyway**? Does macOS say that
+      Read Aloud "was prevented from modifying apps"? An application without an Apple developer's
+      signature has no maker that macOS could compare. Does the window come to the front? Tauri
+      starts it in the background there.
+    - macOS, the app started from its `.dmg` or from Downloads: does the line say that it could not
+      be put in place, and does **Get it** open the page?
+    - Both: is the question about incoming connections asked again, for listening on a phone?
+    - Linux, `.deb` on Debian or Ubuntu: does the line say that a version is out, and does **Get it**
+      open the browser?
+32. **The Build workflow has not run with the key.** Only a run shows that `tauri bundle` signs on
+    Windows and macOS, that `Read Aloud.app.tar.gz` is where the step looks for it, and that a tag
+    ends in a draft with `latest.json`. After the first release is published, open
+    `https://github.com/brann-dev/read-aloud/releases/latest/download/latest.json` in a browser.
+33. **Updates are fetched whole**: 33 to 110 MB each time, also over a phone's connection. The system
+    does not tell the app that a connection is paid for by the megabyte.
+34. **Opening a file with the app from the file manager** is not built ([flows.md](ux/flows.md), section 2, names
+    it). Three things to know first. Tauri's `fileAssociations` make the app the *default* for each kind on
+    Windows (its installer writes the kind's own entry): to be offered only, it needs an installer hook that
+    writes `OpenWithProgids`. On a Mac it is `rank: Alternate`, on Linux the `mimeType`s. And
+    `tauri-plugin-single-instance`, which hands a second start's file to the first, finds the first by the
+    app's identifier on the whole session: a hidden trial run would hand its files to the app somebody has
+    open, so `hidden-app.sh` and `--check` have to be kept apart from it.

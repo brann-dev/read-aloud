@@ -79,6 +79,7 @@ pub fn run(
         "voice" => with(&sent, |Nothing {}| Ok(session.voice())),
         "speed" => with(&sent, |Nothing {}| Ok(session.speed())),
         "library" => with(&sent, |Nothing {}| session.library()),
+        "licences" => with(&sent, |Nothing {}| session.licences()),
         "add_text" => with(&sent, |Text { text, title }| session.add_text(text, title.as_deref())),
         "add_story" => with(&sent, |Nothing {}| session.add_story()),
         "add_file" => upload::name(headers)

@@ -17,6 +17,8 @@ import type {
   Setup,
   SleepTimer,
   Unsubscribe,
+  Updater,
+  Updates,
 } from "./types";
 
 /** The document in the player, with the text it was made from. */
@@ -32,6 +34,8 @@ export const keys = {
   opened: ["opened"],
   sleepTimer: ["sleep-timer"],
   phones: ["phones"],
+  updates: ["updates"],
+  licences: ["licences"],
 } as const;
 
 export function createQueryClient(): QueryClient {
@@ -64,6 +68,9 @@ export function connect(backend: Backend, client: QueryClient): Unsubscribe {
   const stopPhones = backend.phones?.onChange((phones) =>
     client.setQueryData<Phones>(keys.phones, phones),
   );
+  const stopUpdates = backend.updates?.onChange((updates) =>
+    client.setQueryData<Updates>(keys.updates, updates),
+  );
   return () => {
     stopSetup();
     stopLibrary();
@@ -71,6 +78,7 @@ export function connect(backend: Backend, client: QueryClient): Unsubscribe {
     stopPlayback();
     stopSleepTimer();
     stopPhones?.();
+    stopUpdates?.();
   };
 }
 
@@ -134,6 +142,17 @@ export function phonesQuery(door: PhoneDoor) {
     queryKey: keys.phones,
     queryFn: async (context): Promise<Phones> => newest(context, await door.state()),
   });
+}
+
+export function updatesQuery(updater: Updater) {
+  return queryOptions({
+    queryKey: keys.updates,
+    queryFn: async (context): Promise<Updates> => newest(context, await updater.state()),
+  });
+}
+
+export function licencesQuery(backend: Backend) {
+  return queryOptions({ queryKey: keys.licences, queryFn: () => backend.licences() });
 }
 
 export function voicesQuery(backend: Backend) {

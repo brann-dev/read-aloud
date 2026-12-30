@@ -41,5 +41,7 @@ jobs:
         run: node scripts/fetch-onnxruntime.mjs
       - name: Every package under an allowed licence
         run: node scripts/check-licences.mjs
+      - name: Their licences in the file that the app shows
+        run: node scripts/notices.mjs --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace

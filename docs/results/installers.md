@@ -25,3 +25,20 @@ was then installed there as a person would and the app it left tried itself
   installer puts them beside the program, and the installed app took all four from there.
   The build machine has the runtime installed as well, so this shows where the app looks
   first, not that it starts on a Windows without it: that is untried.
+
+## The app replacing itself
+
+Tried on Arch Linux on 2026-12-29 with AppImages built here (139 MiB), a key made for the trial, and a
+server on the same computer.
+
+| Offered to version 0.1.0 | What it did |
+| --- | --- |
+| 0.2.0, signed with our key | Asked 5 s after the start and fetched it while a text was read aloud, which went on. After **Restart to update** the file was the new one byte for byte, and 0.2.0 opened at the sentence that was being read and could play. |
+| 0.2.0, signed with another key | Fetched, refused, thrown away. The app and its file stayed as they were. |
+| 0.0.9 with its right signature, announced as 0.2.0 | Fetched, refused, thrown away. |
+| 0.0.9, announced as 0.0.9 | Not fetched: "You have the newest version." |
+| 0.2.0, to the program out of the `.deb` (unpacked, not installed) | Asked, fetched nothing, said that it is out; **Get it** called the system's browser with the page's address. |
+| Nothing yet, at the real address on GitHub | Nothing on the screen; Settings say that it could not check just now. |
+| No server | Nothing on the screen; only Settings say that nobody was reached. |
+
+What the server was sent is in [privacy.md](../privacy.md), header by header.

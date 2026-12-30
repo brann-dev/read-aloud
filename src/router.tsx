@@ -19,6 +19,7 @@ import {
   readingQuery,
   setupQuery,
   sleepTimerQuery,
+  updatesQuery,
 } from "./backend/live";
 import { speedQuery } from "./backend/speed";
 import type { Backend } from "./backend/types";
@@ -28,6 +29,7 @@ import { startingDocument } from "./desk/start";
 import { PickVoice } from "./first-run/PickVoice";
 import { Welcome } from "./first-run/Welcome";
 import { ListenOnPhone } from "./phones/ListenOnPhone";
+import { Licences } from "./settings/Licences";
 import { Settings } from "./settings/Settings";
 import { TextPage } from "./text/TextPage";
 import { Announcer } from "./ui/announcer";
@@ -116,7 +118,16 @@ const readRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => deskRoute,
   path: "/settings",
+  beforeLoad: async ({ context: { backend, queryClient } }) => {
+    if (backend.updates !== null) await queryClient.ensureQueryData(updatesQuery(backend.updates));
+  },
   component: Settings,
+});
+
+const licencesRoute = createRoute({
+  getParentRoute: () => deskRoute,
+  path: "/licences",
+  component: Licences,
 });
 
 const phonesRoute = createRoute({
@@ -142,6 +153,7 @@ const routeTree = rootRoute.addChildren([
     readRoute,
     phonesRoute,
     settingsRoute,
+    licencesRoute,
   ]),
 ]);
 

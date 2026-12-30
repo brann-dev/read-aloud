@@ -15,6 +15,7 @@ mod settings;
 mod shelf;
 #[cfg(test)]
 mod testing;
+mod updates;
 mod upload;
 
 use std::net::{IpAddr, Ipv4Addr};
@@ -29,11 +30,14 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, State};
 
 use check::PageSeen;
 use contract::{
-    Document, Entry, Event, Library, Place, Playback, Problem, Reading, Setup, SleepChoice, SleepTimer, Voice,
+    Document, Entry, Event, Library, Place, Playback, Problem, Reading, Setup, SleepChoice, SleepTimer, Tell,
+    Voice,
 };
 use phones::{PhoneId, Phones, Screen};
 use session::{Places, Session};
 use shelf::LibraryPlace;
+use tauri_plugin_updater::UpdaterExt;
+use updates::{Updates, Way};
 
 type Held<'a> = State<'a, Arc<Session>>;
 
@@ -189,6 +193,31 @@ fn forget_phone(phones: State<'_, Arc<Phones>>, id: PhoneId) -> Result<(), Probl
     phones.forget(id)
 }
 
+#[tauri::command(async)]
+fn licences(session: Held<'_>) -> Result<String, Problem> {
+    session.licences()
+}
+
+#[tauri::command]
+fn updates(updates: State<'_, Arc<Updates>>) -> contract::Updates {
+    updates.state()
+}
+
+#[tauri::command]
+fn look_for_update(updates: State<'_, Arc<Updates>>) -> Result<(), Problem> {
+    updates.look()
+}
+
+#[tauri::command]
+fn restart_to_update(updates: State<'_, Arc<Updates>>) -> Result<(), Problem> {
+    updates.restart()
+}
+
+#[tauri::command(async)]
+fn open_update_page() -> Result<(), Problem> {
+    updates::open_page()
+}
+
 /// A lock that another thread panicked while holding still holds what it held, and what is
 /// kept in the app's locks is valid at every moment: carry on with it.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -213,6 +242,10 @@ fn places(app: &AppHandle, checking: bool) -> Result<Places, tauri::Error> {
         },
         runtime,
         samples: resources.join("samples"),
+        // ONNX Runtime comes with its own, which are as long again.
+        licences: ["licences.txt", "onnxruntime/LICENSE.txt", "onnxruntime/ThirdPartyNotices.txt"]
+            .map(|file| resources.join(file))
+            .to_vec(),
         settings: paths.app_config_dir()?.join("settings.json"),
         waiting: paths.app_cache_dir()?.join("waiting"),
     })
@@ -233,6 +266,39 @@ fn phone_places(app: &AppHandle) -> Result<phones::Places, tauri::Error> {
         listen: IpAddr::V4(listen),
         port: phones::PORT,
     })
+}
+
+/// A newer version of the app: how this copy gets one, and where it waits.
+fn update_parts(app: &AppHandle, way: Way, tell: Tell) -> Result<updates::Parts, tauri::Error> {
+    let paths = app.path();
+    let (asking, restarting) = (app.clone(), app.clone());
+    Ok(updates::Parts {
+        way,
+        version: app.package_info().version.to_string(),
+        looked: paths.app_config_dir()?.join("update.json"),
+        waiting: paths.app_cache_dir()?.join("update"),
+        updater: Box::new(move || {
+            let app = asking.clone();
+            // On Windows the plugin starts the installer and ends the program, past `RunEvent::Exit`.
+            let closing = move || {
+                close_down(&app);
+                app.cleanup_before_exit();
+            };
+            updates::asking(asking.updater_builder()).on_before_exit(closing).build()
+        }),
+        restart: Box::new(move || restarting.request_restart()),
+        tell,
+    })
+}
+
+/// What has to be done before the program ends, however it does.
+fn close_down(app: &AppHandle) {
+    if let Some(phones) = app.try_state::<Arc<Phones>>() {
+        phones.close();
+    }
+    if let Some(session) = app.try_state::<Arc<Session>>() {
+        session.close();
+    }
 }
 
 /// The screens as they are inside the program, for a phone to be shown too.
@@ -285,13 +351,20 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         phones,
         set_phones,
         new_phone_code,
-        forget_phone
+        forget_phone,
+        updates,
+        look_for_update,
+        restart_to_update,
+        open_update_page,
+        licences
     ]
 }
 
 pub fn run() -> Result<(), tauri::Error> {
     let report = check::report_file(std::env::args_os());
     tauri::Builder::default()
+        // The page is given none of its commands (`capabilities/`): `updates` asks it from here.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let handle = app.handle().clone();
             let listening = Arc::new(OnceLock::<Arc<Phones>>::new());
@@ -309,10 +382,19 @@ pub fn run() -> Result<(), tauri::Error> {
                     Event::Sample(voice) => handle.emit("sample", voice),
                     Event::SleepTimer(timer) => handle.emit("sleep-timer", timer),
                     Event::Phones(phones) => handle.emit("phones", phones),
+                    Event::Updates(updates) => handle.emit("updates", updates),
                     Event::Heard(_) => Ok(()),
                 };
             });
             let session = Session::start(places(app.handle(), report.is_some())?, tell.clone())?;
+            // The check is of the version it was started from, and asks for no other.
+            let way = if report.is_some() { Way::Off } else { Way::of_this_copy(&app.env()) };
+            let updates = Updates::start(update_parts(app.handle(), way, tell.clone())?);
+            app.manage(updates.clone());
+            std::thread::Builder::new().name("updates".to_string()).spawn(move || {
+                std::thread::sleep(updates::AFTER_START);
+                updates.look_if_due();
+            })?;
             // The app's check of itself lets nobody in: what phones may do is not its business.
             if report.is_none() {
                 let (screens, places) = (screens(app.handle()), phone_places(app.handle())?);
@@ -336,12 +418,7 @@ pub fn run() -> Result<(), tauri::Error> {
         .build(tauri::generate_context!())?
         .run(|app, event| {
             if let RunEvent::Exit = event {
-                if let Some(phones) = app.try_state::<Arc<Phones>>() {
-                    phones.close();
-                }
-                if let Some(session) = app.try_state::<Arc<Session>>() {
-                    session.close();
-                }
+                close_down(app);
             }
         });
     Ok(())
@@ -370,6 +447,13 @@ mod tests {
         there.sort_unstable();
         called.sort_unstable();
         assert_eq!(called, there);
+    }
+
+    /// An app looks for a version newer than Cargo's; the release and the phones' page have npm's.
+    #[test]
+    fn the_app_has_one_version() {
+        let npm: Value = serde_json::from_str(include_str!("../../package.json")).unwrap();
+        assert_eq!(npm["version"], env!("CARGO_PKG_VERSION"));
     }
 
     #[test]
