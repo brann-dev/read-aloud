@@ -22,6 +22,9 @@ const SPEAKING: f64 = 0.85;
 /// A sentence in which words seem to be left out is said again so many times, each time in another way. The
 /// one with the fewest left out is taken.
 const TAKES: u32 = 3;
+/// But not where somebody would have to wait for that. How long there is time, they say with less than all of
+/// the sound that they still have.
+const AT_MOST: f64 = 1.3;
 
 /// A sentence that is being taken out of a run.
 pub(crate) struct Taking<'a> {
@@ -75,6 +78,7 @@ impl Speaking for Taking<'_> {
         }
         let shared = self.engine.shared.clone();
         let begun = Instant::now();
+        let until = (patience < Duration::MAX).then(|| begun + patience.mul_f64(AT_MOST));
         loop {
             let (run, at) = self.join(stop)?;
             if stop.is_asked() {
@@ -85,7 +89,7 @@ impl Speaking for Taking<'_> {
             match run.look(at, &shared.times) {
                 Look::Whole(sound) => {
                     self.leave(false);
-                    if let Some(AsSaid { sound, said, .. }) = self.judge(&run, sound, stop)? {
+                    if let Some(AsSaid { sound, said, .. }) = self.judge(&run, sound, until, stop)? {
                         self.over = true;
                         return Ok(Some(self.finish.end(&sound, &said)));
                     }
@@ -149,20 +153,32 @@ impl Taking<'_> {
 
     /// Takes a sentence that has been said to its end, or nothing where it is to be said once more: some of its
     /// words were left out, and nobody has heard any of it.
-    fn judge(&mut self, run: &Arc<Run>, sound: Vec<f32>, stop: &Stop) -> Result<Option<AsSaid>, SpeechError> {
+    fn judge(
+        &mut self,
+        run: &Arc<Run>,
+        sound: Vec<f32>,
+        until: Option<Instant>,
+        stop: &Stop,
+    ) -> Result<Option<AsSaid>, SpeechError> {
         let now = self.as_said(sound);
         if now.left_out.is_empty() || self.finish.given() > 0 {
             return Ok(Some(now));
         }
+        let quickness = run.quickness().max(0.01);
+        let is_time_for = |samples: usize| {
+            let takes = Duration::from_secs_f64(samples as f64 / f64::from(SAMPLE_RATE) / quickness);
+            until.is_none_or(|until| Instant::now() + takes <= until)
+        };
         let pieces = if run.sentences.len() == 1 { run.pieces() } else { Vec::new() };
         if pieces.len() > 1 {
-            return self.mend(now, pieces, stop).map(Some);
+            return self.mend(now, pieces, &is_time_for, stop).map(Some);
         }
+        let is_time = is_time_for(now.sound.len());
         let best = match self.best.take() {
             Some(before) if before.left_out.len() <= now.left_out.len() => before,
             _ => now,
         };
-        if best.left_out.is_empty() || self.take + 1 >= TAKES {
+        if best.left_out.is_empty() || self.take + 1 >= TAKES || !is_time {
             return Ok(Some(best));
         }
         self.best = Some(best);
@@ -176,6 +192,7 @@ impl Taking<'_> {
         &self,
         mut best: AsSaid,
         mut pieces: Vec<(String, Vec<f32>)>,
+        is_time_for: &dyn Fn(usize) -> bool,
         stop: &Stop,
     ) -> Result<AsSaid, SpeechError> {
         for take in 1..TAKES {
@@ -192,7 +209,10 @@ impl Taking<'_> {
             let mut lacking: Vec<usize> = best.left_out.iter().map(piece_of).collect();
             lacking.dedup();
             for at in lacking {
-                let Some((text, _)) = pieces.get(at) else { continue };
+                let Some((text, sound)) = pieces.get(at) else { continue };
+                if !is_time_for(sound.len()) {
+                    return Ok(best);
+                }
                 let Some(sound) = self.say_piece(text, take, stop)? else { return Ok(best) };
                 let before = std::mem::replace(&mut pieces[at].1, sound);
                 let whole = pieces.iter().flat_map(|(_, sound)| sound).copied().collect();

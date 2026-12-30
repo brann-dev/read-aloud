@@ -92,6 +92,8 @@ struct Made {
     looked: usize,
     looked_at: Option<Instant>,
     since: Option<Instant>,
+    /// How long the engine was at it.
+    took: Option<Duration>,
     /// What the engine was given at a time, and the sample that the sound of it ends with. More than one only of
     /// a sentence that is too long by itself.
     pieces: Vec<(String, usize)>,
@@ -163,7 +165,10 @@ impl Run {
     }
 
     pub fn end(&self, how: Result<(), Broken>) {
-        self.made().over = Some(how);
+        let mut made = self.made();
+        made.took = made.since.map(|since| since.elapsed());
+        made.over = Some(how);
+        drop(made);
         self.changed.notify_all();
     }
 
@@ -175,7 +180,8 @@ impl Run {
     pub fn quickness(&self) -> f64 {
         let made = self.made();
         let seconds = made.sound.len() as f64 / f64::from(SAMPLE_RATE);
-        made.since.map_or(0.0, |since| seconds / since.elapsed().as_secs_f64().max(0.001))
+        let took = made.took.or_else(|| made.since.map(|since| since.elapsed()));
+        took.map_or(0.0, |took| seconds / took.as_secs_f64().max(0.001))
     }
 
     /// Whether the sentence `at` is there, or will be.
