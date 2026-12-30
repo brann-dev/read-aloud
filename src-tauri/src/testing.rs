@@ -152,6 +152,7 @@ pub fn stage_without_voices(folder: &Folder) -> Stage {
         runtime: folder.path().join("no-runtime"),
         samples: Path::new(env!("CARGO_MANIFEST_DIR")).join("resources").join("samples"),
         settings: folder.path().join("settings.json"),
+        waiting: folder.path().join("waiting"),
         library: LibraryPlace::File(folder.library()),
     };
     let phones = Arc::new(OnceLock::<Weak<Phones>>::new());

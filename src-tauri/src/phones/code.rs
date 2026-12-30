@@ -22,18 +22,18 @@ const MARK: &str = "/#pair=";
 #[derive(Debug)]
 pub struct Code {
     secret: String,
-    made: Instant,
+    pub(super) good_until: Instant,
     wrong: u32,
 }
 
 impl Code {
     pub fn new(now: Instant) -> Result<Self, getrandom::Error> {
-        Ok(Self { secret: secret::random::<16>()?, made: now, wrong: 0 })
+        Ok(Self { secret: secret::random::<16>()?, good_until: now + GOOD_FOR, wrong: 0 })
     }
 
     /// Whether it can still let anybody in.
     pub fn is_good(&self, now: Instant) -> bool {
-        self.wrong < WRONG_TRIES && now.saturating_duration_since(self.made) < GOOD_FOR
+        self.wrong < WRONG_TRIES && now < self.good_until
     }
 
     /// Whether this is the secret. After it was right the code is to be thrown away.

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Linux with PipeWire only. Runs the built app where nobody sees or hears it: a display of
 # its own (cage, headless), its sound into a virtual device that writes what it is given to
-# a file, its voices and settings in a folder of its own. Needs cage, grim, wtype, pactl.
+# a file, its voices, settings and cache in a folder of its own. "Listen on my phone" answers
+# this computer only. Needs cage, grim, wtype, pactl.
 #
 #   npm run tauri build -- --no-bundle
 #   scripts/dev/hidden-app.sh RUN start        RUN is a new, absolute folder for this run;
@@ -42,7 +43,7 @@ family() {
 
 case "$ACTION" in
 start)
-    mkdir -p "$RUN/data" "$RUN/config"
+    mkdir -p "$RUN/data" "$RUN/config" "$RUN/cache"
     MODULE=$(pactl load-module module-pipe-sink sink_name=readaloud_test file="$RUN/sink.fifo" format=s16le rate=24000 channels=1) || exit 1
     echo "$MODULE" > "$RUN/module"
     cat "$RUN/sink.fifo" > "$RUN/played.raw" &
@@ -60,7 +61,8 @@ sleep 0.3
 echo \$? > "$RUN/exit"
 INSIDE
     chmod +x "$RUN/inside.sh"
-    env XDG_DATA_HOME="$RUN/data" XDG_CONFIG_HOME="$RUN/config" PIPEWIRE_NODE=readaloud_test \
+    env XDG_DATA_HOME="$RUN/data" XDG_CONFIG_HOME="$RUN/config" XDG_CACHE_HOME="$RUN/cache" \
+        PIPEWIRE_NODE=readaloud_test READALOUD_PHONES_LISTEN=127.0.0.1 \
         WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
         WEBKIT_DISABLE_DMABUF_RENDERER=1 GDK_BACKEND=wayland \
         cage -- "$RUN/inside.sh" > "$RUN/app.log" 2>&1 &

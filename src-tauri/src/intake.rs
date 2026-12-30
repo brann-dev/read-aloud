@@ -3,8 +3,10 @@
 
 #[cfg(test)]
 mod tests;
+mod waiting;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, Weak};
 
@@ -18,6 +20,7 @@ use crate::contract::{Entry, Problem, ProblemKind};
 use crate::lock;
 use crate::opened;
 use crate::shelf::Shelf;
+use waiting::{Waiting, WaitingRoom};
 
 /// What the readers of files were tried with: a program's main thread. A thread has a quarter
 /// of it unless it asks, and a file made to do harm must not get further here than it did there.
@@ -25,7 +28,7 @@ const STACK_BYTES: usize = 8 * 1024 * 1024;
 
 /// Something to read in.
 enum Source {
-    File { name: String, bytes: Vec<u8> },
+    File { name: String, bytes: Waiting },
     Link { address: String, reach: Reach },
 }
 
@@ -41,10 +44,13 @@ pub struct Intake {
     /// Held from the moment something is put into the list until its job is sent, so that the
     /// jobs are in the order of the list.
     jobs: Mutex<Sender<Job>>,
+    /// Where large files wait for their turn.
+    room: WaitingRoom,
 }
 
 impl Intake {
-    pub fn start(shelf: Arc<Shelf>) -> Self {
+    /// `folder` is for the files that wait. What was left there long ago is cleared away.
+    pub fn start(shelf: Arc<Shelf>, folder: PathBuf) -> Self {
         let (jobs, inbox) = channel();
         // The thread does not keep the library open, and nobody waits for it: a page may take
         // most of a minute to answer, and closing the app must not.
@@ -55,7 +61,7 @@ impl Intake {
             .spawn(move || work(&inbox, &library));
         // Without the thread its inbox is gone, and every job is told so when it is sent.
         drop(started);
-        Self { shelf, jobs: Mutex::new(jobs) }
+        Self { shelf, jobs: Mutex::new(jobs), room: WaitingRoom::open(folder) }
     }
 
     pub fn file(&self, name: &str, bytes: Vec<u8>) -> Result<Entry, Problem> {
@@ -66,7 +72,7 @@ impl Intake {
             source: Some(name.to_string()),
             origin: None,
         };
-        self.add(&arrival, Source::File { name: name.to_string(), bytes })
+        self.add(&arrival, Source::File { name: name.to_string(), bytes: self.room.keep(bytes) })
     }
 
     /// `device` is where the link was added. That is kept with it.
@@ -175,6 +181,10 @@ fn work(inbox: &Receiver<Job>, shelf: &Weak<Shelf>) {
 fn read(source: Source) -> Result<Contents, Failure> {
     let read = match source {
         Source::File { name, bytes } => {
+            let bytes = bytes.take().map_err(|error| Failure {
+                kind: FailureKind::Other,
+                detail: format!("the file was lost while it waited: {error}"),
+            })?;
             // A page that was saved names its site, but it is from the file.
             ingest::from_bytes(bytes, &name).map(|document| ingest::Document { site: None, ..document })
         }

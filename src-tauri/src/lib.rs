@@ -214,6 +214,7 @@ fn places(app: &AppHandle, checking: bool) -> Result<Places, tauri::Error> {
         runtime,
         samples: resources.join("samples"),
         settings: paths.app_config_dir()?.join("settings.json"),
+        waiting: paths.app_cache_dir()?.join("waiting"),
     })
 }
 

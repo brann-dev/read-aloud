@@ -46,6 +46,8 @@ pub struct Places {
     /// The folder of the voices' samples, which come with the app: a file `ID.wav` for each.
     pub samples: PathBuf,
     pub settings: PathBuf,
+    /// The folder where large files wait until they are read in.
+    pub waiting: PathBuf,
     pub library: LibraryPlace,
 }
 
@@ -109,13 +111,14 @@ impl Session {
         } else {
             Setup::Needed { total_bytes }
         };
+        let intake = Intake::start(shelf.clone(), places.waiting.clone());
         let session = Arc::new(Self {
             places,
             tell,
             setup: Mutex::new(setup),
             setting_up: AtomicBool::new(false),
             settings: Mutex::new(settings),
-            intake: Intake::start(shelf.clone()),
+            intake,
             shelf,
             reader,
             sleep_timer,

@@ -189,7 +189,7 @@ async fn call(
     }
     let (inner, command, headers) = (inner.clone(), command.to_string(), request.headers.clone());
     let done =
-        tokio::task::spawn_blocking(move || commands::run(&inner, phone, &command, &headers, &sent)).await;
+        tokio::task::spawn_blocking(move || commands::run(&inner, phone, &command, &headers, sent)).await;
     match done {
         Ok(Some(Ok(written))) => json(StatusCode::OK, written),
         Ok(Some(Err(problem))) => refuse(&problem),

@@ -307,8 +307,7 @@ fn a_code_dies_after_ten_minutes_and_after_a_few_wrong_tries() {
     let folder = Folder::new("phones-code");
     let house = house(&folder);
     house.phones.turn(true).unwrap();
-    let old = Instant::now().checked_sub(Duration::from_secs(600)).expect("the computer has run for so long");
-    *lock(&house.phones.inner.code) = Some(Code::new(old).unwrap());
+    lock(&house.phones.inner.code).as_mut().unwrap().good_until = Instant::now();
     assert!(matches!(house.phones.state().listening, Listening::On { code: None, .. }), "it is not shown");
     assert_eq!(house.stranger().pair(&house.code()).status, 403);
 

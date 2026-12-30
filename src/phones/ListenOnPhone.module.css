@@ -109,6 +109,8 @@
   display: grid;
   grid-template-columns: 232px 1fr;
   gap: 14px 28px;
+  /* Above where the page fades out. */
+  scroll-margin-bottom: 40px;
 }
 
 .picture {

@@ -3,6 +3,7 @@
 //! playing is each device's own, so in place of those that play there are three others:
 //! `pieces`, `piece` and `heard`.
 
+use bytes::Bytes;
 use hyper::header::HeaderMap;
 use readaloud_core::speech::Speed;
 use readaloud_library::{Device, DocumentId};
@@ -64,40 +65,40 @@ pub fn run(
     phone: PhoneId,
     command: &str,
     headers: &HeaderMap,
-    sent: &[u8],
+    sent: Bytes,
 ) -> Option<Result<Vec<u8>, Problem>> {
     let session = &inner.session;
     Some(match command {
-        "setup" => with(sent, |Nothing {}| Ok(session.setup())),
-        "start_setup" => with(sent, |Nothing {}| {
+        "setup" => with(&sent, |Nothing {}| Ok(session.setup())),
+        "start_setup" => with(&sent, |Nothing {}| {
             session.start_setup();
             Ok(())
         }),
-        "voices" => with(sent, |Nothing {}| Ok(session.voices())),
+        "voices" => with(&sent, |Nothing {}| Ok(session.voices())),
         // For a phone that has not chosen its own yet.
-        "voice" => with(sent, |Nothing {}| Ok(session.voice())),
-        "speed" => with(sent, |Nothing {}| Ok(session.speed())),
-        "library" => with(sent, |Nothing {}| session.library()),
-        "add_text" => with(sent, |Text { text, title }| session.add_text(text, title.as_deref())),
-        "add_story" => with(sent, |Nothing {}| session.add_story()),
+        "voice" => with(&sent, |Nothing {}| Ok(session.voice())),
+        "speed" => with(&sent, |Nothing {}| Ok(session.speed())),
+        "library" => with(&sent, |Nothing {}| session.library()),
+        "add_text" => with(&sent, |Text { text, title }| session.add_text(text, title.as_deref())),
+        "add_story" => with(&sent, |Nothing {}| session.add_story()),
         "add_file" => upload::name(headers)
-            .and_then(|name| session.add_file(&name, sent.to_vec()))
+            .and_then(|name| session.add_file(&name, sent.into()))
             .and_then(|entry| write(&entry)),
-        "add_link" => with(sent, |Link { url }| session.add_link(&url, Device::Phone)),
-        "retry" => with(sent, |Which { id }| session.retry(id, Device::Phone)),
-        "rename" => with(sent, |Rename { id, title }| session.rename(id, &title)),
-        "remove" => with(sent, |Which { id }| session.remove(id)),
-        "open" => with(sent, |Which { id }| {
+        "add_link" => with(&sent, |Link { url }| session.add_link(&url, Device::Phone)),
+        "retry" => with(&sent, |Which { id }| session.retry(id, Device::Phone)),
+        "rename" => with(&sent, |Rename { id, title }| session.rename(id, &title)),
+        "remove" => with(&sent, |Which { id }| session.remove(id)),
+        "open" => with(&sent, |Which { id }| {
             let opened = inner.open(id)?;
             opened.document(None, opened.start).ok_or_else(|| no_chapter(id))
         }),
-        "view" => with(sent, |View { id, chapter }| session.view(id, chapter)),
-        "pieces" => with(sent, |Pieces { id, voice, speed }| {
+        "view" => with(&sent, |View { id, chapter }| session.view(id, chapter)),
+        "pieces" => with(&sent, |Pieces { id, voice, speed }| {
             known(&voice)?;
             let speed = Speed::try_from(speed).map_err(Problem::other)?;
             Ok(inner.pieces.list(&*inner.text(id)?, &voice, speed))
         }),
-        "heard" => with(sent, |heard: Heard| {
+        "heard" => with(&sent, |heard: Heard| {
             session.heard_elsewhere(&*inner.text(heard.id)?, heard.place)?;
             inner.pass_on(&Event::Heard(heard), Some(phone));
             Ok(())

@@ -4,9 +4,8 @@
   align-content: center;
   min-height: 100vh;
   min-height: 100dvh;
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 28px 20px;
+  /* A column of 640 px in the middle of whatever width there is. */
+  padding: 28px max(20px, 50% - 320px);
   background: var(--page);
   font-size: var(--t-pop);
 }

@@ -1,6 +1,6 @@
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { phonesQuery } from "../backend/live";
 import { toProblem } from "../backend/problem";
@@ -104,6 +104,13 @@ function LetIn({ address, code, newest, onNewCode }: LetInProps) {
   const says = cameIn === null ? "" : words.phones.wasLetIn(cameIn.kind);
   useAnnouncement(says, "phones");
 
+  // All of the picture must be on the screen for a camera, however low the window is.
+  const way = useRef<HTMLDivElement>(null);
+  const isShown = address !== null && code !== null;
+  useEffect(() => {
+    if (isShown) way.current?.scrollIntoView({ block: "nearest" });
+  }, [isShown]);
+
   function showAnother(): void {
     setBefore(newest?.id ?? null);
     onNewCode();
@@ -114,7 +121,7 @@ function LetIn({ address, code, newest, onNewCode }: LetInProps) {
       <h2 id={titleId}>{words.phones.letIn}</h2>
       {address === null && <p>{words.phones.noNetwork}</p>}
       {address !== null && code !== null && (
-        <div className={styles.way}>
+        <div ref={way} className={styles.way}>
           <Picture code={code} />
           <div>
             <ol className={styles.steps}>
