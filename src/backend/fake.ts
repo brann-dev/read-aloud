@@ -25,7 +25,10 @@
  *   with `update-stuck` it cannot be put in place, and Check for updates finds one with
  *   `update-comes`, and fails with `update-offline`, `update-interrupted`, `update-damaged`,
  *   `update-no-space` and `update-other`
- * - `?fake=storyteller` that set of voices is in use; with `storyteller-coming` it is on its way
+ * - `?fake=storyteller` that set of voices is in use; with `storyteller-coming` it is on its way. So with `ming`
+ *   and `qwen`. These need a graphics card: there is `no-card`, a `small-card`, a `slow-card`, a `broken-card`, an
+ *   `old-system`, or it is still looked at (`card-looking`). With `card-gone` and `card-busy` Characters was
+ *   chosen and cannot speak, and with `card-first` the voices take long to begin
  * - `?fake=better`      the standard voices in full detail are in use; with `better-here` it is here and not in
  *   use, with `better-coming` on its way, with `better-stopped` a part of it is here, and with
  *   `better-behind` this computer does not keep up with it. With `better-offline`,
@@ -43,7 +46,7 @@ import { createPhoneDoor } from "./fakePhones";
 import type { PhonesOptions } from "./fakePhones";
 import { createPlayer } from "./fakePlayer";
 import type { PlayerOptions } from "./fakePlayer";
-import { createQuality, QUALITY_STATES, VOICES } from "./fakeQuality";
+import { CARD_STATES, createQuality, QUALITY_STATES, VOICES } from "./fakeQuality";
 import type { QualityOptions } from "./fakeQuality";
 import { createSaver, SAVING_FOLDERS, SAVING_STATES } from "./fakeSaver";
 import type { SaverOptions } from "./fakeSaver";
@@ -107,6 +110,7 @@ export function fakeOptions(search: string): FakeOptions {
     update: UPDATE_STATES.find((state) => asked.has(state)) ?? null,
     quality: QUALITY_STATES.find((state) => asked.has(state)) ?? null,
     slowComputer: asked.has("slow-computer"),
+    card: CARD_STATES.find((state) => asked.has(state)) ?? null,
     ownWords: asked.has("words"),
   };
 }

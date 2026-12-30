@@ -1,14 +1,29 @@
 /** The sets of voices, made up: nothing is downloaded, and nothing sounds otherwise. */
 import { observable } from "./observable";
 import { LEVELS } from "./types";
-import type { Keeps, Level, LevelId, Problem, Quality, QualityChooser, Unsubscribe, Voice } from "./types";
+import type {
+  CardFit,
+  Keeps,
+  Level,
+  LevelId,
+  Problem,
+  Quality,
+  QualityChooser,
+  Unsubscribe,
+  Voice,
+} from "./types";
 
 /**
  * As `?fake=` names them. Of Standard in full detail, "better": it is in use; it is here and not in
  * use; it is on its way, was stopped, and does not keep up. A slow computer keeps up with the first
- * one only just. And why it cannot be had, or not be removed. "storyteller" is in use, or on its way.
+ * one only just. And why it cannot be had, or not be removed. "storyteller", "ming" and "qwen" are in use, or on
+ * their way.
  */
 export const QUALITY_STATES = [
+  "ming-coming",
+  "ming",
+  "qwen-coming",
+  "qwen",
   "storyteller-coming",
   "storyteller",
   "better-here",
@@ -22,14 +37,35 @@ export const QUALITY_STATES = [
   "better",
 ] as const;
 
+/**
+ * The graphics card, a good one where nothing is said: there is none, too small a one, one that may be too
+ * slow, one that cannot be used, a system that is too old, or it is still looked at. "card-gone" and
+ * "card-busy": Characters was chosen and cannot speak. "card-first": the voices in use are being got ready
+ * whenever somebody waits, as if for the first time.
+ */
+export const CARD_STATES = [
+  "no-card",
+  "small-card",
+  "slow-card",
+  "broken-card",
+  "old-system",
+  "card-looking",
+  "card-gone",
+  "card-busy",
+  "card-first",
+] as const;
+
 export type QualityOptions = {
   quality: (typeof QUALITY_STATES)[number] | null;
   slowComputer: boolean;
+  card: (typeof CARD_STATES)[number] | null;
 };
 
 const BYTES: Record<LevelId, number> = {
   standard: 98_627_935,
   storyteller: 67_868_585,
+  ming: 1_742_280_896,
+  qwen: 2_695_186_240,
   better: 325_532_171,
 };
 
@@ -71,11 +107,35 @@ const KOKORO = [
   voice("bm_lewis", "Lewis", "british", "man"),
 ];
 
+const MING = [
+  voice("mg_george", "George", "british", "man"),
+  voice("mg_emma", "Emma", "american", "woman"),
+  voice("mg_charlotte", "Charlotte", "british", "woman"),
+  voice("mg_james", "James", "american", "man"),
+];
+
+const QWEN = [
+  voice("qw_arthur", "Arthur", "british", "man"),
+  voice("qw_laurel", "Laurel", "american", "woman"),
+  voice("qw_tom", "Tom", "british", "man"),
+  voice("qw_nora", "Nora", "irish", "woman"),
+  voice("qw_beatrice", "Beatrice", "british", "woman"),
+  voice("qw_angus", "Angus", "scottish", "man"),
+  voice("qw_maeve", "Maeve", "irish", "woman"),
+  voice("qw_alfie", "Alfie", "british", "man"),
+  voice("qw_bram", "Bram", "british", "man"),
+];
+
 export const VOICES: Record<LevelId, Voice[]> = {
   standard: KOKORO,
   storyteller: PHONON,
+  ming: MING,
+  qwen: QWEN,
   better: KOKORO,
 };
+/** What a set needs of a graphics card's memory. The others need none. */
+const NEEDS_MB: Partial<Record<LevelId, number>> = { ming: 2_200, qwen: 4_500 };
+
 const TICK_MS = 100;
 const TICKS = 80;
 const READY_MS = 1200;
@@ -90,7 +150,7 @@ type Player = {
 };
 
 export function createQuality(
-  { quality: asked, slowComputer }: QualityOptions,
+  { quality: asked, slowComputer, card }: QualityOptions,
   player: Player,
 ): QualityChooser {
   /** The voices that were chosen, the last one first. */
@@ -104,9 +164,15 @@ export function createQuality(
         ? asked === "better" || asked === "better-behind" || asked === "better-needed"
         : asked === id;
     const made = (id: LevelId): Level => {
-      const known = { id, bytes: BYTES[id], voices: VOICES[id], voice: "", marksWords: true, keepsUp: null };
+      const known = {
+        ...{ id, bytes: BYTES[id], voices: VOICES[id], voice: "" },
+        ...{ marksWords: true, keepsUp: null, card: cardFit(id, card) },
+      };
       const doneBytes = Math.round(BYTES[id] * 0.368);
-      if (id === LEVELS[0] || isUsed(id) || asked === `${id}-here`) return { ...known, state: "here" };
+      const isChosen = id === "qwen" && (card === "card-gone" || card === "card-busy");
+      if (id === LEVELS[0] || isUsed(id) || isChosen || asked === `${id}-here`) {
+        return { ...known, state: "here" };
+      }
       if (asked === `${id}-coming`) return { ...known, state: "fetching", doneBytes };
       if (asked === `${id}-stopped`) return { ...known, state: "stopped", doneBytes, problem: null };
       return { ...known, state: "absent" };
@@ -116,6 +182,11 @@ export function createQuality(
       using: LEVELS.find(isUsed) ?? LEVELS[0],
       next: LEVELS.find((id) => asked === `${id}-coming`) ?? null,
       goBackTo: asked === "better-behind" ? LEVELS[0] : null,
+      gettingReady: card === "card-first" ? { level: LEVELS.find(isUsed) ?? LEVELS[0], first: true } : null,
+      standsIn:
+        card === "card-gone" || card === "card-busy"
+          ? { level: "qwen", problem: problem(card === "card-gone" ? "no-card" : card, "made up") }
+          : null,
     });
   }
 
@@ -140,9 +211,9 @@ export function createQuality(
 
   function put(id: LevelId, state: object, more: Partial<Quality> = {}): void {
     const levels = quality.get().levels.map((one) => {
-      const { bytes, voices, voice, marksWords, keepsUp } = one;
+      const { bytes, voices, voice, marksWords, keepsUp, card } = one;
       return one.id === id
-        ? ({ id, bytes, voices, voice, marksWords, keepsUp, ...state } as Level)
+        ? ({ id, bytes, voices, voice, marksWords, keepsUp, card, ...state } as Level)
         : one;
     });
     quality.set({ ...quality.get(), levels, ...more });
@@ -150,7 +221,7 @@ export function createQuality(
 
   function use(id: LevelId): void {
     const { voice } = level(id);
-    quality.set({ ...quality.get(), using: id, next: null, goBackTo: null });
+    quality.set({ ...quality.get(), using: id, next: null, goBackTo: null, standsIn: null });
     if (voice === player.voice()) player.speakAnew();
     else player.setVoice(voice);
     find();
@@ -177,6 +248,7 @@ export function createQuality(
       !slowComputer ? "well" : id === "better" ? "not" : "just";
     const levels = quality.get().levels.map((one) => {
       const measured = one.id === using || one.keepsUp?.measured === true;
+      if (one.card !== null && !measured) return one;
       return { ...one, keepsUp: { normal: keeps(one.id), double: keeps(one.id), measured } };
     });
     quality.set({ ...quality.get(), levels });
@@ -219,8 +291,32 @@ export function createQuality(
     },
     sample: async (id, voice) => player.sample(voice === undefined ? id : `${id}/${voice}`),
     find: async () => void setTimeout(find, FIND_MS),
-    stay: async () => quality.set({ ...quality.get(), goBackTo: null }),
+    stay: async () => quality.set({ ...quality.get(), goBackTo: null, standsIn: null }),
   };
+}
+
+function cardFit(id: LevelId, card: QualityOptions["card"]): CardFit | null {
+  const needsMb = NEEDS_MB[id];
+  if (needsMb === undefined) return null;
+  const no = (why: Extract<CardFit, { fit: "no" }>["why"], hasMb: number | null = null): CardFit => ({
+    ...{ fit: "no", why, needsMb, hasMb },
+  });
+  switch (card) {
+    case "no-card":
+      return no("no-card");
+    case "small-card":
+      return needsMb > 4096 ? no("too-little-memory", 4096) : { fit: "well" };
+    case "broken-card":
+      return no("cannot-start");
+    case "old-system":
+      return no("older-system");
+    case "slow-card":
+      return { fit: "perhaps" };
+    case "card-looking":
+      return { fit: "looking" };
+    default:
+      return { fit: "well" };
+  }
 }
 
 function failureOf(asked: QualityOptions["quality"]): Problem["kind"] | null {

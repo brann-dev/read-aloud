@@ -33,6 +33,8 @@ const twoDigits = (value: number): string => String(value).padStart(2, "0");
 const voiceKinds: Record<Voice["accent"], Record<Voice["speaker"], string>> = {
   american: { woman: "American woman", man: "American man" },
   british: { woman: "British woman", man: "British man" },
+  irish: { woman: "Irish woman", man: "Irish man" },
+  scottish: { woman: "Scottish woman", man: "Scottish man" },
 };
 
 const madeFrom: Record<Entry["kind"], string> = {
@@ -59,6 +61,15 @@ const levels: Record<LevelId, { name: string; about: string }> = {
     name: "Storyteller",
     about:
       "Twelve other voices. They read with more life in them, as somebody does who tells a story.",
+  },
+  ming: {
+    name: "Audiobook",
+    about: "Four voices that read as somebody does who reads books for a living.",
+  },
+  qwen: {
+    name: "Characters",
+    about:
+      "Nine voices, each with a character of its own: an old storyteller, a Scotsman, a man from London.",
   },
   better: {
     name: "Standard in full detail",
@@ -90,6 +101,19 @@ const room = (bytes: number): string =>
   bytes < 995_000_000
     ? `${Math.max(1, megabytes(bytes))} MB`
     : `${(bytes / 1_000_000_000).toFixed(1)} GB`;
+
+/** "24 of 68 MB", and "1.2 of 2.7 GB". */
+const partOf = (doneBytes: number, bytes: number): string =>
+  bytes < 995_000_000
+    ? `${megabytes(doneBytes)} of ${megabytes(bytes)} MB`
+    : `${(doneBytes / 1_000_000_000).toFixed(1)} of ${(bytes / 1_000_000_000).toFixed(1)} GB`;
+
+/**
+ * Of a graphics card, as its box has it: "8 GB" are 8 times 1024 MB. What is needed is rounded up to a
+ * half, and what there is down, so that the two never seem to fit when they do not.
+ */
+const cardNeeds = (mb: number): string => `${Math.ceil((mb / 1024) * 2) / 2} GB`;
+const cardHas = (mb: number): string => `${Math.floor((mb / 1024) * 10) / 10} GB`;
 
 const both = (names: readonly string[]): string =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
@@ -365,6 +389,30 @@ export const words = {
       }
       return `This computer ${measured ? "keeps" : "should keep"} up with it well, also at 2×.`;
     },
+    /** The same of a set that needs a graphics card, before it has spoken here. */
+    card: (card: NonNullable<Level["card"]>): string => {
+      switch (card.fit) {
+        case "looking":
+          return "Looking at this computer’s graphics card…";
+        case "well":
+          return "Should run well on this computer’s graphics card.";
+        case "perhaps":
+          return "May be too slow on this computer’s graphics card. You can try.";
+        case "no":
+          break;
+      }
+      const needs = `Needs a graphics card with ${cardNeeds(card.needsMb)} of memory.`;
+      switch (card.why) {
+        case "no-card":
+          return `${needs} This computer has none that it could use.`;
+        case "too-little-memory":
+          return `${needs} This computer’s has ${cardHas(card.hasMb ?? 0)}.`;
+        case "cannot-start":
+          return "Needs a graphics card, and this computer’s can’t be used just now. The other sets don’t need one.";
+        case "older-system":
+          return "Needs a newer version of macOS: 13.3 or later.";
+      }
+    },
     finding: "Finding out how fast this computer is…",
     estimate:
       "What is said of a set that is not in use is an estimate, from how fast this computer speaks now.",
@@ -374,16 +422,17 @@ export const words = {
     get: (bytes: number) => `Get it (${room(bytes)})`,
     getIt: (level: LevelId) => `Get ${levels[level].name}`,
     coming: (doneBytes: number, bytes: number, isNext: boolean) =>
-      `On its way: ${megabytes(doneBytes)} of ${megabytes(bytes)} MB.${isNext ? " It is used as soon as it is here." : ""}`,
+      `On its way: ${partOf(doneBytes, bytes)}.${isNext ? " It is used as soon as it is here." : ""}`,
     comingName: (level: LevelId) => `Getting ${levels[level].name}`,
     stop: "Stop",
     stopIt: (level: LevelId) => `Stop getting ${levels[level].name}`,
-    partly: (doneBytes: number, bytes: number) =>
-      `${megabytes(doneBytes)} of ${megabytes(bytes)} MB are here.`,
+    partly: (doneBytes: number, bytes: number) => `${partOf(doneBytes, bytes)} are here.`,
     carryOn: "Carry on",
     carryOnWith: (level: LevelId) => `Carry on getting ${levels[level].name}`,
     tryAgainWith: (level: LevelId) => `Try again to get ${levels[level].name}`,
     gettingReady: "Getting it ready…",
+    /** Behind either of the two that say that voices are being got ready. */
+    firstTime: "This first time it can take half a minute. After that it is a few seconds.",
 
     remove: "Remove",
     removeIt: (level: LevelId) => `Remove ${levels[level].name}`,
@@ -399,6 +448,28 @@ export const words = {
     goingBack: (level: LevelId) =>
       `${level === "standard" ? "Going back" : "Changing"} to ${levels[level].name}…`,
     stay: (level: LevelId) => `Stay with ${levels[level].name}`,
+    /** In the player, while somebody waits for voices that take a while to begin. */
+    voicesGettingReady: "The voices are getting ready.",
+
+    /** In the player, when the voices that were chosen cannot speak and the first set reads on. */
+    standsIn: (level: LevelId, kind: Problem["kind"]): string => {
+      const { name } = levels[level];
+      const why = (): string => {
+        switch (kind) {
+          case "no-card":
+            return `This computer’s graphics card can’t be found just now, and ${name} needs it.`;
+          case "card-busy":
+            return `Something else is using the graphics card, a game perhaps, and ${name} needs it.`;
+          case "damaged":
+            return `${name} was damaged, so it was thrown away. You can get it again in Settings.`;
+          default:
+            return `${name} stopped working on this computer’s graphics card.`;
+        }
+      };
+      return `${why()} ${levels.standard.name} reads on.`;
+    },
+    tryNameAgain: (level: LevelId) => `Try ${levels[level].name} again`,
+    gettingNameReady: (level: LevelId) => `Getting ${levels[level].name} ready…`,
 
     problem: (kind: Problem["kind"], bytes: number): string => {
       switch (kind) {
@@ -409,6 +480,12 @@ export const words = {
           return `There isn’t enough free space for it (${room(bytes)} needed).`;
         case "damaged":
           return "It was damaged, so it was thrown away. Try again, or tomorrow if that keeps happening.";
+        case "no-card":
+          return "This computer’s graphics card can’t be found just now. If it is in a dock or a box of its own, connect that. Then try again.";
+        case "card-busy":
+          return "Something else is using the graphics card, a game perhaps. Close that, and try again.";
+        case "card-trouble":
+          return "It doesn’t work on this computer’s graphics card just now. Restart the computer, and try again.";
         case "still-needed":
           return "Something is still to be saved as MP3 with these voices. Let that finish, or take it off the list under the library. Then this can be removed.";
         default:
@@ -606,6 +683,10 @@ export const words = {
           return "That folder can’t be reached. If it is on a stick or another disk, plug that in.";
         case "folder-locked":
           return "Nothing can be saved in that folder. Choose another one.";
+        case "no-card":
+        case "card-busy":
+        case "card-trouble":
+          return `These voices need the graphics card. ${words.quality.problem(kind, 0)}`;
         case "name-taken":
           return `There is something else ${name === "" ? "of that name" : `called “${name}”`} in that folder. It is left alone. Choose another folder, or give the book here another title first.`;
         default:
@@ -685,6 +766,9 @@ export const words = {
       case "name-taken":
         return words.saving.problem(kind, "");
       case "still-needed":
+      case "no-card":
+      case "card-busy":
+      case "card-trouble":
         return words.quality.problem(kind, 0);
       case "no-word":
         return "Write the word or the name first.";

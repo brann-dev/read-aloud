@@ -12,7 +12,7 @@ export type Voice = {
   id: string;
   /** What a person sees, e.g. "Heart". */
   name: string;
-  accent: "american" | "british";
+  accent: "american" | "british" | "irish" | "scottish";
   speaker: "woman" | "man";
 };
 
@@ -66,6 +66,10 @@ export type Problem = {
     | "no-spelling" // nothing with the letters a to z in it that says how it sounds
     // Why a voice quality cannot be removed (docs/ux/flows.md, section 7):
     | "still-needed" // something is still to be saved as MP3 in it
+    // Why voices that need a graphics card cannot speak (the same place):
+    | "no-card" // there is none that they can use, or none any more
+    | "card-busy" // other programs have too much of its memory
+    | "card-trouble" // it cannot be used for another reason
     // On a phone only:
     | "computer-gone" // the computer does not answer
     | "needs-tap" // the phone plays only after another tap: press the button to carry on
@@ -259,11 +263,27 @@ export interface PhoneDoor {
  * words for each (`words.quality.levels`). They are levels of quality by name, from the time when each
  * was a better copy of the same voices.
  */
-export const LEVELS = ["standard", "storyteller", "better"] as const;
+export const LEVELS = ["standard", "storyteller", "ming", "qwen", "better"] as const;
 export type LevelId = (typeof LEVELS)[number];
 
 /** How well this computer keeps up with somebody who listens: "just" may wait now and then. */
 export type Keeps = "well" | "just" | "not";
+
+/**
+ * What is to be expected of this computer's graphics card, by what is known of it: "perhaps" may be too
+ * slow. With "no" the level cannot be had here. Sizes are in MB of 1,048,576 bytes, and `hasMb` is only there
+ * where there is a card with too little.
+ */
+export type CardFit =
+  | { fit: "looking" }
+  | { fit: "well" }
+  | { fit: "perhaps" }
+  | {
+      fit: "no";
+      why: "no-card" | "too-little-memory" | "cannot-start" | "older-system";
+      needsMb: number;
+      hasMb: number | null;
+    };
 
 export type Level = {
   id: LevelId;
@@ -278,9 +298,11 @@ export type Level = {
   /**
    * Listening at normal speed, and at twice that. It is an estimate, from how fast another level
    * speaks here, unless `measured`. Null until this computer has spoken long enough to tell: `find`
-   * sees to that.
+   * sees to that. Of a level that needs a graphics card it is only told when that has spoken.
    */
   keepsUp: { normal: Keeps; double: Keeps; measured: boolean } | null;
+  /** Null for a level that every computer can have. */
+  card: CardFit | null;
 } & (
   | { state: "absent" }
   | { state: "fetching"; doneBytes: number }
@@ -297,6 +319,13 @@ export type Quality = {
   next: LevelId | null;
   /** The one that speaks does not keep up with the listener, and this one, which is here, would. */
   goBackTo: LevelId | null;
+  /**
+   * Some voices take a few seconds until they can begin, and the first time on a computer longer than
+   * ever again.
+   */
+  gettingReady: { level: LevelId; first: boolean } | null;
+  /** The one that was chosen cannot speak now, and why. The first one, which is `using`, does in its place. */
+  standsIn: { level: LevelId; problem: Problem } | null;
 };
 
 /** Which voices read, and in which way, against how much that asks of the computer. */
@@ -319,9 +348,12 @@ export interface QualityChooser {
    * `LEVEL/VOICE`. They come with the app, also for a level that is not here.
    */
   sample(id: LevelId, voice?: string): Promise<void>;
-  /** Finds out how fast this computer is, if that is not known. Nothing is heard of it. */
+  /**
+   * Finds out how fast this computer is, if that is not known, and looks at its graphics card. Nothing is
+   * heard of it.
+   */
   find(): Promise<void>;
-  /** Stays with the level that does not keep up: nothing more is said of it (`goBackTo`). */
+  /** Stays with the level that speaks: nothing more is said of `goBackTo`, or of `standsIn`. */
   stay(): Promise<void>;
 }
 

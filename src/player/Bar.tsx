@@ -64,7 +64,7 @@ function ReadingBar({ now, transport, onScreen }: ReadingBarProps) {
   return (
     <section className={styles.bar} aria-label={words.player.controls} data-on-screen={onScreen} data-kind={control.kind}>
       <Strip line={line} heard={heard} onSeek={voicesReady(control) ? transport.seek : null} />
-      <KeepingUp />
+      <KeepingUp waits={control.kind === "preparing"} />
       <Link
         className={styles.now}
         to="/read/$id"

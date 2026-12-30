@@ -35,7 +35,7 @@ export function VoiceQuality({ chooser }: { chooser: QualityChooser }) {
 }
 
 function Choice({ chooser, quality }: { chooser: QualityChooser; quality: Quality }) {
-  const { levels, using, next } = quality;
+  const { levels, using, next, gettingReady } = quality;
   const group = useId();
   const announce = useAnnounce();
   // The name of a voice's sample is that of its set and its own.
@@ -66,6 +66,7 @@ function Choice({ chooser, quality }: { chooser: QualityChooser; quality: Qualit
               isChosen={id === chosen}
               isNext={id === next}
               isUsed={id === using}
+              isFirstTime={gettingReady?.level === id && gettingReady.first}
               samples={samples}
               onChoose={() => choose.mutate(id)}
               onStop={() => stop.mutate(id)}
@@ -120,6 +121,8 @@ type RowProps = {
   isNext: boolean;
   /** It speaks now. */
   isUsed: boolean;
+  /** It is being got ready as it never was on this computer. */
+  isFirstTime: boolean;
   samples: Samples;
   onChoose: () => void;
   onStop: () => void;
@@ -127,12 +130,15 @@ type RowProps = {
 };
 
 function Row(props: RowProps) {
-  const { level, group, isChosen, isNext, isUsed, samples, onChoose, onStop, onRemove } = props;
-  const { id, bytes, voices, marksWords, keepsUp } = level;
+  const { level, group, isChosen, isNext, isUsed, isFirstTime, samples } = props;
+  const { onChoose, onStop, onRemove } = props;
+  const { id, bytes, voices, marksWords } = level;
   const reader = voices.find(({ id }) => id === level.voice)?.name;
   const aboutId = useId();
   const { name, about } = words.quality.levels[id];
   const isPartlyHere = level.state === "stopped" && level.doneBytes > 0;
+  // One that is here is tried all the same: the card may have come back.
+  const canBeHad = level.state === "here" || level.state === "fetching" || mayFetch(level);
   return (
     <div className={styles.row}>
       <Sample
@@ -162,7 +168,7 @@ function Row(props: RowProps) {
         <div id={aboutId}>
           <p>{about}</p>
           <p className={styles.fit}>
-            {keepsUp === null ? words.quality.finding : words.quality.keepsUp(keepsUp)}
+            {whatToExpect(level)}
             {!marksWords && ` ${words.quality.noMarks}`}
           </p>
           {isUsed && reader !== undefined && (
@@ -171,11 +177,13 @@ function Row(props: RowProps) {
         </div>
         {/* Those of the set in use are in the list above. */}
         {!isUsed && <ItsVoices level={level} samples={samples} />}
-        <Progress level={level} isNext={isNext} />
-        {id !== LEVELS[0] && (
+        <Progress level={level} isNext={isNext} isFirstTime={isFirstTime} />
+        {id !== LEVELS[0] && (canBeHad || isPartlyHere) && (
           <div className={styles.actions}>
             {/* The same button whatever it does, so that the keyboard does not lose it. */}
-            <MainAction level={level} onChoose={onChoose} onStop={onStop} onRemove={onRemove} />
+            {canBeHad && (
+              <MainAction level={level} onChoose={onChoose} onStop={onStop} onRemove={onRemove} />
+            )}
             {isPartlyHere && (
               <button
                 className="button little"
@@ -192,6 +200,17 @@ function Row(props: RowProps) {
       </div>
     </div>
   );
+}
+
+/** Not before it is known whether this computer has the graphics card that it needs, and not without. */
+function mayFetch({ card }: Level): boolean {
+  return card === null || card.fit === "well" || card.fit === "perhaps";
+}
+
+/** Whether this computer keeps up. What was heard of it counts more than what its graphics card promises. */
+function whatToExpect({ card, keepsUp }: Level): string {
+  if (card !== null && keepsUp === null) return words.quality.card(card);
+  return keepsUp === null ? words.quality.finding : words.quality.keepsUp(keepsUp);
 }
 
 /** Every voice of a set that is not in use, to be heard: also before it is here. */
@@ -246,7 +265,7 @@ function Sample({ className, samples, name, play, stop, children }: SampleProps)
 }
 
 /** How far it is on its way, or what became of that. */
-function Progress({ level, isNext }: { level: Level; isNext: boolean }) {
+function Progress({ level, isNext, isFirstTime }: Pick<RowProps, "level" | "isNext" | "isFirstTime">) {
   const { bytes } = level;
   switch (level.state) {
     case "absent":
@@ -263,7 +282,12 @@ function Progress({ level, isNext }: { level: Level; isNext: boolean }) {
         />
       );
     case "here":
-      return isNext ? <p className={styles.progress}>{words.quality.gettingReady}</p> : null;
+      return isNext ? (
+        <p className={styles.progress}>
+          {words.quality.gettingReady}
+          {isFirstTime && ` ${words.quality.firstTime}`}
+        </p>
+      ) : null;
   }
 }
 

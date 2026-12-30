@@ -19,6 +19,7 @@ const standard: Level = {
   voice: "af_heart",
   marksWords: true,
   keepsUp: { normal: "well", double: "well", measured: true },
+  card: null,
   state: "here",
 };
 const absent: Level = {
@@ -28,17 +29,32 @@ const absent: Level = {
   voice: "ph_hadley",
   marksWords: true,
   keepsUp: { normal: "well", double: "well", measured: false },
+  card: null,
   state: "absent",
 };
 const { state: _, ...teller } = absent;
 const here: Level = { ...teller, state: "here" };
 const detail: Level = { ...standard, id: "better", bytes: 325_532_171, state: "absent" };
 
+const characters: Level = {
+  id: "qwen",
+  bytes: 2_695_186_240,
+  voices: [{ id: "qw_nora", name: "Nora", accent: "irish", speaker: "woman" }],
+  voice: "qw_nora",
+  marksWords: true,
+  keepsUp: null,
+  card: { fit: "well" },
+  state: "absent",
+};
+const { state: _state, ...withCard } = characters;
+
 const only = (level: Level, more: Partial<Quality> = {}): Quality => ({
   levels: [standard, level],
   using: "standard",
   next: null,
   goBackTo: null,
+  gettingReady: null,
+  standsIn: null,
   ...more,
 });
 
@@ -97,10 +113,13 @@ test("no words of the trade are on the page, in any state", async () => {
     { ...teller, state: "fetching", doneBytes: 1 } as const,
     { ...teller, state: "stopped", doneBytes: 1, problem } as const,
     here,
+    characters,
+    { ...withCard, card: { fit: "no", why: "cannot-start", needsMb: 4500, hasMb: null }, state: "absent" } as const,
+    { ...withCard, state: "stopped", doneBytes: 1, problem: { ...problem, kind: "card-trouble" } } as const,
   ]) {
     await app.told(only(level));
     const shown = document.body.innerHTML;
-    expect(shown).not.toMatch(/\b(model|inference|GPU|engine|precision|bits?|quantized|cache)\b/i);
+    expect(shown).not.toMatch(/\b(model|inference|GPU|Vulkan|Metal|driver|helper|engine|precision|bits?|quantized|cache|sha256)\b/i);
   }
 });
 
@@ -338,4 +357,106 @@ test("on a phone the player's list has no such way", async () => {
   startApp({ fake: "desk", quality: null });
   await press(/Voice$/);
   expect(screen.queryByRole("link", { name: "More voices" })).toBeNull();
+});
+
+test("a set that needs a graphics card says what to expect, and is only offered where there is one", async () => {
+  const { chooser, told } = startWith(only(characters));
+  const text = async () => (await section()).textContent;
+  expect(await text()).toContain("Should run well on this computer’s graphics card.");
+  expect(await text()).toContain("Get it (2.7 GB)");
+  await told(only({ ...characters, card: { fit: "perhaps" } }));
+  expect(await text()).toContain("May be too slow on this computer’s graphics card. You can try.");
+  await press("Get Characters");
+  expect(chooser.choose).toHaveBeenCalledExactlyOnceWith("qwen");
+
+  const no = (why: "no-card" | "too-little-memory" | "older-system", hasMb: number | null = null) =>
+    told(only({ ...characters, card: { fit: "no", why, needsMb: 4500, hasMb } }));
+  await no("no-card");
+  expect(await text()).toContain(
+    "Needs a graphics card with 4.5 GB of memory. This computer has none that it could use.",
+  );
+  expect(button("Get Characters")).toBeNull();
+  expect(button("Play a sample of the Characters set"), "it can be heard all the same").toBeTruthy();
+  await no("too-little-memory", 4096);
+  expect(await text()).toContain("Needs a graphics card with 4.5 GB of memory. This computer’s has 4 GB.");
+  await no("older-system");
+  expect(await text()).toContain("Needs a newer version of macOS: 13.3 or later.");
+  await told(only({ ...characters, card: { fit: "looking" } }));
+  expect(await text()).toContain("Looking at this computer’s graphics card…");
+  expect(button("Get Characters")).toBeNull();
+
+  // What was heard of it counts more than what its card promised.
+  const keepsUp = { normal: "just", double: "not", measured: true } as const;
+  await told(only({ ...withCard, keepsUp, state: "here" }, { using: "qwen" }));
+  expect(await text()).toContain("This computer keeps up with it at normal speed, but not at 2×.");
+  expect(await text()).not.toContain("Should run well");
+});
+
+test("a large download is told in gigabytes", async () => {
+  const { told } = startWith(only({ ...withCard, state: "fetching", doneBytes: 1_200_000_000 }));
+  expect((await section()).textContent).toContain("On its way: 1.2 of 2.7 GB.");
+  await told(only({ ...withCard, state: "stopped", doneBytes: 1_200_000_000, problem: null }));
+  expect((await section()).textContent).toContain("1.2 of 2.7 GB are here.");
+});
+
+test("a part of a set whose card has gone can only be removed", async () => {
+  const card = { fit: "no", why: "no-card", needsMb: 4500, hasMb: null } as const;
+  const { told } = startWith(only({ ...withCard, card, state: "stopped", doneBytes: 9, problem: null }));
+  await section();
+  expect(button("Carry on getting Characters")).toBeNull();
+  expect(button("Remove Characters")).toBeTruthy();
+  // One that is here is tried all the same: the card may have come back.
+  await told(only({ ...withCard, card, state: "here" }));
+  expect(radio("Characters").disabled).toBe(false);
+});
+
+test("the first time that voices are got ready is said to be the only one that takes so long", async () => {
+  const { told } = startWith(only({ ...withCard, state: "here" }));
+  await told(
+    only({ ...withCard, state: "here" }, { next: "qwen", gettingReady: { level: "qwen", first: true } }),
+  );
+  expect((await section()).textContent).toContain(
+    "Getting it ready… This first time it can take half a minute.",
+  );
+});
+
+test("whoever waits for voices that take a while to begin is told so in the player", async () => {
+  const using: Quality = {
+    ...only({ ...withCard, state: "here" }, { using: "qwen" }),
+    gettingReady: { level: "qwen", first: false },
+  };
+  const { told, playback } = startWith(using, { at: "/" });
+  await screen.findByRole("button", { name: "Play" });
+  await playback({ state: "playing", ...spoken(5) });
+  expect(player().textContent, "nobody waits").not.toContain("getting ready");
+  await playback({ state: "preparing", ...place(6) });
+  expect(player().textContent).toContain("The voices are getting ready.");
+  expect(player().textContent).not.toContain("This first time");
+  await told({ ...using, gettingReady: { level: "qwen", first: true } });
+  expect(player().textContent).toContain("This first time it can take half a minute.");
+  await told({ ...using, gettingReady: null });
+  expect(player().textContent).not.toContain("The voices are getting ready.");
+});
+
+test("when the card has gone the player says who reads now and why, and leads back", async () => {
+  const standsIn = { level: "qwen", problem: { kind: "no-card", detail: "vk::Error" } } as const;
+  const now = only({ ...withCard, state: "here" }, { standsIn });
+  const { chooser, told } = startWith(now, { at: "/" });
+  await screen.findByRole("button", { name: "Play" });
+  const says =
+    "This computer’s graphics card can’t be found just now, and Characters needs it. Standard reads on.";
+  expect(player().textContent).toContain(says);
+  expect(said()).toContain(says);
+  expect(document.body.innerHTML).not.toContain("vk::Error");
+  await press("Try Characters again");
+  expect(chooser.choose).toHaveBeenCalledExactlyOnceWith("qwen");
+  await told({ ...now, next: "qwen" });
+  expect(player().textContent).toContain("Getting Characters ready…");
+  const busy = { ...standsIn, problem: { ...standsIn.problem, kind: "card-busy" } } as const;
+  await told({ ...now, standsIn: busy });
+  expect(player().textContent).toContain("Something else is using the graphics card, a game perhaps,");
+  await press("Stay with Standard");
+  expect(chooser.stay).toHaveBeenCalledOnce();
+  await told({ ...now, standsIn: null });
+  expect(player().textContent).not.toContain("graphics card");
 });
