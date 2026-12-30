@@ -1,8 +1,9 @@
 # User flows
 
-Five flows are designed here: first run, adding something to listen to, the player, a new
-version of the app, and saving something as MP3. The wireframes in [wireframes/](wireframes/) draw
-the first three of them in three directions, and the last in the one that was chosen, desk.
+Six flows are designed here: first run, adding something to listen to, the player, a new
+version of the app, saving something as MP3, and how words are said. The wireframes in
+[wireframes/](wireframes/) draw the first three of them in three directions, and the last two in the
+one that was chosen, desk.
 
 ## Rules every screen follows
 
@@ -222,3 +223,40 @@ the time left (at most once a minute, so nothing of a short text), and that it i
 or why it could not be. How far it is can be read at any time on the line itself. When the sheet
 closes the focus is back on the three dots; when a line is cleared, on the next one, or else on
 what stands under them.
+
+## 6. How words are said
+
+Goal: a name in the book is said wrong, again and again. The person says once how it is said, in a
+way they would write it down for a friend, and never hears it wrong again.
+
+| Step | The person sees | The person does | Behind the screen |
+| --- | --- | --- | --- |
+| 1. Find it | **How words are said** in Settings, right under the voices: "When a name or a word is said wrong, write it here the way it sounds." and one button, **Add a word**. | Presses it | |
+| 2. Write it | Two fields in the same place: **Word or name** and **Said like**. Under the second: "Write it the way it sounds, as you would for a friend: “win”. For a longer one, put hyphens between its parts and the loud part in capitals: “SUR-sha”." | Types "Nguyen", and "win" | |
+| 3. Hear it | **Hear it** beside **Save**. It says what is in the second field, in the voice that is chosen. Pressed once more it stops. | Listens, changes a letter, listens again | What is being read pauses, as for a voice's sample. Nothing is kept yet. |
+| 4. Keep it | The word is in the list with how it is said: **Nguyen** “win”, and behind it a button to hear it, **Change** and **Remove**. | Presses **Save**, and goes back to the book | It holds everywhere at once: here, on a phone, and in what is saved as MP3. If the sentence that was read has the word in it, it begins again. |
+
+- **Plain letters only.** No phonetic signs, neither to type nor to see. "win", "coal", "SUR-sha": what
+  is an English word is said as that word, and what is not is said by its letters.
+- **The text stays as it is written.** The word on the screen is "Nguyen", and is marked while it is
+  spoken.
+- **Capitals count.** With a small letter a word is meant however it is written; with a capital only
+  where it has one, so that "Reading" leaves "reading" alone. The form says so when the word begins
+  with one. "Nguyen’s" is said with an s behind it, and "Nguyen-Smith" has the word in it.
+- **A word that is there already** is said the new way from then on. There are never two.
+- **Files that were saved** stay as they are. Saving the same thing again says how many of them have
+  such a word in them, and makes only those again.
+- **Before the voices are there** (first run) a word can be written down, and not heard: the button
+  says why.
+- **On a phone** the list is not shown. The words are the computer's: it does the speaking, for the
+  phone too.
+
+| Situation | Message under the field |
+| --- | --- |
+| No word | "Write the word or the name first." |
+| Nothing in the second field, or something that is no plain letter | "Write how it sounds with the letters a to z, such as “win”." |
+
+**Keyboard and screen readers.** **Add a word** and **Change** put the focus in the first field; Enter
+saves; Escape leaves the form and nothing else. After **Save** the focus is on **Add a word** again, or
+on the **Change** it came from; after **Remove** on the next word's, or on **Add a word**. Said
+aloud: "Nguyen is said “win” from now on.", "Removed: Nguyen".
