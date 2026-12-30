@@ -126,7 +126,7 @@ document aloud.
 - A link added on a phone is fetched with `Reach::Public`, for good: the library keeps which
   device it came from, and trying it again at the computer does not open the house to it.
 - Every answer forbids the page anything but its own files and connections
-  (`Content-Security-Policy`), and answers with data are not kept by the browser.
+  (`Content-Security-Policy`). The browser keeps the sound for an hour, and no other answer.
 - There is no HTTPS inside a house without a certificate that every phone would have to be given:
   whoever can listen in on the Wi-Fi itself can read along and take the cookie.
 
@@ -148,15 +148,16 @@ says what kind of file it is, the name only tells Markdown from plain text.
   a table is read row by row. The rules are at the top of `html/blocks.rs`, and what is
   particular to a format at the top of its own file.
 - **How things are spoken** (numbers, abbreviations) is not its business.
-- **Files are taken as hostile.** `limits.rs` holds the bounds. Nothing is written to disk,
-  no entity is expanded, HTML goes through `html/guard.rs` before the parser, a PDF through
+- **Files are taken as hostile.** `limits.rs` holds the bounds. Nothing out of them is written
+  to disk, no entity is expanded, HTML goes through `html/guard.rs` before the parser, a PDF through
   `pdf/bounds.rs`. A panic in a parser becomes `IngestError::Damaged`, which needs the
   release build to unwind: `panic = "abort"` would end the app instead. The thread
   that files are read in on has the stack of a main thread, which is what the hostile files
   were tried with.
 - **The bytes of a file** come from the page as the raw body of a call
-  (`src-tauri/src/upload.rs`), and wait for their turn on disk when they are more than 1 MB. The window must have `dragDropEnabled` off: otherwise Tauri
-  takes the files that are dropped on it, and the page never gets them.
+  (`src-tauri/src/upload.rs`), and wait for their turn in the app's cache folder when they are
+  more than 1 MB. The window must have `dragDropEnabled` off: otherwise Tauri takes the files
+  that are dropped on it, and the page never gets them.
 - **A link** is fetched with `Reach::Anywhere` when the person at this computer pasted it
   and with `Reach::Public` when it came from a phone: that refuses this computer, the
   home network and link-local addresses at the moment of connecting, redirects included.
