@@ -9,6 +9,7 @@ mod fallback;
 mod pace;
 mod phonemes;
 mod prepared;
+mod short;
 mod spelled;
 mod timing;
 mod two_ways;

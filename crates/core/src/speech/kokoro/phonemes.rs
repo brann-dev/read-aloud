@@ -11,7 +11,7 @@ use std::ops::{Range, RangeInclusive};
 use misaki_rs::{Fallback, G2P, Language, MToken};
 
 use super::prepared::Prepared;
-use super::{corrections, spelled, two_ways};
+use super::{corrections, short, spelled, two_ways};
 use crate::speech::{Accent, OwnWord, SpeechError};
 
 /// Kokoro takes at most 510 sounds at a time, and begins to rush well below that: with more
@@ -226,11 +226,15 @@ impl Phonemizer {
     /// The words and marks of a text that has been [`Prepared`], each with its sounds.
     pub(super) fn tokens(&self, text: &str, accent: Accent) -> Result<Vec<MToken>, SpeechError> {
         let mut tokens = self.by_the_dictionary(text, accent)?;
+        short::write_out(&mut tokens, |words| {
+            let tokens = self.by_the_dictionary(words, accent).ok()?;
+            tokens.into_iter().map(|token| token.phonemes.map(|sounds| sounds + &token.whitespace)).collect()
+        });
         two_ways::settle(&mut tokens, accent);
         Ok(tokens)
     }
 
-    /// The same without the rules for words that are said two ways.
+    /// The same without the rules for what is written short and for words that are said two ways.
     pub(super) fn by_the_dictionary(&self, text: &str, accent: Accent) -> Result<Vec<MToken>, SpeechError> {
         let (_, tokens) =
             self.g2p(accent).g2p(text).map_err(|error| SpeechError::Phonemes(error.to_string()))?;

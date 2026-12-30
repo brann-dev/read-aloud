@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 
 use crate::speech::Accent;
 use crate::speech::kokoro::phonemes::Phonemizer;
+use crate::speech::kokoro::short;
 use crate::speech::kokoro::{Fallbacks, corrections};
 use crate::text::Passage;
 
@@ -112,7 +113,7 @@ fn words_that_are_said_two_ways_are_said_the_right_one() {
 }
 
 /// How all of these sentences are said, and the words in the list of corrections, in one number.
-const DIGEST: &str = "81d1ec52c18b2355";
+const DIGEST: &str = "a20cdaf2414d15f4";
 
 #[test]
 fn another_way_to_say_a_sentence_has_another_number() {
@@ -120,6 +121,7 @@ fn another_way_to_say_a_sentence_has_another_number() {
     let mut ways = Ways::new();
     let mut hash = Sha256::new();
     let cases = WRONG.into_iter().flat_map(|(_, set, _)| read(set, &mut ways)).map(|case| case.sentence);
+    let cases = cases.chain(short::tests::PAIRS.iter().map(|(short, _)| short.to_string()));
     for line in corrections::LIST.lines().filter(|line| !line.starts_with('#')) {
         hash.update(line);
     }

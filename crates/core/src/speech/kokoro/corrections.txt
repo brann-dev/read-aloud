@@ -464,6 +464,14 @@ soufflé	suflˈA	sˈuːflA
 touché	tuʃˈA	tuːʃˈA
 wifi	wˈIfˌI	wˈIfI
 
+# Written short. The rest of what is written short needs its neighbours: short.rs.
+BSc	bˌiˌɛssˈi	bˌiːˌɛssˈiː
+LED	ˌɛlˌidˈi	ˌɛlˌiːdˈiː
+Messrs.	mˈɛsəɹz	mˈɛsəz
+MSc	ˌɛmˌɛssˈi	ˌɛmˌɛssˈiː
+PhD	pˌiˌAʧdˈi	pˌiːˌAʧdˈiː
+vs	vˈɜɹsəs	vˈɜːsəs
+
 # Compounds of words that are said two ways: the whole word decides.
 bass-baritone	bˌAsbˈɛɹətˌOn	bˌAsbˈaɹɪtQn
 lead-acid	lˌɛdˈæsɪd	lˌɛdˈasɪd
