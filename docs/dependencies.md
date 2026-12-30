@@ -120,9 +120,8 @@ mp3lame-sys = { path = "/where/it/is/mp3lame-sys-0.2.1" }
 Then build as the README says, with that file named: `npm run tauri build -- -- --config /where/it/is/lame.toml`.
 Tried on 2026-12-29 with `readaloud-export` and a LAME that called itself 4.7: the MP3 files said so.
 
-**What is not certain.** This is a careful reading and no lawyer's. (1) As long as the repository is private,
-nobody but the owner may be given an installer with LAME in it: d) is not met ([open-items.md](open-items.md),
-item 8). (2) One file, `fft.c`, has its author's remark that it "may fall under" the GPL (item 20). (3) The
+**What is not certain.** This is a careful reading and no lawyer's. (1) d) rests on the repository being
+public, as it is since 2026-12-30: an installer with LAME in it is not to be given out from a private copy. (2) One file, `fft.c`, has its author's remark that it "may fall under" the GPL (item 20). (3) The
 system's web view in the AppImage is under the LGPL too. Its files are separate and exchangeable, which is the
 easy case; we say where Ubuntu has the source and keep no copy of our own.
 

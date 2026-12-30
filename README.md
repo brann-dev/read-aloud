@@ -4,7 +4,7 @@ Turns text into narrated audio on your own computer, with the words lit as they 
 spoken. No account, no cloud, nothing about you or your documents leaves the device
 ([what goes online, and when](docs/privacy.md)). Windows, macOS and Linux.
 
-It is being built. What works today: paste a text and hear it, with the sentence and the
+Version 0.1.0 is the first release. What works: paste a text and hear it, with the sentence and the
 word marked as they are spoken; pause, jump to any sentence, change the voice and the speed.
 The library, the text and the player are on the screen together: a library that keeps every
 text with the place you were at; files (EPUB, PDF, Word, Markdown, plain text) and links read
@@ -19,9 +19,10 @@ looks for a newer version of itself once a day, and replaces itself with it at t
 | 2. Library, voice picker with samples, the whole first-run flow | built, with the speed of reading and the sleep timer |
 | 3. EPUB and web articles | built |
 | 4. Listening on a phone | built; the owner's phone got in and played ([what is still to try](docs/open-items.md), item 14) |
-| 5. PDF and Word, auto-update, export | PDF and Word are read in like the others; saving as MP3 is built, and tried on Linux ([what to try elsewhere](docs/open-items.md), item 21); auto-update is built and tried on Linux, and finds nothing until the repository is public ([open items](docs/open-items.md), 8 and 31) |
+| 5. PDF and Word, auto-update, export | PDF and Word are read in like the others; saving as MP3 is built, and tried on Linux ([what to try elsewhere](docs/open-items.md), item 21); the app updates itself from the releases here, tried on Linux only ([open items](docs/open-items.md), item 31) |
 
-To install a build: [docs/install.md](docs/install.md).
+The installers are in the [newest release](https://github.com/brann-dev/read-aloud/releases/latest);
+[docs/install.md](docs/install.md) says what each system asks when one is opened.
 
 ## Working on it
 

@@ -47,4 +47,9 @@ What the server was sent is in [privacy.md](../privacy.md), header by header.
 The Build workflow signed the file for each system with the real key (run 52659948943,
 2026-12-29): the AppImage, the Windows installer and the Mac's `.app.tar.gz` (40.5 MiB).
 `scripts/latest-json.mjs`, run by hand on what it built, held all three against the key in
-`tauri.conf.json` and wrote a `latest.json` for 0.1.0. No release was made.
+`tauri.conf.json` and wrote a `latest.json` for 0.1.0.
+
+**Release 0.1.0** (2026-12-30): the tag's build ended in a draft with the five files, `latest.json`
+and LAME's source; the three files it names fit their signatures and the key. Published, the
+AppImage from it, started out of sight, asked by itself and said "You have the newest version."
+The sizes above are within a kilobyte of the release's.

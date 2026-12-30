@@ -15,13 +15,9 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
 7. **Unsigned installers.** Windows shows "Windows protected your PC" and Smart App
    Control refuses outright; macOS needs Open Anyway in System Settings
    ([install.md](install.md)). Free ways out: the Microsoft Store (MSIX) for Windows, and
-   SignPath Foundation once the project is public. For macOS there is none: Apple's
+   SignPath Foundation, which takes public projects such as this now is. For macOS there is
+   none: Apple's
    programme is 99 dollars a year.
-8. **The repository is private** until the app is done (the owner, 2026-12-29). Until then the
-   address the app asks for a newer version answers "not found", which the app takes in silence.
-   Two things switch updates on: making the repository public, and publishing a release that the
-   Build workflow made with the secret `TAURI_SIGNING_PRIVATE_KEY` in place. Only apps from builds
-   that have this updater in them will find it.
 9. **Kokoro's training data** includes synthetic speech from commercial text-to-speech
    services, by its author's account. The weights are Apache-2.0; the owner should know.
 10. **Other engines worth a listen.** Kokoro-Turbo is three times faster with the same
@@ -82,8 +78,8 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
 20. **LAME is under the LGPL**, the one exception to the rule in [dependencies.md](dependencies.md).
     It is in the app now, for "Save as MP3".
     The owner has no strong view on the file type (2026-12-29), so MP3 stays. The app carries the
-    notice and the texts. Before an installer with it goes to other people, the repository must be
-    public (item 8): the LGPL asks for the source. One of LAME's files, `fft.c`, carries its author's own note
+    notice and the texts, the repository is public, and each release has LAME's source beside the
+    installers. One of LAME's files, `fft.c`, carries its author's own note
     from 1993 that it "may fall under" the GPL; LAME itself and the systems that ship it give
     it out under the LGPL.
 21. **Saving as MP3 on Windows and on a Mac, and what comes after it.** The folder window and Show in
@@ -110,10 +106,6 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     - Both: is the question about incoming connections asked again, for listening on a phone?
     - Linux, `.deb` on Debian or Ubuntu: does the line say that a version is out, and does **Get it**
       open the browser?
-32. **No release has been made yet.** The Build workflow signs on all three systems, and the
-    release's own check accepts the files (run by hand on a build of 2026-12-29). Only a tag shows
-    that it ends in a draft with `latest.json`. After the first release is published, open
-    `https://github.com/brann-dev/read-aloud/releases/latest/download/latest.json` in a browser.
 33. **Updates are fetched whole**: 33 to 110 MB each time, also over a phone's connection. The system
     does not tell the app that a connection is paid for by the megabyte.
 34. **Opening a file with the app from the file manager** is not built ([flows.md](ux/flows.md), section 2, names
