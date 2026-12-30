@@ -115,8 +115,9 @@ jobs:
           # Whatever is there or not, the answer is a list and no error.
           grep -q 'cards: Ok(\[' cards.txt
 
-      # The Mac's runner has Apple's card, in a virtual machine. The other two have none, and the processor
-      # is many times slower than the speech: one sentence is over soon.
+      # By the processor, which is many times slower than the speech: one sentence is over soon. The Mac's
+      # runner has a card too, but one of a virtual machine, which lacks what every real one since the M1
+      # has: there both engines end with "unsupported op".
       - name: It speaks a sentence with each engine
         timeout-minutes: 30
         run: |
@@ -125,22 +126,16 @@ jobs:
           echo "Hello, I'm George. This is how I sound when I read to you." > george.txt
           failed=0
           say() {
-            local out="$1.wav" card="$2"
-            shift 2
-            echo "== $out, card: $card"
+            local out="$1.wav"
+            shift
+            echo "== $out"
             target/release/examples/speak --helper target/release/read-aloud-voices \
-              --library src-tauri/resources/voice-library --voices voices --card "$card" --out "$out" \
+              --library src-tauri/resources/voice-library --voices voices --card none --out "$out" \
               --text "The keeper climbed the stairs at dusk, and lit the lamp." "$@" &&
               node scripts/check-wav.mjs "$out" 2 8 || failed=1
           }
-          ming=(--fetch ming --engine ming --file ming-3.0-tts-0.5b-q8_0.gguf --voice UK_George)
-          qwen=(--fetch qwen-small --engine qwen --file qwen3-tts-12hz-0.6b-base-q8_0.gguf --voice george.wav)
-          if [ "$RUNNER_OS" = macOS ]; then
-            say ming-card 0 "${ming[@]}"
-            say qwen-card 0 "${qwen[@]}"
-          fi
-          say ming none "${ming[@]}"
-          say qwen none "${qwen[@]}"
+          say ming --fetch ming --engine ming --file ming-3.0-tts-0.5b-q8_0.gguf --voice UK_George
+          say qwen --fetch qwen-small --engine qwen --file qwen3-tts-12hz-0.6b-base-q8_0.gguf --voice george.wav
           exit $failed
 
       # What it asks of a system: a library that is named here has to be on every computer, or beside it.
@@ -182,5 +177,5 @@ jobs:
             target/release/read-aloud-voices
             target/release/read-aloud-voices.exe
             src-tauri/resources/voice-library
-            ming*.wav
-            qwen*.wav
+            ming.wav
+            qwen.wav

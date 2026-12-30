@@ -50,7 +50,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let speaker = Speaker::new(program, Patience::default(), move |step| {
         println!("{:6.2} s  getting ready: {step:?}", begun.elapsed().as_secs_f32());
     });
-    println!("{:6.2} s  cards: {:?}", begun.elapsed().as_secs_f32(), speaker.cards());
+    let cards = speaker.cards();
+    println!("{:6.2} s  cards: {cards:?}", begun.elapsed().as_secs_f32());
     if only_cards {
         return Ok(());
     }

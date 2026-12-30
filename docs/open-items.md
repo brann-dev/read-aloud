@@ -182,9 +182,10 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     level is not offered below it.
 83. **Neither Ming nor Qwen tells when a word is said.** With them only the piece that is heard can be marked,
     for Ming one to three sentences, for Qwen a paragraph. An estimate within it is not built.
-84. **Ming and Qwen were heard from one card only** (NVIDIA, Linux). Windows and macOS build them, start the
-    helper and look for cards on GitHub's machines, which have none that could speak. AMD's and Intel's cards,
-    those built into a processor, and Apple's are untried, and so is how long a first start takes there.
+84. **Ming and Qwen have spoken on one card only** (NVIDIA, Linux). On Windows and macOS only the processor has,
+    on GitHub's machines. AMD's and Intel's cards, those built into a processor, every card on Windows, and
+    Apple's are untried, and so is how long a first start takes there. Without the app:
+    `cargo run --release -p readaloud-voices --example speak`.
 85. **Ming leaves out a word now and then**, about one in a hundred. Asking for the piece again is built,
     noticing it is not: that needs a speech recogniser, or a look at the length of each piece.
 86. **Neither has a speed.** Listening faster than normal needs the sound shortened without raising the voice.

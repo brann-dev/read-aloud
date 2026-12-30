@@ -11,7 +11,7 @@ an NVIDIA RTX 3090 through Vulkan, on Linux, which did other work beside it. The
 | Ready after the start of the helper | 3 to 4 s | 4 to 13 s | 8 to 9 s |
 | The card's memory | 2,082 MiB | 3,470 MiB | 4,336 MiB |
 | The computer's own memory | 0.8 GB | 2.1 GB | 2.1 GB |
-| Words that a speech recogniser heard otherwise, of 478 | 2 | 2 | 2 |
+| Words that a speech recogniser heard otherwise, of 478 ("the" and "of" left out) | 2 | 2 | 2 |
 
 - **It does not grow.** The memory is reached within half a minute and stayed there over twelve minutes of
   speech with Ming, ten with Qwen 0.6B and five with 1.7B.
@@ -41,5 +41,23 @@ a whole page at once it speaks faster and faster.
 
 ## On the three systems
 
-Built and tried by the Helper workflow on GitHub's machines, which have no card that could speak.
+Built and tried by the Helper workflow on GitHub's machines, 2026-12-30. They have no card that could speak, so
+the processor spoke one sentence of 11 words with each engine. A speech recogniser heard every word of it, on all
+three.
+
+| | Windows x64 | macOS, Apple silicon | Linux x64 |
+| --- | --- | --- | --- |
+| The library | 72.4 MB in 13 files | 8.1 MB in one | 84.5 MB in 18 files |
+| The helper | 0.6 MB | 0.6 MB | 0.6 MB |
+| Both, packed | 7 MB as the installer packs | 3 MB | 28 MB more in the `.deb` (41.8 to 70.1 MiB) |
+| Building the library | 9 to 14 minutes | 3.5 minutes | 8 minutes |
+| Fetching it from the cache instead | 2 s | 1 s | 1 s |
+| Work for a second of speech, Ming and Qwen 0.6B, processor | 7.1 and 7.5 s | 3.1 and 6.3 s | 5.5 and 9.7 s |
+| Asks of the system | Microsoft's runtime (three of the four files that the app brings), `vulkan-1.dll` for the card's part only | macOS 13.3 | glibc 2.34, libstdc++ of GCC 12, `libvulkan.so.1` for the card's part only |
+
+- **Without Vulkan** on a computer (GitHub's have none) the helper starts all the same and says that there is no card.
+- **A real Mac's card is untried.** GitHub's Macs are virtual, and their card lacks what every one since the M1
+  has: both engines end there with `unsupported op`, for operations that audio.cpp's table grants to real ones.
+  All the operations that either engine asked of the card on Linux are in that table.
+- **A Mac looks at its card for 15 to 20 s the first time**, and in a tenth of a second from then on.
 
