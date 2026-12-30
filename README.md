@@ -16,7 +16,7 @@ code, and shows the same library and plays it. The voices (99 MB) download on fi
 | 2. Library, voice picker with samples, the whole first-run flow | built, with the speed of reading and the sleep timer |
 | 3. EPUB and web articles | built |
 | 4. Listening on a phone | built, and tried with a browser on the same computer; no phone has opened it yet ([what to try](docs/open-items.md), item 14) |
-| 5. PDF and Word, auto-update, export | PDF and Word are read in like the others; auto-update and export are not started |
+| 5. PDF and Word, auto-update, export | PDF and Word are read in like the others; writing MP3 files is built as `crates/export` and not yet in the app; auto-update is not started |
 
 To install a build: [docs/install.md](docs/install.md).
 
@@ -64,6 +64,7 @@ wide as a window and as a phone, from a running `npm run dev` (its address in `A
 | `crates/library` | What was added to listen to, and the place in it, in one SQLite file. |
 | `crates/g2p-fallback` | Pronunciations for words no dictionary has: a small network in plain Rust. |
 | `crates/ingest` | Files and web pages into text to read: plain text, Markdown, EPUB, Word, PDF, web articles. |
+| `crates/export` | Narration written to MP3 files: names, tags, carrying on where it stopped. Not yet called by the app. |
 | `crates/cli` | `readaloud`, the core and the player on the command line. |
 | `scripts/` | What a build fetches and checks; `bench/` for the engine comparison. |
 | `.github/workflows/` | `check.yml` on every push; `build.yml` builds the three installers when asked, or for a `v` tag. |

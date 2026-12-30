@@ -1,0 +1,30 @@
+[package]
+name = "readaloud-export"
+description = "Narration written to MP3 files, for listening on a phone or a music player."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["lame"]
+# LAME is under the LGPL, the one thing in the app that is (docs/dependencies.md). Without this
+# feature the crate builds all the same, and says that it cannot write MP3.
+lame = ["dep:mp3lame-encoder"]
+
+[dependencies]
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+# LAME 4.1's own C source, compiled in: a C compiler is all it needs (LGPL-3.0; LAME itself
+# LGPL-2.0 or later).
+mp3lame-encoder = { version = "0.3", optional = true }
+
+[dev-dependencies]
+# Reads the files back in the tests, tags and sound: somebody else's idea of what an MP3 is.
+symphonia = { version = "0.6", default-features = false, features = ["mp3", "id3v2"] }
+
+[lints]
+workspace = true

@@ -165,6 +165,28 @@ says what kind of file it is, the name only tells Markdown from plain text.
 What it does well and badly on real documents: [results/ingest.md](results/ingest.md).
 `cargo run -p readaloud-ingest --example read -- FILE_OR_LINK` prints what would be read.
 
+## From chapters to MP3 files
+
+`crates/export` knows nothing of the other crates, and the app does not call it yet. It is given
+the titles, the texts, who reads and how fast, and asks for the sound of one chapter after
+another, in pieces as the engine makes them. One chapter becomes `Title.mp3`, several a folder
+`Title` with `01 Chapter.mp3` and so on: numbered files play in order in every player, and
+chapter marks inside one file do not.
+
+- **Progress and stopping.** After every piece the caller is told the chapter and how much sound
+  has been written, and says whether to go on. A chapter has the ending `.unfinished` until it
+  is whole; stopping, or an error, removes only that one.
+- **Carrying on.** `.read-aloud.json` in the folder says for each file which text, voice, engine
+  and speed it was made from. What fits is kept. What does not is made again, and all of it is
+  deleted when the first new chapter is ready, so that one folder never has two voices in it;
+  `Export::outdated` says so beforehand, for the window to ask.
+- **What is not ours is not touched.** A name that is taken is an error, and so is another
+  document of the same title, which is one that has no chapter's text in common with this one.
+- **The files** are 96 kbit/s, constant (`src/lame.rs` says why), with ID3v2.3 tags. Speed, size
+  and what the rate costs: [results/export.md](results/export.md).
+- **LAME is behind the feature `lame`**, on by default. `default-features = false` leaves it out;
+  running an export then gives `ExportError::NoMp3`.
+
 ## The voices on disk
 
 Downloaded on first run from a pinned commit on Hugging Face (`core::models`): each file

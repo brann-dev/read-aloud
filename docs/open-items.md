@@ -64,3 +64,9 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     a hotel's Wi-Fi when the computer is taken there: the screens to anybody, and everything else
     only to phones that were let in. Tying it to the network it was turned on in needs a way to
     know a network again, which is another one on each system.
+20. **LAME is under the LGPL**, the one exception to the rule in [dependencies.md](dependencies.md).
+    The owner has no strong view on the file type (2026-12-29), so MP3 stays. Before an installer
+    with it goes to other people, the repository must be public (item 8) and the app carry the
+    notice and the licence texts. One of LAME's files, `fft.c`, carries its author's own note
+    from 1993 that it "may fall under" the GPL; LAME itself and the systems that ship it give
+    it out under the LGPL.
