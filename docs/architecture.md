@@ -201,7 +201,8 @@ commands (`capabilities/`): it can ask for a look and for the restart, and nothi
   (`requireSignedVersion`): an old build that is offered under a new number is refused, and a
   version that is not newer is no update.
 - **Where it waits.** In the app's cache folder, with the answer it was announced in, until the
-  person presses the button, also through several starts. The signature is held against it again
+  person presses the button, also through several starts. A release that is withdrawn meanwhile is
+  dropped at the next look, if an older one with its `latest.json` is then the latest. The signature is held against it again
   when it is put in place.
 - **How it is put in place**, by how this copy was installed (Tauri writes that into the program
   as it packs it):

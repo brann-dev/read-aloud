@@ -175,9 +175,9 @@ impl Updates {
         if self.busy.swap(true, Ordering::SeqCst) {
             return Ok(());
         }
-        let updates = Busy(self.clone());
+        let (updates, busy) = (self.clone(), Busy(self.clone()));
         let thread = std::thread::Builder::new().name("updates".to_string());
-        thread.spawn(move || updates.0.look_now()).map(drop).map_err(Problem::other)
+        thread.spawn(move || updates.look_now(busy)).map(drop).map_err(Problem::other)
     }
 
     /// Puts the newer version that is ready in the place of this one, and starts it.
@@ -210,12 +210,14 @@ impl Updates {
     }
 
     fn say(&self, now: Newer) {
-        self.say_if(|_| true, now);
+        self.say_if(|_| true, now, None);
     }
 
     /// Locked while it tells, so that the window never hears of an older state after a newer.
-    fn say_if(&self, right: impl Fn(&Newer) -> bool, now: Newer) {
+    /// With the last word of a look comes `busy`: whoever hears it may ask for another at once.
+    fn say_if(&self, right: impl Fn(&Newer) -> bool, now: Newer, busy: Option<Busy>) {
         let mut newer = lock(&self.newer);
+        drop(busy);
         if right(&newer) && *newer != now {
             *newer = now;
             (self.parts.tell)(Event::Updates(self.with(newer.clone())));
@@ -243,12 +245,12 @@ impl Updates {
         if looked.newest.as_ref() == Some(&self.parts.version) { Newer::Newest } else { Newer::Unknown }
     }
 
-    fn look_now(&self) {
-        // A version that is ready stays so until a newer one still is, and is on its way once the
-        // person has pressed the button.
-        let tell = |now: Newer| {
-            self.say_if(|newer| !matches!(newer, Newer::Ready { .. } | Newer::Restarting { .. }), now);
+    fn look_now(&self, busy: Busy) {
+        // A version that is there stays so while another is looked for, and when that fails.
+        let nothing_there = |newer: &Newer| {
+            !matches!(newer, Newer::Ready { .. } | Newer::ByHand { .. } | Newer::Restarting { .. })
         };
+        let tell = |now: Newer| self.say_if(nothing_there, now, None);
         tell(Newer::Looking);
         let found = self.find(&tell);
         // Where nobody was reached, nobody was asked.
@@ -260,17 +262,18 @@ impl Updates {
             let _ = save_json(&self.parts.looked, &Looked { looked_at: Some(now_ms()), newest });
         }
         match found {
-            Ok(ready @ Newer::Ready { .. }) => {
-                self.say_if(|newer| !matches!(newer, Newer::Restarting { .. }), ready);
-            }
-            Ok(newer) => tell(newer),
-            Err(problem) => tell(Newer::Failed { problem }),
+            // Once the person has pressed the button, what was ready is on its way.
+            Ok(now) => self.say_if(|newer| !matches!(newer, Newer::Restarting { .. }), now, Some(busy)),
+            Err(problem) => self.say_if(nothing_there, Newer::Failed { problem }, Some(busy)),
         }
     }
 
     fn find(&self, tell: &dyn Fn(Newer)) -> Result<Newer, Problem> {
         let updater = (self.parts.updater)().map_err(|error| problem(&error))?;
         let Some(update) = block_on(updater.check()).map_err(|error| problem(&error))? else {
+            // One that was found earlier has been withdrawn.
+            let _files = lock(&self.files);
+            self.clear();
             return Ok(Newer::Newest);
         };
         let version = update.version.clone();

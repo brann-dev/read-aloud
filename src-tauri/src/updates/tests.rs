@@ -103,11 +103,15 @@ impl Shop {
     }
 }
 
+type Hearing = Box<dyn FnOnce() + Send>;
+
 /// The app, installed in the test's folder. It is version 0.1.0 unless a test says otherwise.
 struct Installed {
     updates: Arc<Updates>,
     events: Receiver<Event>,
     restarted: Arc<AtomicUsize>,
+    /// Called once, by whoever tells of the first failure and while they do.
+    hearing: Arc<Mutex<Option<Hearing>>>,
     _app: tauri::App<MockRuntime>,
 }
 
@@ -133,6 +137,8 @@ fn installed_as(version: &str, folder: &Folder, shop: &Shop, way: Way) -> Instal
     let handle = app.handle().clone();
     let (tell, events) = channel();
     let tell = Mutex::new(tell);
+    let hearing = Arc::new(Mutex::new(None::<Hearing>));
+    let heard = hearing.clone();
     let restarted = Arc::new(AtomicUsize::new(0));
     let restarts = restarted.clone();
     let updates = Updates::start(Parts {
@@ -144,9 +150,16 @@ fn installed_as(version: &str, folder: &Folder, shop: &Shop, way: Way) -> Instal
         restart: Box::new(move || {
             restarts.fetch_add(1, Ordering::SeqCst);
         }),
-        tell: Arc::new(move |event| drop(tell.lock().unwrap().send(event))),
+        tell: Arc::new(move |event| {
+            let failed =
+                matches!(&event, Event::Updates(updates) if matches!(updates.newer, Newer::Failed { .. }));
+            drop(tell.lock().unwrap().send(event));
+            if let Some(hearing) = heard.lock().unwrap().take_if(|_| failed) {
+                hearing();
+            }
+        }),
     });
-    Installed { updates, events, restarted, _app: app }
+    Installed { updates, events, restarted, hearing, _app: app }
 }
 
 impl Installed {
@@ -200,6 +213,10 @@ fn forget_the_day(folder: &Folder) {
     std::fs::remove_file(folder.path().join("update.json")).unwrap();
 }
 
+fn is_there(newer: &Newer) -> bool {
+    matches!(newer, Newer::Ready { .. } | Newer::ByHand { .. })
+}
+
 fn is_empty(folder: &Path) -> bool {
     std::fs::read_dir(folder).map_or(true, |mut files| files.next().is_none())
 }
@@ -246,16 +263,37 @@ fn a_newer_version_is_fetched_quietly_and_waits_through_a_start() {
 
 #[test]
 fn a_version_that_is_ready_stays_so_when_the_next_look_fails() {
-    let (folder, shop) = (Folder::new("update-stays"), Shop::open());
-    shop.announce("9.9.9", package(b'n'), NEWER);
-    let app = installed(&folder, &shop, Way::Itself);
-    app.updates.look_if_due();
-    app.until_ready();
-    shop.put("latest.json", b"<html>".to_vec());
-    forget_the_day(&folder);
-    app.updates.look_if_due();
-    wait("a look", || looked_at(&folder).is_some());
-    assert_eq!(app.newer(), Newer::Ready { version: "9.9.9".to_string() });
+    for way in [Way::Itself, Way::Person] {
+        let (folder, shop) = (Folder::new("update-stays"), Shop::open());
+        shop.announce("9.9.9", package(b'n'), NEWER);
+        let app = installed(&folder, &shop, way);
+        app.updates.look_if_due();
+        app.until("the news", is_there);
+        shop.put("latest.json", b"<html>".to_vec());
+        forget_the_day(&folder);
+        app.updates.look_if_due();
+        wait("a look", || looked_at(&folder).is_some());
+        assert!(is_there(&app.newer()), "{:?}", app.newer());
+        assert!(is_there(&installed(&folder, &shop, way).newer()), "also at the next start");
+    }
+}
+
+/// A release that turned out bad was taken back.
+#[test]
+fn a_version_that_was_withdrawn_is_offered_no_more() {
+    for way in [Way::Itself, Way::Person] {
+        let (folder, shop) = (Folder::new("update-withdrawn"), Shop::open());
+        shop.announce("9.9.9", package(b'n'), NEWER);
+        let app = installed(&folder, &shop, way);
+        app.updates.look_if_due();
+        app.until("the news", is_there);
+        shop.announce("0.1.0", package(b'o'), OLDER);
+        forget_the_day(&folder);
+        app.updates.look_if_due();
+        app.until("the other news", |newer| *newer == Newer::Newest);
+        assert!(is_empty(&folder.path().join("update")));
+        assert_eq!(installed(&folder, &shop, way).newer(), Newer::Newest);
+    }
 }
 
 #[test]
@@ -367,6 +405,19 @@ fn an_address_that_has_nothing_is_a_look() {
     assert!(looked_at(&folder).is_some());
     // The person may ask whenever they like.
     app.updates.look().unwrap();
+    app.until_failed();
+    assert_eq!(shop.asked_for(), ["/latest.json", "/latest.json"]);
+}
+
+/// Whoever hears the answer may ask again in that very moment, and is not passed over.
+#[test]
+fn another_look_may_begin_as_soon_as_the_last_one_is_answered() {
+    let (folder, shop) = (Folder::new("update-again"), Shop::open());
+    let app = installed(&folder, &shop, Way::Itself);
+    let updates = Arc::downgrade(&app.updates);
+    *app.hearing.lock().unwrap() = Some(Box::new(move || updates.upgrade().unwrap().look().unwrap()));
+    app.updates.look().unwrap();
+    app.until_failed();
     app.until_failed();
     assert_eq!(shop.asked_for(), ["/latest.json", "/latest.json"]);
 }
