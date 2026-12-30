@@ -18,7 +18,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use readaloud_core::kept::{Keeping, Kept};
-use readaloud_core::speech::{SpeechEngine, Stop};
+use readaloud_core::speech::{OwnWords, SpeechEngine, Stop};
 use readaloud_core::turns::Turns;
 use readaloud_export::{self as export, Export, ExportError, Go};
 use readaloud_library::{DocumentId, LibraryError, Saving, SavingFailure, SavingFailureKind, SavingState};
@@ -56,6 +56,8 @@ pub struct Parts {
     pub shelf: Arc<Shelf>,
     pub turns: Arc<Turns>,
     pub store: Arc<SpeechStore>,
+    /// How the person wants some words said.
+    pub own_words: Arc<OwnWords>,
     pub tell: Tell,
     /// What the engine will call itself, for as long as there is none.
     pub engine_id: String,
@@ -234,6 +236,12 @@ impl Savings {
         self.shared.want(saving)
     }
 
+    /// Some words are said otherwise now. What is under way begins again, and the chapters it finds
+    /// to have such a word in them are made again. What was spoken already and has none is kept.
+    pub fn say_anew(&self) {
+        lock(&self.shared.state).list.iter_mut().for_each(Listed::end);
+    }
+
     /// Takes it off the list. The files stay.
     pub fn dismiss(&self, id: DocumentId) {
         // One that cannot be crossed out comes back at the next start.
@@ -318,7 +326,7 @@ impl Shared {
         let (document, author) =
             self.parts.shelf.look(|library| Ok((library.document(id)?, library.entry(id)?.author)))?;
         let title = title.map_or_else(|| document.title.clone(), str::to_string);
-        Ok(Book::new(document, title, author))
+        Ok(Book::new(document, title, author, &self.parts.own_words))
     }
 
     fn reading(&self, voice: &str) -> export::Reading {

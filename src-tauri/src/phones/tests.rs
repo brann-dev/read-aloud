@@ -780,6 +780,26 @@ fn where_the_phone_has_come_to_is_where_the_computer_carries_on() {
 }
 
 #[test]
+fn a_phone_hears_that_words_are_said_otherwise_and_not_which() {
+    let folder = Folder::new("phones-words");
+    let house = house(&folder);
+    house.phones.turn(true).unwrap();
+    let phone = house.phone();
+    let id = add_text(&house, "Mr. Nguyen spoke.");
+    let ask = json!({"id": id, "voice": "af_heart", "speed": 1});
+    let before = phone.told("pieces", ask.clone());
+    let mut news = phone.listen();
+    house.stage.session.set_own_word("Nguyen", "win", None).unwrap();
+    assert_eq!(news.until(|name, _| name == "words"), Value::Null);
+    let after = phone.told("pieces", ask);
+    assert_ne!(before[0]["id"], after[0]["id"], "its browser may still have the old sound");
+    assert_eq!(before[0]["count"], after[0]["count"]);
+    for command in ["own_words", "set_own_word", "forget_own_word", "hear_spelled"] {
+        assert_eq!(phone.ask(command, json!({"word": "Nguyen", "said": "win"})).status, 404, "{command}");
+    }
+}
+
+#[test]
 fn a_document_that_is_opened_on_a_phone_does_not_change_what_the_computer_reads() {
     let folder = Folder::new("phones-apart");
     let house = house(&folder);

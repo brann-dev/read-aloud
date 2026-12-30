@@ -1,0 +1,127 @@
+.part {
+  display: grid;
+  gap: 14px;
+}
+
+.lede,
+.note {
+  color: var(--ink-2);
+}
+
+.note {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: var(--t-small);
+}
+
+.note:empty {
+  margin: 0;
+}
+
+.list {
+  border-top: 1px solid var(--hair);
+}
+
+.list li {
+  border-bottom: 1px solid var(--hair);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 8px 0;
+}
+
+.word {
+  font-size: var(--t-control);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.said {
+  flex: 1 1 8rem;
+  min-width: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.hear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid var(--edge);
+  border-radius: 50%;
+  font-size: 1.25rem;
+}
+
+.hear:hover {
+  border-color: var(--ink);
+}
+
+.hear:focus-visible {
+  border-radius: 50%;
+}
+
+.hear[data-sounds="true"] {
+  border-color: var(--voice);
+  background: var(--voice);
+  color: var(--on-voice);
+}
+
+.hear > span {
+  gap: 3px;
+  height: 18px;
+}
+
+.hear > span > i {
+  width: 3px;
+}
+
+.form {
+  display: grid;
+  gap: 18px;
+  padding: 18px 0;
+}
+
+/* Hear it stands apart: it is about what was typed, and the other two leave the form. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
+
+.actions > :first-child {
+  margin-right: auto;
+}
+
+.actions button[aria-disabled="true"],
+.hear[aria-disabled="true"] {
+  border-color: var(--hair);
+  color: var(--ink-2);
+  cursor: default;
+}
+
+.wrong {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.wrong > svg {
+  flex: none;
+  margin-top: 1px;
+  font-size: 1.25rem;
+}
+
+@media (forced-colors: active) {
+  .hear[data-sounds="true"] {
+    border-color: Highlight;
+  }
+}

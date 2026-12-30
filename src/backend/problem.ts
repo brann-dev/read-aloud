@@ -19,6 +19,8 @@ const KINDS: ReadonlySet<string> = new Set<Problem["kind"]>([
   "folder-gone",
   "folder-locked",
   "name-taken",
+  "no-word",
+  "no-spelling",
   "computer-gone",
   "needs-tap",
   "other",

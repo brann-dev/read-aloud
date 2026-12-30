@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use readaloud_core::kept::Keeping;
 use readaloud_core::pace::Pace;
-use readaloud_core::speech::{SpeechError, Speed, Stop, speak_unless_stopped};
+use readaloud_core::speech::{OwnWords, SpeechError, Speed, Stop, speak_unless_stopped};
 use readaloud_export as export;
 use readaloud_library as library;
 
@@ -36,12 +36,17 @@ struct Said {
 impl Book {
     /// `title` is what the files are to be called by. A chapter without a word in it, such as one
     /// that is only a picture, does not become a file: it would have no sound.
-    pub fn new(document: library::Document, title: String, author: Option<String>) -> Self {
+    pub fn new(
+        document: library::Document,
+        title: String,
+        author: Option<String>,
+        own_words: &OwnWords,
+    ) -> Self {
         let named: Vec<export::Chapter> = (document.chapters.iter())
             .map(|chapter| export::Chapter {
                 title: chapter.title.clone(),
+                manner: own_words.manner(&chapter.text),
                 text: chapter.text.clone(),
-                manner: String::new(),
             })
             .collect();
         let opened = Opened::new(document);

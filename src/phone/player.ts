@@ -457,6 +457,38 @@ export function createPlayer(sound: AudioElement, computer: Computer) {
     getReady();
   }
 
+  /**
+   * Some words are said otherwise now. The pieces that have such a word in them have other names
+   * then, and are had anew; if the one that is heard is one of them, its sentence is said again.
+   */
+  function sayWordsAnew(): void {
+    refresh(speakAnew);
+  }
+
+  /** The line was cut, and any of that may have happened meanwhile. What is heard now goes on. */
+  function catchUp(): void {
+    refresh(() => undefined);
+  }
+
+  /** Has the names of the pieces as they are now. `isGone` is called when the one that is heard, or
+   *  would be on Play, has another. */
+  function refresh(isGone: () => void): void {
+    const mine = open;
+    const before = mine?.pieces ?? null;
+    if (mine === null || before === null) return;
+    computer.pieces(mine.id).then(
+      (pieces) => {
+        // Meanwhile another voice was chosen, or another document opened.
+        if (open !== mine || mine.pieces !== before || pieces.length !== before.length) return;
+        mine.pieces = pieces;
+        const current = loaded?.index ?? pieceAt(before, place);
+        if (pieces[current]?.id !== before[current]?.id) isGone();
+      },
+      // A name that is good no more is noticed when it is asked for, and there are new ones then.
+      () => undefined,
+    );
+  }
+
   /** Has the computer make the piece that Play would begin with. */
   function getReady(): void {
     const mine = open;
@@ -579,6 +611,8 @@ export function createPlayer(sound: AudioElement, computer: Computer) {
     stopSample,
     setSleepTimer,
     speakAnew,
+    sayWordsAnew,
+    catchUp,
     /** Where the listener is in the whole document, at normal speed. */
     whereabouts: () => whereabouts(open?.pieces ?? [], place),
     /**

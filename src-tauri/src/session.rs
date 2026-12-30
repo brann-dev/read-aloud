@@ -14,15 +14,18 @@ use readaloud_core::kept::Kept;
 use readaloud_core::models::{self, Go};
 use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{self, Fallbacks, Kokoro, KokoroFiles};
-use readaloud_core::speech::{SpeechEngine, SpeechError, Speed};
+use readaloud_core::speech::{self, OwnWords, SpeechEngine, SpeechError, Speed};
 use readaloud_core::turns::{First, Patient, Turns};
+use readaloud_core::wav::Sound;
 use readaloud_core::{text, wav};
-use readaloud_library::{Arrival, Chapter, Contents, Device, DocumentId, Kind, LibraryError};
+use readaloud_library::{
+    self as library, Arrival, Chapter, Contents, Device, DocumentId, Kind, LibraryError,
+};
 use readaloud_player::{Output, OutputError, Player, Report, Speakers, Status};
 
 use crate::contract::{
-    Document, Entry, Event, Heard, Library, Place, Playback, Problem, ProblemKind, Reading, SavingPlan,
-    Setup, SleepChoice, SleepTimer, Tell, Voice,
+    Document, Entry, Event, Heard, Library, OwnWord, Place, Playback, Problem, ProblemKind, Reading,
+    SavingPlan, Setup, SleepChoice, SleepTimer, Tell, Voice,
 };
 use crate::intake::Intake;
 use crate::lock;
@@ -85,6 +88,11 @@ pub struct Session {
     turns: Arc<Turns>,
     speech: Arc<SpeechStore>,
     savings: Savings,
+    /// The words that the person has said how to say. The library keeps them; whoever speaks, and
+    /// whoever keeps speech, goes by these.
+    own_words: Arc<OwnWords>,
+    /// Held while they are changed, so that the last change is the one that counts.
+    changing_words: Mutex<()>,
 }
 
 impl Session {
@@ -121,8 +129,12 @@ impl Session {
         let sleep_timer = Arc::new(Mutex::new(SleepTimer::from(None)));
         let turns = Arc::new(Turns::default());
         let speech = Arc::new(SpeechStore::new(places.speech.clone(), SPEECH_BYTES));
+        let own_words = Arc::new(OwnWords::default());
+        // A library that cannot be read has said so already.
+        own_words.set(spoken(shelf.look(|library| library.own_words()).unwrap_or_default()));
         let savings = Savings::start(savings::Parts {
             shelf: shelf.clone(),
+            own_words: own_words.clone(),
             turns: turns.clone(),
             store: speech.clone(),
             tell: tell.clone(),
@@ -174,6 +186,8 @@ impl Session {
             turns,
             speech,
             savings,
+            own_words,
+            changing_words: Mutex::new(()),
         });
         if on_disk {
             session.start_setup();
@@ -246,7 +260,8 @@ impl Session {
         let runtime = OnnxRuntime::load(&self.places.runtime)?;
         let folder = self.places.voices.join(models::KOKORO_FOLDER);
         let files = KokoroFiles { model: folder.join(models::KOKORO_MODEL), voices: folder.join("voices") };
-        Kokoro::load(&files, runtime, Fallbacks::guessing()?, Kokoro::sensible_threads()).map(Arc::new)
+        let voices = Kokoro::load(&files, runtime, Fallbacks::guessing()?, Kokoro::sensible_threads())?;
+        Ok(Arc::new(voices.with_own_words(self.own_words.clone())))
     }
 
     pub(crate) fn set_engine(&self, engine: Arc<dyn SpeechEngine>) {
@@ -267,6 +282,12 @@ impl Session {
     #[cfg(test)]
     pub(crate) fn shelf(&self) -> &Shelf {
         &self.shelf
+    }
+
+    /// For the engines that tests make up.
+    #[cfg(test)]
+    pub(crate) fn words_as_spoken(&self) -> Arc<OwnWords> {
+        self.own_words.clone()
     }
 
     /// The speech that is kept on disk.
@@ -335,6 +356,63 @@ impl Session {
         let mut settings = lock(&self.settings);
         change(&mut settings);
         settings.save(&self.places.settings).map_err(Problem::other)
+    }
+
+    /// The words that the person has said how to say, by the alphabet.
+    pub fn own_words(&self) -> Result<Vec<OwnWord>, Problem> {
+        let shown = |own: library::OwnWord| OwnWord { word: own.word, said: own.said };
+        let words = self.shelf.look(|library| library.own_words())?;
+        Ok(words.into_iter().map(shown).collect())
+    }
+
+    /// Has a word said as `said` spells it, from now on and everywhere. `before` is what the same
+    /// word was written like until now, when it is changed.
+    pub fn set_own_word(&self, word: &str, said: &str, before: Option<&str>) -> Result<(), Problem> {
+        let own = speech::OwnWord::new(word, said)?;
+        let own = library::OwnWord { word: own.word, said: own.said };
+        self.change_own_words(|library| library.note_own_word(&own, before))
+    }
+
+    pub fn forget_own_word(&self, word: &str) -> Result<(), Problem> {
+        self.change_own_words(|library| library.forget_own_word(word))
+    }
+
+    fn change_own_words(
+        &self,
+        change: impl FnOnce(&mut library::Library) -> Result<(), LibraryError>,
+    ) -> Result<(), Problem> {
+        let _changing = lock(&self.changing_words);
+        self.shelf.note(change).map_err(|error| Problem::from(&error))?;
+        let before = OwnWords::default();
+        before.set(self.own_words.list().to_vec());
+        self.own_words.set(spoken(self.shelf.look(|library| library.own_words())?));
+        let words = self.own_words()?;
+        // Whatever is heard now or is ready to be heard, and has such a word in it.
+        let now = self.own_words.clone();
+        self.player.say_anew(move |text| before.manner(text) != now.manner(text));
+        self.savings.say_anew();
+        (self.tell)(Event::OwnWords(words));
+        Ok(())
+    }
+
+    /// What of these words decides how a text is said now.
+    pub fn manner(&self, text: &str) -> String {
+        self.own_words.manner(text)
+    }
+
+    /// Says something as it is spelled there, in the voice that is chosen: to hear whether it is
+    /// right before it is kept. What is being read pauses, as for a voice's sample, and it is told
+    /// as one, by what is said.
+    pub fn hear_spelled(&self, said: &str) -> Result<(), Problem> {
+        // The word itself is not what is tried here: any will do.
+        let own = speech::OwnWord::new("word", said)?;
+        let engine = self.engine_now().ok_or_else(|| Problem::other("the voices are not ready"))?;
+        let spoken = engine.speak_spelled(&own.said, &self.voice()).map_err(Problem::other)?;
+        if spoken.samples.is_empty() {
+            return Err(speech::NotAWord::NoSpelling.into());
+        }
+        let sound = Sound { samples: spoken.samples, sample_rate: spoken.sample_rate };
+        self.player.sample(said.to_string(), sound).map_err(|problem| (&problem).into())
     }
 
     pub fn library(&self) -> Result<Library, Problem> {
@@ -532,6 +610,11 @@ impl Session {
         self.reader.keep_place();
         self.savings.close();
     }
+}
+
+/// The words as the engine takes them.
+fn spoken(words: Vec<library::OwnWord>) -> Vec<speech::OwnWord> {
+    words.into_iter().map(|own| speech::OwnWord { word: own.word, said: own.said }).collect()
 }
 
 /// Whatever comes from a page is made part of a file's name only when it is a voice's id.

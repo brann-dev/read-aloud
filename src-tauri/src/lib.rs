@@ -33,7 +33,7 @@ use tauri_plugin_dialog::DialogExt as _;
 
 use check::PageSeen;
 use contract::{
-    Document, Entry, Event, Library, Place, Playback, Problem, Reading, Saving, SavingPlan, Setup,
+    Document, Entry, Event, Library, OwnWord, Place, Playback, Problem, Reading, Saving, SavingPlan, Setup,
     SleepChoice, SleepTimer, Tell, Voice,
 };
 use phones::{PhoneId, Phones, Screen};
@@ -90,6 +90,32 @@ fn speed(session: Held<'_>) -> Speed {
 #[tauri::command]
 fn set_speed(session: Held<'_>, speed: f64) -> Result<(), Problem> {
     session.set_speed(speed)
+}
+
+#[tauri::command(async)]
+fn own_words(session: Held<'_>) -> Result<Vec<OwnWord>, Problem> {
+    session.own_words()
+}
+
+#[tauri::command(async)]
+fn set_own_word(
+    session: Held<'_>,
+    word: String,
+    said: String,
+    before: Option<String>,
+) -> Result<(), Problem> {
+    session.set_own_word(&word, &said, before.as_deref())
+}
+
+#[tauri::command(async)]
+fn forget_own_word(session: Held<'_>, word: String) -> Result<(), Problem> {
+    session.forget_own_word(&word)
+}
+
+/// `async`, since it returns when the word sounds.
+#[tauri::command(async)]
+fn hear_spelled(session: Held<'_>, said: String) -> Result<(), Problem> {
+    session.hear_spelled(&said)
 }
 
 // What reads or writes the library is `async`: on a thread of its own and not the window's,
@@ -402,6 +428,10 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         stop_sample,
         speed,
         set_speed,
+        own_words,
+        set_own_word,
+        forget_own_word,
+        hear_spelled,
         library,
         add_text,
         add_story,
@@ -466,6 +496,7 @@ pub fn run() -> Result<(), tauri::Error> {
                     Event::Phones(phones) => handle.emit("phones", phones),
                     Event::Savings(savings) => handle.emit("savings", savings),
                     Event::Updates(updates) => handle.emit("updates", updates),
+                    Event::OwnWords(words) => handle.emit("own-words", words),
                     Event::Heard(_) => Ok(()),
                 };
             });
