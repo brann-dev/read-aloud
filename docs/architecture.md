@@ -11,6 +11,7 @@ crates/player         playing: sentences ahead, sound out, pause, jump, change o
 crates/core           text into sentences, the speech engine, word times, voice download, kept speech
 crates/library        what was added to listen to, and the place in it (SQLite)
 crates/g2p-fallback   pronunciations for words no dictionary has
+crates/word-times     when each word is said, found in the sound, for engines that do not tell
 crates/ingest         files and web pages in, chapters of plain paragraphs out
 crates/export         chapters of sound in, MP3 files out
 crates/cli            `readaloud`: the core and the player without a window
@@ -39,9 +40,34 @@ others, and `src-tauri` brings them together; the screens know only `Backend`
    peaks that would go over full scale are held down.
 4. **Ahead of the listener.** `core::narrate::Narration` speaks sentences on a thread of
    its own and stays three ahead, and half a minute of sound. `player::Player` keeps what is
-   being heard and what comes next in the sound output, so they join without a gap, and
+   being heard and what comes next in the sound output, so they join without a break, and
    reports which sentence is heard and its word times.
 5. **The window** marks the sentence and moves the word by its own clock between reports.
+
+**The gap between two sentences says what comes** (`core::pauses`), from the end of one sentence's sound
+to the start of the next one's, at normal speed:
+
+| The next sentence | Gap |
+| --- | --- |
+| is in the same paragraph | 0.45 s |
+| begins a new paragraph | 0.9 s |
+| begins the first paragraph under a heading | 1.1 s |
+| begins a heading, or a new chapter with a heading or without | 1.6 s |
+
+- **It is no part of a sentence and nothing of an engine's.** Every engine leaves 0.1 s of quiet before what
+  it says and 0.3 s after. The rest is added behind the sentence by whoever puts sentences in a row. So a
+  sentence is spoken and kept once, whatever comes after it.
+- **It is decided in one place.** `src-tauri/src/opened.rs` cuts a document into its sentences, all chapters
+  at once, and asks for the gaps. The player (`Line::pause_after_ms`), a phone's pieces and saved files take
+  them from there. A test (`src-tauri/src/gaps.rs`) looks for them in the sound of all three.
+- **It counts as the end of the sentence before it**, in every time that is shown or kept: how long a
+  sentence is, the time left, the sleep timer. No word's time moves. A pause in it goes on with the rest of
+  it, a jump does not wait for it, and another voice or speed says the sentence before it again.
+- **At another speed** it is as much shorter or longer as the voice is.
+- **What is a heading** the document says itself: `#` in Markdown, `h1` to `h6` in a web page or an e-book,
+  Word's styles, and in a PDF what `ingest` takes for one by its letters. A text file has only the lines that
+  name a chapter ("CHAPTER I."), and pasted text has none. Where an e-book has a chapter's name as any other
+  paragraph, its table of contents tells. A name that is only there is not spoken.
 
 **The first sound comes soon, however long the sentence.** A sentence is made whole wherever
 there is time for that, and is then sample for sample what `SpeechEngine::speak` gives. Where
@@ -77,12 +103,13 @@ the reading pauses there. In the last minute the output is turned down a little 
 look, by 30 dB in all. The end of a chapter comes without that: nobody knows beforehand when
 its last minute begins.
 
-`SpeechEngine` (`core::speech`) is the trait a second engine would implement. Nothing
-above it names Kokoro except the list of what can speak, `core::levels`.
+`SpeechEngine` (`core::speech`) is the trait that every engine implements. There are two, Kokoro and
+[Phonon](#the-second-engine). Nothing above them names either except the list of what can speak,
+`core::levels`.
 
 **Who speaks first.** One sentence is spoken at a time, whatever speaks: there can be a second engine
-open, for a document that is saved in another quality, and both take their turn at ONNX Runtime
-(`OnnxRuntime::turn`). `core::turns` puts two
+open, for a document that is saved in another set of voices, and both take their turn at the processor
+(`runtime::turn`), whatever they run on. `core::turns` puts two
 others in front of it: `First`, which the player and the phones have, and `Patient`, for what is
 saved as files. A patient sentence begins only when nothing has been wanted by the others for a
 tenth of a second. One that has begun is given up in the middle, and spoken again later, when
@@ -91,6 +118,44 @@ that nothing is heard until the next sentence is there (`Status::Preparing`): ON
 between two steps when it is asked to (`speech::Stop`). An engine in front of another (`First`,
 `Patient`, `kept::Keeping`) has to pass on every method of the trait, one with a default of its own
 too.
+
+## The second engine
+
+`speech::phonon` is Phonon 31M English, in the runtime that its makers wrote for it, the crate `ptts`, in
+plain Rust. It is handed text and no sounds, speaks frame by frame, and tells nothing about what it did.
+
+- **What it is handed.** The same phonemizer as Kokoro's reads the sentence, and `kokoro/written_out.rs`
+  writes it out in words from that: figures, dates, prices and short forms as they are said here; the
+  person's own words by the letters they were spelled with; and some words that are said two ways in other
+  letters ("She red the letter"), since Phonon chooses wrong for one in three of them
+  (`kokoro/respelled.rs`). `corrections.txt` is in sounds, which it cannot be given: the names there that it
+  says wrong are written in other letters where some were found that it says right ("Neev" for Niamh). Last,
+  quotation marks and the like get the form that it was taught with (`ptts::preprocess`), and a dash becomes a
+  comma, which it would otherwise read over.
+- **How it runs** (`phonon/model.rs`). Of `ptts` the single steps are used, and not its interface that
+  speaks a whole text on threads of its own: so a sentence can be left off between two frames (80 ms of
+  speech), nothing is made that was not asked for, and it takes its turn. The weights are read from the
+  file of 8-bit numbers and worked with as 32-bit ones: `ptts` decides when it is *compiled* whether the
+  processor has AVX, and an app for every computer would get the slow way for 8 bits; for 32 it looks while
+  it runs. A sentence sounds the same every time: the chance in it is always the same one. One that does
+  not come to an end is begun again with another, twice at most.
+- **Threads and memory.** `ptts` puts the number of its threads into the environment, which is only safe while
+  the program has one thread: `phonon::use_threads` is the first thing that `main` does. And it would keep a
+  second copy of the weights for every thread that has spoken, for as long as that thread is there, also when
+  the engine is closed. That is switched off (`packed_cache::set_budget_mb(0)`).
+- **For somebody who waits** a sentence is handed over up to the last word that is certain to be over
+  (`WordTimes::so_far`). It is one sound all the same: there is no cut in the voice, as Kokoro's pieces
+  have, and if the rest is late, it stops between two words.
+- **Speed** is made of the finished sound (`speech/stretch.rs`, WSOLA): pieces of 24 ms laid closer
+  together where the waves meet. Phonon's own setting for the pace gets to 1.2 times at best. Twice as fast
+  is twice the work for each second that is heard, which `SpeechEngine::work_at` says, so that the pace
+  that the app goes by is always that of normal speed.
+- **When each word is said** is found in the sound by `crates/word-times`, which knows no engine: it takes
+  samples and the words' sounds, and gives times. A network of 75 thousand numbers says how well each sound
+  of English fits each hundredth of a second, and of all ways to lay the words along the sentence the one
+  that fits best is taken. It was taught with speech by Kokoro, which tells the time of every sound. The next engine
+  that does not tell can use it as it is. How exact it is, and what else was tried:
+  [results/word-times.md](results/word-times.md).
 
 ## How a word is said
 
@@ -106,8 +171,9 @@ In `crates/core/src/speech/kokoro/`, in this order; what comes later wins:
   more) go by rules for each word, over the kinds of word that the tagger finds. No model.
 - **The person's own words** (`speech::own_words`), a word and how it sounds in plain spelling
   ("SUR-sha"). `spelled.rs` turns that into sounds: parts that are words are said as words, others
-  by their letters, and capitals are the loud part. A word in small letters counts however it is
-  written, one with a capital only where the text has one: "Bill" is not every bill.
+  by their letters, and capitals are the loud part. Phonon gets it as one word in small letters. A word in
+  small letters counts however it is written, one with a capital only where the text has one: "Bill" is not
+  every bill.
 
 How often it is right: [results/pronunciation.md](results/pronunciation.md).
 
@@ -127,17 +193,37 @@ fetches it anew; the list itself it neither gets nor changes.
   fingerprint, in the record of a saved chapter: a new word costs only the sentences and chapters
   it is in.
 
-Both hold for every level of voice quality (below): each has the number in its engine's id, and each is
-opened with the person's list (`levels::Given`).
+Both hold for every set of voices (below): each has the number in its engine's id, and each is
+opened with the person's list (`levels::Given`). Phonon's id has a second number, `MANNER`, for what is done
+to a text after the rules, with a test of its own that notices when it was forgotten.
 
-## Levels of voice quality
+**What holds with Phonon's voices** (Storyteller), of what was measured
+([results/pronunciation.md](results/pronunciation.md)):
+
+| | |
+| --- | --- |
+| Numbers, dates, prices, short forms | As with Kokoro: they are handed over in the same words. |
+| The person's own words, and "Hear it" | Said as they were spelled, as Phonon reads that spelling. Which part is the loud one is not told: capitals would be read as letters. |
+| Words that are said two ways | By the same rules, for the 31 of them for which other letters were found that Phonon reads right, "read" among them. For the others Phonon goes by its own lights, and is right about most. |
+| Names and words in `corrections.txt` | For 80 of them, which it is given in other letters (`kokoro/respelled.txt`). The others Phonon says by its own lights. |
+| The other accent | A British voice speaks British by itself. |
+
+## Sets of voices
 
 `core::levels` is the list of what can speak, in the order it is offered: **Standard**, which every
-install has, and **Better**, the same Kokoro voices with all 32 bits of their weights. A `Level` has the
+install has; **Storyteller**, Phonon with twelve voices of its own; and **Standard in full detail** (its id
+is `better`), the same Kokoro voices with all 32 bits of their weights. On the screen they are sets of
+voices; in the code they are called levels, and what has to do with them quality, from the time when each was
+a better copy of the last. A `Level` has the
 files that it needs, the voices it has, whether it tells the times of words, what it costs beside
 Standard, and how to open it. The rest of the app goes by that and names no engine.
 `src-tauri/src/quality.rs` knows which of them are on this computer, and fetches and removes them;
 `session/choosing.rs` has another one speak. The flow is in [ux/flows.md](ux/flows.md), section 7.
+
+- **Who reads** (`levels::voice_for`). The settings have the voices that were chosen, the last one first. In
+  each level the last of those that it has reads, and where there is none, one of the same kind and accent as
+  the voice that was chosen last. A phone keeps such a list of its own and asks the computer by it who reads
+  (the command `voice`); pieces that it asks for in a voice of another level are made in the one like it.
 
 - **Changing over.** What was in use speaks until the other engine is open. Then the player is given
   that one, and says the sentence it is at once more, as it does for another voice. For a second or
@@ -158,7 +244,7 @@ Standard, and how to open it. The rest of the app goes by that and names no engi
   piece it plays end and goes on with the new ones, which are cut in the same places and have other
   names: a browser keeps a sound by its name, and its times would not fit.
 - **The samples** are recordings that come with the app, for every level: `ID.wav` for Standard,
-  `LEVEL-ID.wav` for the others. The one of the level in use is played, in Settings that of either.
+  `LEVEL-ID.wav` for the others. The one of the level in use is played, in Settings that of any.
 
 **Whether this computer keeps up** goes by the share that the work takes of the time that is listened
 to. `core::turns` keeps it for every engine that has spoken since the start, with all that the computer
@@ -170,22 +256,24 @@ twelve seconds spoken to nobody, when nobody waits for anything.
 How good the estimate is: [results/speech-engines.md](results/speech-engines.md).
 
 **When it does not** (`quality/waits.rs`): two waits within five minutes that nobody asked for, with a
-level that has no time to spare, and another one here that would keep up. Then the window is told which.
+level that has no time to spare, and another one here that asks less and would keep up. Then the window is
+told which: one with the same voices before one with others.
 
 **To add a level**, from another engine too:
 
 1. An entry in `levels::all()`: an id that stays, its files with their SHA-256, its voices, its cost
    beside Standard (measured), what a second of it costs at twice the speed, and an `Opener`. An engine
-   that does not run on ONNX Runtime has to take its turn with the others by itself, and any engine has
-   to say the person's own words their way: it is given the list, and tells of it in `manner`.
+   has to take its turn with the others (`runtime::turn`), and to say the person's own words their way: it
+   is given the list, and tells of it in `manner`. One that is handed text gets it from
+   `Phonemizer::write`, with the sounds that `word-times` finds the words by, and one that knows one pace
+   only has `Stretch`.
 2. Its name and its one line in `src/words.ts` and its id in `LEVELS` (`src/backend/types.ts`): the type
    check asks for the first, a Rust test for the second.
 3. Its samples (`scripts/make-samples.mjs`), and the licence of its files in
    [dependencies.md](dependencies.md) and `scripts/notices.mjs`.
 
-With other voices than Standard's, its first one speaks until one of them is chosen, and the voice that was
-chosen before is there again on the way back. What such a level still needs is in
-[open-items.md](open-items.md), item 61.
+Voices have ids that no other level has, but for one that has the very same voices. What a level still
+needs that asks for a graphics card is in [open-items.md](open-items.md), items 5 and 61.
 
 ## The voices that ask for a graphics card
 
@@ -228,7 +316,8 @@ chapters, each a plain text with a blank line between paragraphs, and the number
 paragraphs that are headings; how a text is cut into sentences is not kept. The listener's
 place is kept as chapter, sentence and the byte where that sentence starts, and on opening
 the sentence that has that byte in it wins, so that a later version may cut sentences
-otherwise.
+otherwise. Beside each chapter stands a guess at how long it takes to say, with its gaps. It is made
+anew when the document is opened, since a later version may guess otherwise too.
 
 - **Reading runs through the chapters.** The player is given the sentences of the whole
   document as one list (`src-tauri/src/opened.rs` counts from the one to the other), so the
@@ -371,8 +460,9 @@ chapter marks inside one file do not.
 one thread saves one document after another, in the order they were asked for.
 
 - **The voice and its quality** are those that were chosen when it was asked for, and stay that. **The speed** is
-  always normal: a player of files has a speed of its own. The silences between paragraphs and
-  chapters are those of the player.
+  always normal: a player of files has a speed of its own. The gaps between sentences are those of the
+  player, and the one before a new chapter is at the end of the file before it. Files that were made when
+  the gaps were others are not made again.
 - **A chapter without a word in it** does not become a file, and a sentence that cannot be spoken is
   left out. Three in a row end it, as they end the reading.
 - **What is remembered** is in the library's table `saving`, one row for each document: the title it
@@ -458,7 +548,7 @@ has its size and SHA-256 in the source, a download resumes where it stopped, and
 that does not match is thrown away. ONNX Runtime itself comes inside the installer
 (`scripts/fetch-onnxruntime.mjs` fetches Microsoft's build, checked the same way).
 
-The voices' **samples** come inside the installer too, as twelve WAV files for each level of voice quality
+The voices' **samples** come inside the installer too, as twelve WAV files for each set
 that `scripts/make-samples.mjs` made with the same engines and brought to one loudness. They need
 neither the download nor the engine, and are played through the player's own output: a sample
 pauses the reading, and playing stops the sample.

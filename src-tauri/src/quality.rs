@@ -1,4 +1,4 @@
-//! The levels of voice quality on this computer: which of them are here, which one speaks, how
+//! The levels, on the screen the sets of voices, on this computer: which of them are here, which one speaks, how
 //! well this computer keeps up with each, and getting and removing them.
 //!
 //! What a level is, `readaloud_core::levels` says. Whatever has to happen in the rest of the app when
@@ -27,6 +27,8 @@ use waits::Waits;
 
 /// So long at most until an engine is closed that nobody wants any more.
 const LEAVES_OFF: Duration = Duration::from_secs(10);
+/// And so long after that until it has been taken apart: an engine is some hundred megabytes.
+const TAKEN_APART: Duration = Duration::from_millis(500);
 
 pub struct Quality {
     levels: Vec<Level>,
@@ -47,6 +49,8 @@ pub struct Quality {
 
 struct State {
     using: &'static str,
+    /// The voices that the person has chosen, the last one first.
+    chosen: Vec<String>,
     /// The one that is to speak as soon as it is here and open.
     next: Option<&'static str>,
     got: HashMap<&'static str, Got>,
@@ -64,10 +68,11 @@ enum Got {
 }
 
 impl Quality {
-    /// `chosen` speaks, if it is here, and otherwise the standard one.
+    /// The level `chosen` speaks, if it is here, and otherwise the standard one; in the last of the
+    /// `voices` that it has.
     pub fn start(
         levels: Vec<Level>,
-        chosen: &str,
+        (chosen, voices): (&str, Vec<String>),
         (files, library): (PathBuf, PathBuf),
         own_words: Arc<OwnWords>,
         turns: Arc<Turns>,
@@ -81,7 +86,8 @@ impl Quality {
         let got: HashMap<_, _> = levels.iter().map(|level| (level.id, got(level))).collect();
         let is_chosen = |level: &&Level| level.id == chosen && matches!(got.get(level.id), Some(Got::All));
         let using = levels.iter().find(is_chosen).map_or(STANDARD, |level| level.id);
-        let state = State { using, next: None, got, waits: Waits::default(), go_back_to: None };
+        let state =
+            State { using, chosen: voices, next: None, got, waits: Waits::default(), go_back_to: None };
         Self {
             levels,
             files,
@@ -118,6 +124,33 @@ impl Quality {
         self.level(using).unwrap_or_else(|_| self.standard())
     }
 
+    pub fn has_voice(&self, id: &str) -> bool {
+        self.levels.iter().flat_map(|level| &level.voices).any(|voice| voice.id == id)
+    }
+
+    /// The voice that reads in this level, or would.
+    pub fn voice_in(&self, level: &Level) -> String {
+        self.reads_in(level, &lock(&self.state))
+    }
+
+    fn reads_in(&self, level: &Level, state: &State) -> String {
+        let voice = levels::voice_for(&self.levels, level, &state.chosen);
+        voice.map_or_else(String::new, |voice| voice.id.clone())
+    }
+
+    /// The voice that reads in the level that speaks to somebody who has chosen these, the last one first.
+    pub fn voice_among(&self, chosen: &[String]) -> String {
+        let voice = levels::voice_for(&self.levels, self.using(), chosen);
+        voice.map_or_else(String::new, |voice| voice.id.clone())
+    }
+
+    /// The person has chosen another voice: these are all of them, the last one first.
+    pub fn chose(&self, voices: Vec<String>) {
+        let mut state = lock(&self.state);
+        state.chosen = voices;
+        self.say(&state);
+    }
+
     pub fn told(&self) -> contract::Quality {
         self.shown(&lock(&self.state))
     }
@@ -126,6 +159,8 @@ impl Quality {
         let shown = |level: &Level| contract::Level {
             id: level.id,
             bytes: level.bytes(),
+            voices: level.voices.iter().map(contract::Voice::from).collect(),
+            voice: self.reads_in(level, state),
             marks_words: level.tells_words,
             keeps_up: self.share(level.id).map(|share| share.fit(level.cost).into()),
             state: match state.got.get(level.id) {
@@ -204,6 +239,8 @@ impl Quality {
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }
+            // Nobody has it now, but whoever had it last may still be at taking it apart.
+            std::thread::sleep(TAKEN_APART);
             memory::give_back();
         });
     }
@@ -375,18 +412,29 @@ impl Quality {
         self.say(&state);
     }
 
-    /// The best of those that ask less of the computer. None when the one that speaks has time to
+    /// Another one that this computer keeps up with, of those that ask less of it: with the same voices if
+    /// there is such a one, and else the first in the list. None when the one that speaks has time to
     /// spare: then something else has held it up.
     fn one_that_keeps_up(&self, state: &State) -> Option<&'static str> {
-        let fit = |level: &Level| Some(self.share(level.id)?.fit(level.cost).normal);
-        let using = self.levels.iter().position(|level| level.id == state.using)?;
-        if fit(&self.levels[using])? == Keeps::Well {
+        let share = |level: &Level| self.share(level.id);
+        let using = self.level(state.using).ok()?;
+        let of_time = share(using)?;
+        if of_time.fit(using.cost).normal == Keeps::Well {
             return None;
         }
-        let is_here = |level: &&Level| matches!(state.got.get(level.id), Some(Got::All));
-        // What comes later in the list asks more.
-        (self.levels[..using].iter().rev().filter(is_here))
-            .find(|level| fit(level).is_some_and(|keeps| keeps > Keeps::Not))
-            .map(|level| level.id)
+        let would_do = |level: &&Level| {
+            matches!(state.got.get(level.id), Some(Got::All))
+                && share(level).is_some_and(|share| {
+                    share.of_time < of_time.of_time && share.fit(level.cost).normal > Keeps::Not
+                })
+        };
+        let ones: Vec<&Level> = self.levels.iter().filter(would_do).collect();
+        let alike = ones.iter().find(|level| level.voices == using.voices);
+        alike.or(ones.first()).map(|level| level.id)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn way_back(&self) -> Option<&'static str> {
+        self.one_that_keeps_up(&lock(&self.state))
     }
 }

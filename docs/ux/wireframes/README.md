@@ -11,9 +11,9 @@ every state, light and dark), with screenshots in `shots/` at 1280Ã—800 and 390Ã
 | [tape-deck](tape-deck/) | Paper above, a black deck below with one yellow key that is always in the same place. The sentence being spoken is large. | One obvious thing to press; readable from across a table; identical on phone and desktop. | Following along and skimming: the whole text is one press away, not in view. Covers show five or six items. |
 | [desk](desk/) | Library at the side, the page in the middle, the player along the foot. | Doing two things at once; a long library; the layout is learned once. | Shows the most at once; "open" and "playing" can be two different documents. |
 
-Saving as MP3, how words are said and choosing a voice quality came after the choice and are drawn in
+Saving as MP3, how words are said and the sets of voices came after the choice and are drawn in
 desk only ([desk/save.html](desk/save.html), [desk/words.html](desk/words.html),
-[desk/quality.html](desk/quality.html)).
+[desk/sets.html](desk/sets.html)).
 
 ## Which one the app is built in
 

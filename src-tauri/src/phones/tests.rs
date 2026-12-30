@@ -782,6 +782,30 @@ fn when_another_quality_is_chosen_at_the_computer_the_pieces_have_other_names_an
 }
 
 #[test]
+fn with_another_set_of_voices_a_phone_goes_on_in_the_one_that_was_chosen_there_or_one_like_it() {
+    let folder = Folder::new("phones-voices");
+    let house = house_with(&folder, quality::desk_with_others(&folder, |_| {}).stage);
+    house.phones.turn(true).unwrap();
+    let phone = house.phone();
+    let id = add_text(&house, &long(8));
+    let voice = |chosen: Value| phone.told("voice", json!({"chosen": chosen}));
+    let pieces = |voice: &str| phone.told("pieces", json!({"id": id, "voice": voice, "speed": 1}));
+    assert_eq!(phone.told("voice", json!({})), "af_heart", "as at the computer");
+    assert_eq!(voice(json!(["o_bella", "bf_emma"])), "bf_emma");
+
+    house.stage.session.choose_quality("others").unwrap();
+    house.stage.wait("the others", |stage| stage.session.quality().using == "others");
+    assert_eq!(voice(json!(["bm_lewis"])), "o_george");
+    assert_eq!(voice(json!(["bm_lewis", "o_bella"])), "o_bella");
+    assert_eq!(voice(json!(["../x"])), "o_bella", "as if nothing had been chosen");
+    // A phone that has not heard of it yet asks for a voice of the set that was in use.
+    assert_eq!(pieces("bm_lewis"), pieces("o_george"));
+    assert_ne!(pieces("o_george"), pieces("o_bella"));
+    let refused = phone.ask("pieces", json!({"id": id, "voice": "../x", "speed": 1}));
+    assert_eq!(refused.status, 422);
+}
+
+#[test]
 fn where_the_phone_has_come_to_is_where_the_computer_carries_on() {
     let folder = Folder::new("phones-place");
     let house = house(&folder);

@@ -7,13 +7,17 @@
 mod corrections;
 mod fallback;
 mod pace;
-mod phonemes;
+pub(crate) mod phonemes;
 mod prepared;
+mod respelled;
 mod short;
 mod spelled;
 mod timing;
 mod two_ways;
 mod voices;
+mod written_out;
+
+pub(crate) use spelled::plainly as spelled_plainly;
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -28,16 +32,16 @@ use ort::value::Tensor;
 use self::pace::Pace;
 use self::phonemes::{BreakKind, Phonemized, Phonemizer, Room};
 use self::voices::{STYLE_WIDTH, VoicePack};
-use crate::runtime::OnnxRuntime;
+use crate::runtime::{self, OnnxRuntime};
 use crate::speech::{
     Accent, OwnWord, OwnWords, Piece, Speaker, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance,
     Voice, WordTiming, speak_unless_stopped,
 };
 
-/// The silence kept around a sentence. Two sentences in a row are then 0.4 s apart. These are
-/// at normal speed.
-const SILENCE_BEFORE_MS: u32 = 100;
-const SILENCE_AFTER_MS: u32 = 300;
+/// The silence kept around a sentence, at normal speed. What more there is between two is not the
+/// engine's to say.
+const SILENCE_BEFORE_MS: u32 = crate::pauses::BEFORE_MS;
+const SILENCE_AFTER_MS: u32 = crate::pauses::AFTER_MS;
 /// The silence where a sentence was cut at a comma or the like: as long as Kokoro itself is
 /// quiet there in a sentence that is not cut (docs/results/speech-engines.md).
 const SILENCE_AT_PAUSE_MS: u32 = 400;
@@ -49,7 +53,7 @@ const SAMPLE_RATE: u32 = 24_000;
 /// Another number whenever a text is turned into other sounds than before, by a rule or by a word in
 /// `corrections.txt`. It is part of the engine's id: speech that is kept, and files that were saved,
 /// are not taken for what would be spoken now. A test in `two_ways` notices when it is forgotten.
-const READING: u32 = 2;
+pub(crate) const READING: u32 = 2;
 
 /// The English voices of Kokoro v1.0 that the app offers, best first by their maker's own
 /// grades. A voice is offered when its file is in the voices folder.
@@ -130,13 +134,22 @@ impl Sounds {
 
 pub struct Kokoro {
     id: String,
-    runtime: &'static OnnxRuntime,
     session: Mutex<Session>,
     phonemizer: Mutex<Phonemizer>,
     voices: Vec<Voice>,
     packs: HashMap<String, VoicePack>,
     pace: Mutex<Pace>,
     own: Arc<OwnWords>,
+}
+
+/// A sentence with the time of each of its sounds ([`Kokoro::speak_with_sounds`]).
+pub struct WithSounds {
+    /// Its own words are left empty.
+    pub utterance: Utterance,
+    /// Each with its start and end, in milliseconds.
+    pub sounds: Vec<(char, (u32, u32))>,
+    /// Their places in the text, and which of the sounds are theirs.
+    pub words: Vec<(Range<usize>, Range<usize>)>,
 }
 
 /// Said to nobody when the voices are opened, to find out how fast this computer is before
@@ -181,7 +194,6 @@ impl Kokoro {
 
         let kokoro = Self {
             id: id(&files.model),
-            runtime,
             session: Mutex::new(session),
             phonemizer: Mutex::new(Phonemizer::new(fallbacks.american, fallbacks.british)?),
             voices,
@@ -197,6 +209,45 @@ impl Kokoro {
     #[must_use]
     pub fn with_own_words(self, own: Arc<OwnWords>) -> Self {
         Self { own, ..self }
+    }
+
+    /// Speaks a sentence and tells when each of its sounds is said, for whoever teaches or measures
+    /// what finds words in speech (`crates/word-times`). A sound is one of the letters that
+    /// [`Sounds`] writes, a mark or a space; the words are ranges of the sounds.
+    pub fn speak_with_sounds(
+        &self,
+        text: &str,
+        voice: &str,
+        speed: Speed,
+    ) -> Result<WithSounds, SpeechError> {
+        let sounds = |phonemizer: &Phonemizer, accent: Accent| phonemizer.phonemize(text, accent, &[]);
+        let sentence = self.sentence(voice, speed, sounds)?;
+        let tokens = &sentence.sounds.tokens;
+        let (samples, durations) =
+            self.run(tokens, sentence.pack.style(tokens.len()), speed, &Stop::default())?;
+        let each: Vec<Range<usize>> = (0..tokens.len()).map(|at| at..at + 1).collect();
+        let times = timing::word_times(&durations, samples.len(), SAMPLE_RATE, &each);
+        let timed = |(text, (start_ms, end_ms))| WordTiming { text, start_ms, end_ms };
+        let mut utterance = Utterance {
+            samples,
+            sample_rate: SAMPLE_RATE,
+            words: each.into_iter().zip(times).map(timed).collect(),
+            skipped: Vec::new(),
+        };
+        utterance.trim_silence(speed.shorten(SILENCE_BEFORE_MS), speed.shorten(SILENCE_AFTER_MS));
+        utterance.louder(sentence.gain);
+        let written = self.phonemizer.lock().map_err(|_| poisoned())?.written(tokens);
+        let times = std::mem::take(&mut utterance.words).into_iter();
+        Ok(WithSounds {
+            sounds: written.chars().zip(times.map(|time| (time.start_ms, time.end_ms))).collect(),
+            words: sentence
+                .sounds
+                .words
+                .iter()
+                .map(|word| (word.text.clone(), word.tokens.clone()))
+                .collect(),
+            utterance,
+        })
     }
 
     /// The audio, and how many frames of it each token has, the padding token at each end
@@ -228,7 +279,7 @@ impl Kokoro {
 
         // Whoever has waited here for another sentence may not be wanted any more: `stop` is
         // looked at after that.
-        let _turn = self.runtime.turn();
+        let _turn = runtime::turn();
         let mut session = self.session.lock().map_err(|_| poisoned())?;
         let started = Instant::now();
         let outputs = match stop.during(interrupt, || session.run_with_options(inputs, &options)) {

@@ -3,11 +3,11 @@ use std::fs::File;
 use readaloud_core::speech::{
     Piece, Speaking, SpeechEngine, SpeechError, Speed, Utterance, Voice, speak_unless_stopped,
 };
-use readaloud_library::{Arrival, Chapter, Contents, Kind};
+use readaloud_library::{Arrival, Contents, Kind};
 
 use super::*;
 use crate::contract::{Playback, ProblemKind, SavingState as Told};
-use crate::testing::{Folder, Stage, stage_without_voices};
+use crate::testing::{self, Folder, Stage, stage_without_voices};
 
 /// Speaks a sentence in a hundredth of a second for every letter, and notes who said what. It
 /// can be held at a sentence, and stays in the middle of it until it is let go or stopped.
@@ -156,14 +156,7 @@ fn desk(folder: &Folder) -> Desk {
 }
 
 fn contents(chapters: &[&str]) -> Contents {
-    let chapters = (chapters.iter())
-        .map(|text| Chapter {
-            title: None,
-            text: (*text).to_string(),
-            headings: Vec::new(),
-            estimated_ms: crate::opened::estimated_ms(text),
-        })
-        .collect();
+    let chapters = testing::chapters(chapters);
     Contents { chapters, author: Some("A. Writer".to_string()), ..Contents::default() }
 }
 
@@ -214,9 +207,9 @@ fn a_book_becomes_a_folder_with_a_file_for_each_chapter_and_the_window_is_told_h
     desk.until_saved(id);
     assert_eq!(desk.files("Book"), ["01 Chapter 1.mp3", "02 Chapter 2.mp3", "03 Chapter 3.mp3"]);
     assert_eq!(desk.speaker.sentences(), ["One.", "Two.", "Three.", "Four.", "Five."]);
-    // A hundredth of a second for a letter, and the silence before each new chapter.
+    // A hundredth of a second for a letter, and the silence before each new sentence and chapter.
     let Told::Finished { audio_ms } = desk.state(id) else { panic!("it is saved") };
-    assert_eq!(audio_ms, 10 * (4 + 4 + 6 + 5 + 5) + 2 * 1200);
+    assert_eq!(audio_ms, 10 * (4 + 4 + 6 + 5 + 5) + 2 * 50 + 2 * 1200);
     assert_eq!(desk.session.savings().path(id), Some(desk.music.join("Book")));
 
     let is_end = |event: &Event| matches!(event, Event::Savings(list) if matches!(list[0].state, Told::Finished { .. }));

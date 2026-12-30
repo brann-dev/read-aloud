@@ -1,11 +1,12 @@
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { useBackend } from "../backend/context";
 import { qualityQuery, setupQuery } from "../backend/live";
 import { toProblem } from "../backend/problem";
 import { useSamples } from "../backend/samples";
+import type { Samples } from "../backend/samples";
 import { LEVELS } from "../backend/types";
 import type { Level, LevelId, Quality, QualityChooser } from "../backend/types";
 import { useAnnounce, useAnnouncement } from "../ui/announcer";
@@ -16,7 +17,7 @@ import { words } from "../words";
 import { RemoveQuality } from "./RemoveQuality";
 import styles from "./VoiceQuality.module.css";
 
-/** How good the voices are: what there is, what suits this computer, and getting and removing it. */
+/** The sets of voices: what there is, what suits this computer, and getting and removing it. */
 export function VoiceQuality({ chooser }: { chooser: QualityChooser }) {
   const { data: quality } = useSuspenseQuery(qualityQuery(chooser));
   const { data: setup } = useSuspenseQuery(setupQuery(useBackend()));
@@ -37,7 +38,11 @@ function Choice({ chooser, quality }: { chooser: QualityChooser; quality: Qualit
   const { levels, using, next } = quality;
   const group = useId();
   const announce = useAnnounce();
-  const samples = useSamples((id) => chooser.sample(id as LevelId));
+  // The name of a voice's sample is that of its set and its own.
+  const samples = useSamples((name) => {
+    const [level, voice] = name.split("/");
+    return chooser.sample(level as LevelId, voice);
+  });
   const [removing, setRemoving] = useState<Level | null>(null);
   const choose = useMutation({ mutationFn: (id: LevelId) => chooser.choose(id) });
   const stop = useMutation({ mutationFn: (id: LevelId) => chooser.stop(id) });
@@ -49,10 +54,10 @@ function Choice({ chooser, quality }: { chooser: QualityChooser; quality: Qualit
   const refused = choose.error ?? stop.error ?? samples.error;
   return (
     <>
+      <p className={styles.later}>{words.quality.lede}</p>
       <div className={styles.levels} role="radiogroup" aria-label={words.quality.title}>
         {levels.map((level) => {
           const { id } = level;
-          const sounds = samples.sounding === id;
           return (
             <Row
               key={id}
@@ -60,8 +65,8 @@ function Choice({ chooser, quality }: { chooser: QualityChooser; quality: Qualit
               group={group}
               isChosen={id === chosen}
               isNext={id === next}
-              sounds={sounds}
-              onSample={() => (sounds ? samples.stop() : samples.play(id))}
+              isUsed={id === using}
+              samples={samples}
               onChoose={() => choose.mutate(id)}
               onStop={() => stop.mutate(id)}
               onRemove={() => setRemoving(level)}
@@ -113,31 +118,30 @@ type RowProps = {
   group: string;
   isChosen: boolean;
   isNext: boolean;
-  /** Its sample is being heard. */
-  sounds: boolean;
-  onSample: () => void;
+  /** It speaks now. */
+  isUsed: boolean;
+  samples: Samples;
   onChoose: () => void;
   onStop: () => void;
   onRemove: () => void;
 };
 
 function Row(props: RowProps) {
-  const { level, group, isChosen, isNext, sounds, onSample, onChoose, onStop, onRemove } = props;
-  const { id, bytes, marksWords, keepsUp } = level;
+  const { level, group, isChosen, isNext, isUsed, samples, onChoose, onStop, onRemove } = props;
+  const { id, bytes, voices, marksWords, keepsUp } = level;
+  const reader = voices.find(({ id }) => id === level.voice)?.name;
   const aboutId = useId();
   const { name, about } = words.quality.levels[id];
   const isPartlyHere = level.state === "stopped" && level.doneBytes > 0;
   return (
     <div className={styles.row}>
-      <button
+      <Sample
         className={styles.sample}
-        type="button"
-        data-sounds={sounds}
-        aria-label={sounds ? words.quality.stopSample(id) : words.quality.sample(id)}
-        onClick={onSample}
-      >
-        {sounds ? <PlayingMark /> : <Icon name="play" />}
-      </button>
+        samples={samples}
+        name={id}
+        play={words.quality.sample(id)}
+        stop={words.quality.stopSample(id)}
+      />
       <div className={styles.what}>
         <label>
           <input
@@ -161,7 +165,12 @@ function Row(props: RowProps) {
             {keepsUp === null ? words.quality.finding : words.quality.keepsUp(keepsUp)}
             {!marksWords && ` ${words.quality.noMarks}`}
           </p>
+          {isUsed && reader !== undefined && (
+            <p className={styles.fit}>{words.quality.reads(reader)}</p>
+          )}
         </div>
+        {/* Those of the set in use are in the list above. */}
+        {!isUsed && <ItsVoices level={level} samples={samples} />}
         <Progress level={level} isNext={isNext} />
         {id !== LEVELS[0] && (
           <div className={styles.actions}>
@@ -182,6 +191,57 @@ function Row(props: RowProps) {
         {level.state === "fetching" && <Rule id={id} share={level.doneBytes / bytes} />}
       </div>
     </div>
+  );
+}
+
+/** Every voice of a set that is not in use, to be heard: also before it is here. */
+function ItsVoices({ level: { id, voices }, samples }: { level: Level; samples: Samples }) {
+  return (
+    <details className={styles.its}>
+      <summary>{words.quality.hearIts(voices.length)}</summary>
+      <ul>
+        {voices.map((voice) => (
+          <li key={voice.id}>
+            <Sample
+              className={styles.voice}
+              samples={samples}
+              name={`${id}/${voice.id}`}
+              play={words.quality.sampleOf(voice.name, id)}
+              stop={words.quality.stopSampleOf(voice.name, id)}
+            >
+              <span>{voice.name}</span>
+            </Sample>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+type SampleProps = {
+  className: string | undefined;
+  samples: Samples;
+  /** What its recording is known by. */
+  name: string;
+  /** What pressing it does, while the recording is not heard and while it is. */
+  play: string;
+  stop: string;
+  children?: ReactNode;
+};
+
+function Sample({ className, samples, name, play, stop, children }: SampleProps) {
+  const sounds = samples.sounding === name;
+  return (
+    <button
+      className={className}
+      type="button"
+      data-sounds={sounds}
+      aria-label={sounds ? stop : play}
+      onClick={() => (sounds ? samples.stop() : samples.play(name))}
+    >
+      {sounds ? <PlayingMark /> : <Icon name="play" />}
+      {children}
+    </button>
   );
 }
 

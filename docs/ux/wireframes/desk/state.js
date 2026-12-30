@@ -19,6 +19,9 @@
   }
   if (scroller?.querySelector(".the-end")) scroller.scrollTop = scroller.scrollHeight;
 
+  // What a state is about, where that is further down the page.
+  document.querySelector("[data-see]")?.scrollIntoView({ block: "center" });
+
   document.querySelector("[data-focus]")?.focus({ preventScroll: true });
 
   // Buttons that lead to another state, so that the flows can be clicked through.

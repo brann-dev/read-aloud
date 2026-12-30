@@ -6,6 +6,8 @@
 
 mod check;
 mod contract;
+#[cfg(test)]
+mod gaps;
 mod intake;
 mod memory;
 mod opened;
@@ -26,8 +28,9 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
+use readaloud_core::levels::sensible_threads;
 use readaloud_core::runtime::OnnxRuntime;
-use readaloud_core::speech::Speed;
+use readaloud_core::speech::{Speed, phonon};
 use readaloud_library::{Device, DocumentId};
 use tauri::ipc::{Invoke, Request};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, State, WebviewWindow};
@@ -314,6 +317,11 @@ fn sample_quality(session: Held<'_>, id: String) -> Result<(), Problem> {
 }
 
 #[tauri::command(async)]
+fn sample_voice_of(session: Held<'_>, id: String, voice: String) -> Result<(), Problem> {
+    session.sample_voice_of(&id, &voice)
+}
+
+#[tauri::command(async)]
 fn try_quality(session: Held<'_>) {
     session.try_quality();
 }
@@ -507,6 +515,7 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         stop_quality,
         remove_quality,
         sample_quality,
+        sample_voice_of,
         try_quality,
         stay_with_quality,
         licences
@@ -514,6 +523,8 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
 }
 
 pub fn run() -> Result<(), tauri::Error> {
+    // First of all, while there is no other thread.
+    phonon::use_threads(sensible_threads());
     let report = check::report_file(std::env::args_os());
     tauri::Builder::default()
         // Only this side opens its windows. The page is not let to: src-tauri/capabilities has no

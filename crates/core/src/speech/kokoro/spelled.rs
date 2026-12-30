@@ -11,6 +11,25 @@ use crate::speech::Accent;
 
 const VOWELS: &str = "AIOQWYaiuæɑɒɔəɛɜɪʊʌᵻ";
 
+/// The same for an engine that is handed text and reads that by its own lights: "SUR-sha" as "sursha".
+/// Capitals would be taken for letters that are said one by one, and most hyphens for the beginning of
+/// another word. Between two vowels one is needed: "ahnahees" is said in another way than "ah-nah-EES".
+/// Of 24 such spellings most were said best like this (docs/results/pronunciation.md).
+pub(crate) fn plainly(said: &str) -> String {
+    let small = said.to_lowercase();
+    let mut out = String::with_capacity(small.len());
+    for part in small.split('-').filter(|part| !part.is_empty()) {
+        let is_vowel = |sign: Option<char>| sign.is_some_and(|sign| "aeiouy".contains(sign));
+        // "ah", "ow", "my": what ends the vowel would begin the next part.
+        let ends_open = out.ends_with('y') || out.ends_with(['h', 'w']) && is_vowel(out.chars().rev().nth(1));
+        if ends_open && is_vowel(part.chars().next()) {
+            out.push('-');
+        }
+        out.push_str(part);
+    }
+    out
+}
+
 /// The sounds of what somebody typed. `guess` is asked for a part that is no word and has letters
 /// that can be read in more ways than one. `None` when there is nothing in it that can be said.
 pub(super) fn sounds(
@@ -268,6 +287,22 @@ mod tests {
             [(Accent::American, american), (Accent::British, british)]
                 .map(|(accent, lexicon)| sounds(said, accent, lexicon, &guess).unwrap_or_default())
         })
+    }
+
+    #[test]
+    fn for_an_engine_that_reads_it_is_written_as_one_word() {
+        for (said, written) in [
+            ("win", "win"),
+            ("SUR-sha", "sursha"),
+            ("nih-KOHL", "nihkohl"),
+            ("ess cue ell", "ess cue ell"),
+            ("ah-nah-EES", "ahnah-ees"),
+            ("her-MY-oh-nee", "hermy-ohnee"),
+            ("ee-an", "eean"),
+            ("-", ""),
+        ] {
+            assert_eq!(plainly(said), written);
+        }
     }
 
     #[test]

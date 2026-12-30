@@ -1,13 +1,15 @@
 //! A sentence in, audio and the time of every word out.
 //!
-//! [`SpeechEngine`] is all the rest of the program knows about a speech model. Kokoro is
-//! the one implementation so far ([`kokoro::Kokoro`]).
+//! [`SpeechEngine`] is all the rest of the program knows about a speech model. There are two:
+//! [`kokoro::Kokoro`] and [`phonon::Phonon`].
 
 pub mod kokoro;
 mod own_words;
+pub mod phonon;
 mod pieces;
 mod speed;
 mod stop;
+mod stretch;
 
 use std::ops::Range;
 
@@ -37,6 +39,9 @@ pub trait SpeechEngine: Send + Sync {
     /// Speaks one sentence. `voice` is a [`Voice::id`]. A text with nothing to say in it
     /// (only punctuation, say) gives an utterance with no samples, not an error.
     ///
+    /// Before and after what is said it is quiet for as long as [`crate::pauses`] has it, whatever
+    /// the model leaves there itself: [`Utterance::trim_silence`] sees to that.
+    ///
     /// At another speed than normal the voice speaks faster or slower and keeps its pitch,
     /// and its silences are shorter or longer in the same measure. The words' times are those
     /// of the audio that is returned.
@@ -61,6 +66,13 @@ pub trait SpeechEngine: Send + Sync {
     /// one manner is not used in another. Empty for most sentences.
     fn manner(&self, _text: &str) -> String {
         String::new()
+    }
+
+    /// How much work it is to speak a second that is heard at this speed, beside one at normal speed.
+    /// It is the same where the work follows the length of what is heard. An engine that knows one pace
+    /// only makes two seconds for each that is heard at twice the speed.
+    fn work_at(&self, _speed: Speed) -> f64 {
+        1.0
     }
 
     /// Says a word as somebody has spelled it for that, "nih-KOHL", at normal speed. Nothing when
@@ -150,6 +162,14 @@ impl Utterance {
             word.start_ms = word.start_ms.saturating_sub(cut_ms).min(length_ms);
             word.end_ms = word.end_ms.saturating_sub(cut_ms).min(length_ms);
         }
+    }
+
+    /// Adds what is missing until it is quiet for `ms` at the end, after an engine that stops right
+    /// behind the last word. Audio that is silent throughout is left as it is.
+    pub fn fill_quiet_after(&mut self, ms: u32) {
+        let Some(last) = self.samples.iter().rposition(|sample| sample.abs() >= QUIET) else { return };
+        let length = last + 1 + ms_to_samples(ms, self.sample_rate);
+        self.samples.resize(length.max(self.samples.len()), 0.0);
     }
 
     /// Makes it louder by `decibels`, or quieter when that is less than 0, and holds what
@@ -315,6 +335,16 @@ mod tests {
         utterance.trim_silence(100, 250);
         assert_eq!(utterance.duration_ms(), 50 + 1000 + 50);
         assert_eq!(utterance.words[0].start_ms, 50);
+    }
+
+    #[test]
+    fn an_engine_that_stops_short_gets_the_quiet_that_is_left_at_the_end_of_a_sentence() {
+        let mut utterance = padded(50, 1000);
+        utterance.fill_quiet_after(300);
+        assert_eq!(utterance.duration_ms(), 50 + 1000 + 300);
+        assert_eq!(utterance.words, padded(50, 1000).words);
+        utterance.fill_quiet_after(200);
+        assert_eq!(utterance.duration_ms(), 1350, "it only ever adds");
     }
 
     #[test]

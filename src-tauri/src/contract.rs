@@ -480,6 +480,10 @@ pub struct Level {
     pub id: &'static str,
     /// What is fetched for it, and the room it takes.
     pub bytes: u64,
+    /// Those that it has, in the order to offer them.
+    pub voices: Vec<Voice>,
+    /// The one of them that reads in it, or would.
+    pub voice: String,
     /// Whether the word that is being said can be marked.
     pub marks_words: bool,
     /// `None` until this computer has spoken long enough to tell.
@@ -867,12 +871,23 @@ mod tests {
         );
     }
 
+    fn heart() -> Voice {
+        Voice::from(&levels::all()[0].voices[0])
+    }
+
     #[test]
     fn the_voice_quality_is_written_as_the_window_reads_it() {
         let written = |state| {
             let fit = Fit { normal: Keeps::Well, double: Keeps::Just, measured: false };
-            let level =
-                Level { id: "better", bytes: 9, marks_words: true, keeps_up: Some(fit.into()), state };
+            let level = Level {
+                id: "better",
+                bytes: 9,
+                voices: vec![heart()],
+                voice: "af_heart".to_string(),
+                marks_words: true,
+                keeps_up: Some(fit.into()),
+                state,
+            };
             let quality =
                 Quality { levels: vec![level], using: "standard", next: Some("better"), go_back_to: None };
             serde_json::to_value(quality).unwrap()
@@ -882,6 +897,8 @@ mod tests {
             json!({
                 "levels": [{
                     "id": "better", "bytes": 9, "marksWords": true, "state": "fetching", "doneBytes": 3,
+                    "voices": [{"id": "af_heart", "name": "Heart", "accent": "american", "speaker": "woman"}],
+                    "voice": "af_heart",
                     "keepsUp": {"normal": "well", "double": "just", "measured": false}
                 }],
                 "using": "standard", "next": "better", "goBackTo": null

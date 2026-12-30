@@ -1,9 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/cli", "crates/export", "crates/g2p-fallback", "crates/helper", "crates/ingest", "crates/library", "crates/player", "crates/voices", "src-tauri"]
+members = ["crates/core", "crates/cli", "crates/export", "crates/g2p-fallback", "crates/helper", "crates/ingest", "crates/library", "crates/player", "crates/voices", "crates/word-times", "src-tauri"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/brann-dev/read-aloud"
@@ -17,6 +17,7 @@ readaloud-helper = { path = "crates/helper" }
 readaloud-ingest = { path = "crates/ingest" }
 readaloud-library = { path = "crates/library" }
 readaloud-player = { path = "crates/player" }
+readaloud-word-times = { path = "crates/word-times" }
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -37,6 +38,10 @@ strip = true
 
 # The pronunciation network is plain arithmetic: unoptimised, its tests take most of a minute.
 [profile.dev.package.readaloud-g2p-fallback]
+opt-level = 3
+
+# As is the one that finds the words in a sound.
+[profile.dev.package.readaloud-word-times]
 opt-level = 3
 
 # And so is the one that finds the kind of every word, which the tests of sounds run hundreds of times.

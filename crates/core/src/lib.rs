@@ -7,6 +7,7 @@
 //!   the computer.
 //! - [`models`] fetches the files a voice needs: resumable, checked against a SHA-256.
 //! - [`runtime`] loads ONNX Runtime from the library file shipped with the app.
+//! - [`pauses`] says how long it is quiet between two sentences.
 //! - [`narrate`] prepares sentences ahead of the listener.
 //! - [`kept`] keeps sentences that were spoken, to be heard again.
 //! - [`turns`] has what somebody listens to spoken before what can wait, and [`pace`] tells how
@@ -23,6 +24,7 @@ pub mod loudness;
 pub mod models;
 pub mod narrate;
 pub mod pace;
+pub mod pauses;
 pub mod runtime;
 pub mod speech;
 pub mod text;

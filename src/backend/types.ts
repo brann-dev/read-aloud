@@ -131,9 +131,9 @@ export type Sentence = {
   /** Which paragraph of the chapter it is in, from 0. Sentences of one paragraph follow each other. */
   paragraph: number;
   /**
-   * A guess at how long it takes to say, until it has been spoken. This one and every other
-   * guess at a length (`estimatedMs`, `leftMs`) is at normal speed, whatever the speed is:
-   * the screens divide by the speed to show a time.
+   * A guess at how long it takes to say, until it has been spoken, with the silence before the
+   * next one. This one and every other guess at a length (`estimatedMs`, `leftMs`) is at normal
+   * speed, whatever the speed is: the screens divide by the speed to show a time.
    */
   estimatedMs: number;
 };
@@ -255,10 +255,11 @@ export interface PhoneDoor {
 }
 
 /**
- * The levels of voice quality, in the order to offer them. The first is on every computer. The
- * screens have words for each (`words.quality.levels`).
+ * The sets of voices, in the order to offer them. The first is on every computer. The screens have
+ * words for each (`words.quality.levels`). They are levels of quality by name, from the time when each
+ * was a better copy of the same voices.
  */
-export const LEVELS = ["standard", "better"] as const;
+export const LEVELS = ["standard", "storyteller", "better"] as const;
 export type LevelId = (typeof LEVELS)[number];
 
 /** How well this computer keeps up with somebody who listens: "just" may wait now and then. */
@@ -268,6 +269,10 @@ export type Level = {
   id: LevelId;
   /** What is downloaded for it, and the room it takes. */
   bytes: number;
+  /** Those that it has. Two sets can have the same ones. */
+  voices: Voice[];
+  /** The id of the one that reads in it, or would. Each set has its own, chosen or like the last one. */
+  voice: string;
   /** Whether the word that is being said is marked. The sentence is with every level. */
   marksWords: boolean;
   /**
@@ -294,7 +299,7 @@ export type Quality = {
   goBackTo: LevelId | null;
 };
 
-/** How good the voices are, against how much they ask of the computer. */
+/** Which voices read, and in which way, against how much that asks of the computer. */
 export interface QualityChooser {
   state(): Promise<Quality>;
   /** All of it again when anything has changed. */
@@ -309,11 +314,11 @@ export interface QualityChooser {
   /** Not the first. If it speaks, the first one does from then on. Refused with "still-needed". */
   remove(id: LevelId): Promise<void>;
   /**
-   * Plays the recording of the chosen voice in this level, as `Backend.sample` plays those of the
-   * voices: `onSample` then has the id of the level. They come with the app, also for a level that
-   * is not here.
+   * Plays the recording of the voice that reads in this level, or of another one of its voices, as
+   * `Backend.sample` plays those of the level in use: `onSample` then has the id of the level, or
+   * `LEVEL/VOICE`. They come with the app, also for a level that is not here.
    */
-  sample(id: LevelId): Promise<void>;
+  sample(id: LevelId, voice?: string): Promise<void>;
   /** Finds out how fast this computer is, if that is not known. Nothing is heard of it. */
   find(): Promise<void>;
   /** Stays with the level that does not keep up: nothing more is said of it (`goBackTo`). */
@@ -497,6 +502,8 @@ export interface Backend {
   voice(): Promise<string>;
   /** Takes effect from the sentence being spoken: it is spoken again in the new voice. */
   setVoice(id: string): Promise<void>;
+  /** There are other voices than before, or another one of them reads, because of the set in use. */
+  onVoices(listener: () => void): Unsubscribe;
   /**
    * Plays the recording of a voice that comes with the app, about four seconds. What is
    * being read pauses, and does not go on by itself. Another sample takes this one's place,
@@ -646,6 +653,7 @@ export interface Backend {
  * | quality.stop  | `stop_quality`    | `{ id }`                               |
  * | quality.remove | `remove_quality` | `{ id }`                               |
  * | quality.sample | `sample_quality` | `{ id }`                               |
+ * | quality.sample with a voice | `sample_voice_of` | `{ id, voice }`          |
  * | quality.find  | `try_quality`     |                                        |
  * | quality.stay  | `stay_with_quality` |                                      |
  * | ownWords.state | `own_words`      |                                        |

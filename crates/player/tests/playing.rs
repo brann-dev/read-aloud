@@ -252,6 +252,13 @@ impl Stage {
         *current = Some(self.player.load(sentences.iter().map(|text| line(text)).collect(), start));
     }
 
+    /// With so much silence after every sentence.
+    fn load_with_silence(&self, sentences: &[&str], pause_after_ms: u32) {
+        let mut current = self.current.lock().unwrap();
+        let lines = sentences.iter().map(|text| Line { pause_after_ms, ..line(text) });
+        *current = Some(self.player.load(lines.collect(), 0));
+    }
+
     /// A text in chapters.
     fn load_chapters(&self, chapters: &[&[&str]]) {
         let mut current = self.current.lock().unwrap();
@@ -405,9 +412,7 @@ fn a_playing_sentence_carries_its_length_and_its_words() {
 #[test]
 fn the_silence_after_a_sentence_is_part_of_its_length() {
     let stage = stage(&[]);
-    let mut current = stage.current.lock().unwrap();
-    *current = Some(stage.player.load(vec![Line { pause_after_ms: 300, ..line("abcd") }], 0));
-    drop(current);
+    stage.load_with_silence(&["abcd"], 300);
     stage.player.play(None);
     let seen = stage.until_playing(0);
     let Some(Status::Playing(spoken)) = seen.last() else { unreachable!() };
@@ -636,9 +641,7 @@ fn the_speed_it_has_already_changes_nothing() {
 fn the_silence_after_a_sentence_is_shorter_at_a_higher_speed() {
     let stage = stage(&[]);
     stage.player.set_speed(speed(2.0));
-    let mut current = stage.current.lock().unwrap();
-    *current = Some(stage.player.load(vec![Line { pause_after_ms: 300, ..line("ab") }], 0));
-    drop(current);
+    stage.load_with_silence(&["ab"], 300);
     stage.player.play(None);
     let seen = stage.until_playing(0);
     let Some(Status::Playing(spoken)) = seen.last() else { unreachable!() };
@@ -906,14 +909,70 @@ fn pieces_and_sentences_that_ended_between_two_looks_are_reported_in_order() {
 #[test]
 fn the_silence_after_a_sentence_comes_after_its_last_piece() {
     let stage = held_stage(&[]);
-    let mut current = stage.current.lock().unwrap();
-    *current = Some(stage.player.load(vec![Line { pause_after_ms: 300, ..line("ab|c") }], 0));
-    drop(current);
+    stage.load_with_silence(&["ab|c"], 300);
     stage.player.play(None);
     stage.wait_for_sounds(2);
     let seen =
         stage.until("all of it", |status| matches!(status, Status::Playing(all) if all.words.len() == 2));
     assert_eq!(told(&seen), [(0, 0, 2000 + 1000 + 300, 2000), (0, 0, 3300, 3000)]);
+}
+
+#[test]
+fn a_sentence_that_breaks_off_has_its_silence_too() {
+    // Nothing is left to say at the end of the first, and the end of the second fails.
+    let stage = held_stage(&[]);
+    stage.load_with_silence(&["aa|", "bb|fail", "c"], 300);
+    stage.player.play(None);
+    let begins = |sentence| told(&stage.until_playing(sentence)).last().map(|(_, position, ..)| *position);
+    stage.wait_for_sounds(2);
+    stage.forward(2299);
+    assert_eq!(stage.pause().position_ms, 2299, "it is not over yet");
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(1);
+    assert_eq!(begins(1), Some(0));
+    stage.wait_for_sounds(4);
+    stage.forward(2300);
+    assert_eq!(begins(2), Some(0));
+}
+
+#[test]
+fn a_sentence_that_breaks_off_after_all_before_it_was_heard_has_its_silence_then() {
+    let stage = held_stage(&[]);
+    stage.load_with_silence(&["quick|fail", "c"], 300);
+    stage.engine.think(true);
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(5000);
+    stage.until("it to wait", |status| *status == Status::Preparing { sentence: 0 });
+    stage.engine.think(false);
+    assert_eq!(told(&stage.until_playing(0)), [(0, 5000, 5300, 5000)]);
+    stage.wait_for_sounds(3);
+    stage.forward(300);
+    assert_eq!(told(&stage.until_playing(1)), [(1, 0, 1300, 1000)]);
+}
+
+#[test]
+fn in_the_silence_after_a_sentence_a_pause_keeps_the_rest_of_it_and_a_skip_does_not_wait_for_it() {
+    let stage = held_stage(&[]);
+    stage.load_with_silence(&["aa", "bb", "cc"], 1200);
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    stage.forward(2600);
+    let paused = stage.pause();
+    assert_eq!((paused.sentence, paused.position_ms, paused.duration_ms), (0, 2600, 3200));
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(599);
+    assert_eq!(stage.pause().position_ms, 3199);
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(1);
+    stage.until_playing(1);
+
+    stage.forward(2100);
+    stage.player.play(Some(2));
+    assert_eq!(told(&stage.until_playing(2)).last(), Some(&(2, 0, 3200, 2000)), "it begins at once");
 }
 
 #[test]

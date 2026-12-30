@@ -62,6 +62,7 @@ test("every call is the command and the arguments of the contract", async () => 
   await backend.quality?.stop("better");
   await backend.quality?.remove("better");
   await backend.quality?.sample("better");
+  await backend.quality?.sample("storyteller", "ph_edwin");
   await backend.quality?.find();
   await backend.quality?.stay();
   await backend.ownWords?.state();
@@ -121,6 +122,7 @@ test("every call is the command and the arguments of the contract", async () => 
     ["stop_quality", { id: "better" }],
     ["remove_quality", { id: "better" }],
     ["sample_quality", { id: "better" }],
+    ["sample_voice_of", { id: "storyteller", voice: "ph_edwin" }],
     ["try_quality", {}],
     ["stay_with_quality", {}],
     ["own_words", {}],

@@ -25,7 +25,8 @@
  *   with `update-stuck` it cannot be put in place, and Check for updates finds one with
  *   `update-comes`, and fails with `update-offline`, `update-interrupted`, `update-damaged`,
  *   `update-no-space` and `update-other`
- * - `?fake=better`      the better voice quality is in use; with `better-here` it is here and not in
+ * - `?fake=storyteller` that set of voices is in use; with `storyteller-coming` it is on its way
+ * - `?fake=better`      the standard voices in full detail are in use; with `better-here` it is here and not in
  *   use, with `better-coming` on its way, with `better-stopped` a part of it is here, and with
  *   `better-behind` this computer does not keep up with it. With `better-offline`,
  *   `better-no-space` and `better-damaged` it cannot be had, and with `better-needed` not be
@@ -42,7 +43,7 @@ import { createPhoneDoor } from "./fakePhones";
 import type { PhonesOptions } from "./fakePhones";
 import { createPlayer } from "./fakePlayer";
 import type { PlayerOptions } from "./fakePlayer";
-import { createQuality, QUALITY_STATES } from "./fakeQuality";
+import { createQuality, QUALITY_STATES, VOICES } from "./fakeQuality";
 import type { QualityOptions } from "./fakeQuality";
 import { createSaver, SAVING_FOLDERS, SAVING_STATES } from "./fakeSaver";
 import type { SaverOptions } from "./fakeSaver";
@@ -51,7 +52,7 @@ import type { UpdateOptions } from "./fakeUpdates";
 import { createOwnWords } from "./fakeWords";
 import type { WordsOptions } from "./fakeWords";
 import { observable } from "./observable";
-import type { Backend, Setup, Voice } from "./types";
+import type { Backend, Setup } from "./types";
 
 const DOWNLOAD_FAILURES = ["offline", "interrupted", "no-space", "damaged", "other"] as const;
 
@@ -80,21 +81,6 @@ Read Aloud is free software under the Apache License, version 2.0. This text is 
 ${"Permission is hereby granted, free of charge, to any person obtaining a copy of this software.\n".repeat(11_000)}
 The end of the licences.
 `;
-
-const VOICES: Voice[] = [
-  { id: "af_heart", name: "Heart", accent: "american", speaker: "woman" },
-  { id: "bf_emma", name: "Emma", accent: "british", speaker: "woman" },
-  { id: "am_michael", name: "Michael", accent: "american", speaker: "man" },
-  { id: "af_bella", name: "Bella", accent: "american", speaker: "woman" },
-  { id: "bm_george", name: "George", accent: "british", speaker: "man" },
-  { id: "af_nicole", name: "Nicole", accent: "american", speaker: "woman" },
-  { id: "am_fenrir", name: "Fenrir", accent: "american", speaker: "man" },
-  { id: "bf_isabella", name: "Isabella", accent: "british", speaker: "woman" },
-  { id: "am_puck", name: "Puck", accent: "american", speaker: "man" },
-  { id: "bm_fable", name: "Fable", accent: "british", speaker: "man" },
-  { id: "af_sarah", name: "Sarah", accent: "american", speaker: "woman" },
-  { id: "bm_lewis", name: "Lewis", accent: "british", speaker: "man" },
-];
 
 export function fakeOptions(search: string): FakeOptions {
   const asked = new Set((new URLSearchParams(search).get("fake") ?? "").split(","));
@@ -135,9 +121,17 @@ export function createFakeBackend(options: FakeOptions): Backend {
     startSetup: async () => download.start(),
     onSetup: download.onChange,
 
-    voices: async () => VOICES,
+    voices: async () => VOICES[(await quality?.state())?.using ?? "standard"],
     voice: async () => player.voice(),
     setVoice: async (id) => player.setVoice(id),
+    onVoices: (listener) => {
+      let before: string | undefined;
+      const stop = quality?.onChange(({ using }) => {
+        if (using !== before) listener();
+        before = using;
+      });
+      return () => stop?.();
+    },
     sample: async (id) => player.sample(id),
     stopSample: async () => player.stopSample(),
     onSample: player.onSample,

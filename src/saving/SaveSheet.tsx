@@ -2,10 +2,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef } from "react";
 import type { Ref } from "react";
 
-import { useBackend } from "../backend/context";
-import { savingPlanQuery, voicesQuery } from "../backend/live";
+import { savingPlanQuery } from "../backend/live";
 import { toProblem } from "../backend/problem";
 import type { Problem, Saver, SavingPlan } from "../backend/types";
+import { useVoiceNames } from "../player/useVoiceNames";
 import { useAnnounce } from "../ui/announcer";
 import { AlertIcon } from "../ui/Icon";
 import { ProblemText } from "../ui/ProblemText";
@@ -127,8 +127,7 @@ type PlanProps = {
 };
 
 function Plan({ plan, problem, onChoose, choosing, other }: PlanProps) {
-  const { data: voices } = useQuery(voicesQuery(useBackend()));
-  const nameOf = (voice: string): string => voices?.find(({ id }) => id === voice)?.name ?? voice;
+  const nameOf = useVoiceNames();
   const { folder, there, chapters, replaces } = plan;
   const isAllThere = there === chapters;
   return (

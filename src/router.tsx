@@ -123,11 +123,15 @@ const readRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => deskRoute,
   path: "/settings",
+  // Where to begin, for whoever comes from the player for other voices.
+  validateSearch: (search): { to?: "sets" } => (search["to"] === "sets" ? { to: "sets" } : {}),
   beforeLoad: async ({ context: { backend, queryClient } }) => {
     if (backend.updates !== null) await queryClient.ensureQueryData(updatesQuery(backend.updates));
     if (backend.ownWords !== null) await queryClient.ensureQueryData(ownWordsQuery(backend.ownWords));
   },
-  component: Settings,
+  component: function SettingsPage() {
+    return <Settings beginsAtSets={settingsRoute.useSearch().to === "sets"} />;
+  },
 });
 
 const licencesRoute = createRoute({

@@ -2,6 +2,22 @@
   padding: 0 var(--note-side, var(--choice-side, 22px)) 12px;
 }
 
+/* The way to the other sets, where the list ends. */
+.more {
+  display: flex;
+  flex: none;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 22px 14px;
+  border-top: 1px solid var(--hair);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.more > a {
+  flex: none;
+}
+
 .after {
   padding: 14px 22px 16px;
   color: var(--ink-2);
@@ -18,7 +34,8 @@
     padding-inline: var(--note-side, var(--choice-side, 20px));
   }
 
-  .after {
+  .after,
+  .more {
     padding-inline: 20px;
   }
 }

@@ -42,7 +42,7 @@ export function createPlayer({ slow, noSpeakers, wantsTap }: PlayerOptions, libr
   const sleep = createSleepTimer(() => playback.get().state === "playing");
   let sampleEnds: ReturnType<typeof setTimeout> | undefined;
   let chapters: readonly { sentences: readonly Sentence[] }[] = [];
-  let voice = "af_heart";
+  const voice = observable("af_heart");
   let speed: Speed = 1;
   /** The one thing that happens next: a sentence is ready, or the rest of it, or it has been said. */
   let next: ReturnType<typeof setTimeout> | undefined;
@@ -164,12 +164,13 @@ export function createPlayer({ slow, noSpeakers, wantsTap }: PlayerOptions, libr
     onChange: playback.onChange,
     reading: reading.get,
     onReading: reading.onChange,
-    voice: () => voice,
+    voice: voice.get,
     setVoice: (id: string): void => {
-      if (id === voice) return;
-      voice = id;
+      if (id === voice.get()) return;
+      voice.set(id);
       speakAnew();
     },
+    onVoice: voice.onChange,
     speakAnew,
     sample: playSample,
     stopSample,

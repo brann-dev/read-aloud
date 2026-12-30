@@ -250,27 +250,39 @@ const STATES = {
     await page.go("#/settings");
     await page.press("Play a sample of Michael");
   }],
-  "quality-choose": ["desk", (page) => quality(page, "Get Better")],
-  "quality-slow-computer": ["desk,slow-computer", (page) => quality(page, "Get Better")],
-  "quality-coming": ["desk,better-coming", (page) => quality(page, "Stop getting Better")],
-  "quality-stopped": ["desk,better-stopped", (page) => quality(page, "Carry on getting Better")],
-  "quality-in-use": ["desk,better", (page) => quality(page, "Remove Better")],
-  "quality-remove": ["desk,better", async (page) => {
-    await quality(page, "Remove Better");
-    await page.press("Remove Better");
+  "sets-choose": ["desk", (page) => sets(page, "Get Storyteller")],
+  "sets-its-voices": ["desk", async (page) => {
+    await sets(page, "Get Storyteller");
+    await page.open("Hear its 12 voices");
+    await page.press("Play a sample of Hadley, in Storyteller");
+    await page.reveal("Get Storyteller");
   }],
-  "quality-needed": ["desk,better-needed", async (page) => {
-    await quality(page, "Remove Better");
-    await page.press("Remove Better");
+  "sets-slow-computer": ["desk,slow-computer", (page) => sets(page, "Get Standard in full detail")],
+  "sets-coming": ["desk,storyteller-coming", (page) => sets(page, "Stop getting Storyteller")],
+  "sets-stopped": ["desk,better-stopped", (page) => sets(page, "Carry on getting Standard in full detail")],
+  "sets-in-use": ["desk,storyteller", (page) => sets(page, "Remove Storyteller")],
+  "sets-remove": ["desk,storyteller", async (page) => {
+    await sets(page, "Remove Storyteller");
+    await page.press("Remove Storyteller");
+  }],
+  "sets-needed": ["desk,better-needed", async (page) => {
+    await sets(page, "Remove Standard in full detail");
+    await page.press("Remove Standard in full detail");
     await page.press("Remove");
   }],
-  "quality-offline": ["desk,better-offline", async (page) => {
-    await quality(page, "Get Better");
-    await page.press("Get Better");
-    await page.see("Try again to get Better");
-    await page.reveal("Try again to get Better");
+  "sets-offline": ["desk,better-offline", async (page) => {
+    await sets(page, "Get Standard in full detail");
+    await page.press("Get Standard in full detail");
+    await page.see("Try again to get Standard in full detail");
+    await page.reveal("Try again to get Standard in full detail");
   }],
-  "quality-behind": ["desk,better-behind", async (page) => {
+  "player-voices-of-a-set": ["desk,storyteller", async (page) => {
+    await page.press("Play");
+    await page.speaking("retired");
+    await page.press(/Voice$/);
+    await page.see("More voices");
+  }],
+  "sets-behind": ["desk,better-behind", async (page) => {
     await page.press("Play");
     await page.speaking("retired");
   }],
@@ -336,8 +348,8 @@ async function saveMiddlemarch(page) {
   await page.see("Where");
 }
 
-/** The voice qualities, once it is known how fast the computer is. */
-async function quality(page, button) {
+/** The sets of voices, once it is known how fast the computer is. */
+async function sets(page, button) {
   await page.go("#/settings");
   await page.see(/This computer/);
   await page.reveal(button);
@@ -371,7 +383,7 @@ async function listenTo(page, address) {
 
 const SIZES = { "1280x800": [1280, 800], "390x844": [390, 844] };
 const EXTRA_SIZES = { "1100x780": [1100, 780], "800x600": [800, 600], "844x390": [844, 390] };
-const EXTRA_STATES = ["library", "player-playing", "player-sleep-chapter", "add-text", "saving-sheet", "saving-under-way", "saving-full", "quality-behind"];
+const EXTRA_STATES = ["library", "player-playing", "player-sleep-chapter", "add-text", "saving-sheet", "saving-under-way", "saving-full", "sets-behind"];
 
 // ------------------------------------------------------------------ the browser
 
@@ -488,6 +500,12 @@ async function openPage(fake, theme, [width, height]) {
         hold();
         setInterval(hold, 50);
       }`),
+    /** Opens the first of what is folded away under these words. */
+    open: async (summary) => {
+      const it = `[...document.querySelectorAll("summary")].find((one) => one.textContent === ${JSON.stringify(summary)})`;
+      await until(`${it} !== undefined`);
+      await run(`${it}.click()`);
+    },
     /** With what stands above it and under it. */
     reveal: (name) => run(`named(${literal(name)}).scrollIntoView({ block: "center" })`),
     /** Brings the heading that says this to the top. */

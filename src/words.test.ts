@@ -81,14 +81,14 @@ describe("saving as MP3", () => {
     expect(saving.replaces(1, [], [])).toMatch(/^One file that is there says some words/);
   });
 
-  test("names the quality of what is replaced, where it is the same voice", () => {
-    expect(saving.replaces(86, [], ["standard"])).toMatch(/^The 86 files that are there are in Standard quality\./);
-    expect(saving.replaces(1, [], ["better"])).toMatch(/^The file that is there is in Better quality\. It is/);
+  test("names the set that what is replaced is from, where it is the same voice", () => {
+    expect(saving.replaces(86, [], ["standard"])).toMatch(/^The 86 files that are there are from Standard\./);
+    expect(saving.replaces(1, [], ["better"])).toMatch(/^The file that is there is from Standard in full detail\. It is/);
     expect(saving.replaces(3, ["Emma"], ["standard"])).toContain("are read by Emma.");
   });
 });
 
-describe("how well this computer keeps up with a voice quality", () => {
+describe("how well this computer keeps up with a set of voices", () => {
   const says = (normal: Keeps, double: Keeps, measured: boolean): string =>
     words.quality.keepsUp({ normal, double, measured });
 

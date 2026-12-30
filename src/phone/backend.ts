@@ -17,7 +17,7 @@ import type { HeardElsewhere, News } from "./news";
 import type { Piece, Times } from "./pieces";
 import { createPlayer } from "./player";
 import type { AudioElement } from "./player";
-import { chosenSpeed, chosenVoice, toSpeed } from "./remembered";
+import { chosenSpeed, chosenVoices, chooseVoice, toSpeed } from "./remembered";
 
 type Parts = {
   line: Line;
@@ -30,8 +30,10 @@ type Parts = {
 export async function createPhoneBackend(parts: Parts): Promise<Backend> {
   const { line, news, sound, appName, lockScreen } = parts;
   const { ask, sendFile } = line;
-  // Until something is chosen here it is as on the computer.
-  let voice = chosenVoice.read() || (await ask<string>("voice"));
+  // Until something is chosen here it is as on the computer. Which of its sets of voices is in use, and
+  // so which voice that is, the computer knows.
+  const voiceNow = (): Promise<string> => ask<string>("voice", { chosen: chosenVoices() });
+  let voice = await voiceNow();
   let speed = toSpeed(chosenSpeed.read()) ?? (await ask<Speed>("speed"));
 
   const player = createPlayer(sound, {
@@ -48,10 +50,18 @@ export async function createPhoneBackend(parts: Parts): Promise<Backend> {
   news.onHeard(player.follow);
   news.onWords(player.sayWordsAnew);
   // It is chosen at the computer. What is heard goes on to the end of its piece.
-  news.onQuality(player.catchUp);
+  const voices = new Set<() => void>();
+  async function takeUpVoices(): Promise<void> {
+    const before = voice;
+    // Without an answer it stays: pieces in a voice of another set are made in one like it.
+    voice = await voiceNow().catch(() => voice);
+    if (voice !== before) voices.forEach((listener) => listener());
+    player.catchUp();
+  }
+  news.onQuality(() => void takeUpVoices());
   // It comes first whenever the line is there again. What was heard meanwhile was not told.
   news.onSetup(() => {
-    player.catchUp();
+    void takeUpVoices();
     const id = player.reading.get()?.id;
     if (id === undefined) return;
     ask<Document>("view", { id }).then(
@@ -87,8 +97,12 @@ export async function createPhoneBackend(parts: Parts): Promise<Backend> {
     setVoice: async (id) => {
       if (id === voice) return;
       voice = id;
-      chosenVoice.write(id);
+      chooseVoice(id);
       player.speakAnew();
+    },
+    onVoices: (listener) => {
+      voices.add(listener);
+      return () => void voices.delete(listener);
     },
     sample: player.playSample,
     stopSample: async () => player.stopSample(),

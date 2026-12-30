@@ -54,7 +54,8 @@ const LOUDER_BY: f32 = 1.25;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextId(u64);
 
-/// One sentence to say, and the silence to leave after it at normal speed.
+/// One sentence to say, and the silence to leave after it at normal speed, on top of the little that the
+/// engine leaves at its end (`readaloud_core::pauses`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     pub text: String,
@@ -617,12 +618,23 @@ where
         }
     }
 
-    /// Nothing more comes of the sentence that was given last, whether or not it was whole.
+    /// Nothing more comes of the sentence that was given last, whether or not it was whole. It has its
+    /// silence all the same.
     fn leave_out_the_rest(&mut self) {
-        let is_less = self.sounding.back_mut().is_some_and(Sounding::end);
-        if is_less && self.sounding.len() == 1 && self.sounds() {
+        let Some(last) = self.sounding.back().filter(|last| !last.is_whole()) else { return };
+        let pause_ms = self.pause_after_ms(last.sentence());
+        let silence = self.sounding.back_mut().and_then(|last| last.end(pause_ms));
+        if let (Some((samples, sample_rate)), Some(output)) = (silence, self.output.as_mut()) {
+            output.append(samples, sample_rate);
+        }
+        if self.sounding.len() == 1 && self.sounds() {
             self.say_what_is_heard();
         }
+    }
+
+    /// How long it is quiet after a sentence, at the speed of now.
+    fn pause_after_ms(&self, sentence: usize) -> u32 {
+        self.speed.shorten(self.lines.get(sentence).map_or(0, |line| line.pause_after_ms))
     }
 
     /// Tells the narration how much time it has.
@@ -741,9 +753,8 @@ where
     /// Gives a piece to the output, and after the last one of its sentence the silence that
     /// follows it.
     fn give(&mut self, sentence: usize, piece: Piece) {
+        let pause_ms = self.pause_after_ms(sentence);
         let Some(output) = self.output.as_mut() else { return };
-        let pause_ms = self.lines.get(sentence).map_or(0, |line| line.pause_after_ms);
-        let pause_ms = self.speed.shorten(pause_ms);
         let (samples, sample_rate) = match self.sounding.back_mut() {
             Some(last) if last.goes_on_with(sentence) => last.add(piece, pause_ms),
             _ => {

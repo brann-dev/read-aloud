@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 
 import { version } from "../../package.json";
 import { useBackend } from "../backend/context";
@@ -17,7 +17,12 @@ import styles from "./Settings.module.css";
 import { TextSizes } from "./TextSizes";
 import { VoiceQuality } from "./VoiceQuality";
 
-export function Settings() {
+type Props = {
+  /** Somebody has come here for other voices than the player's list has. */
+  beginsAtSets?: boolean;
+};
+
+export function Settings({ beginsAtSets = false }: Props) {
   const { ownWords, quality, updates } = useBackend();
   const look = appearance.use();
   const looks = APPEARANCES.map((id) => ({ id, name: words.settings.appearances[id] }));
@@ -39,7 +44,7 @@ export function Settings() {
             </div>
           </Part>
           {quality !== null && (
-            <Part title={words.quality.title}>
+            <Part title={words.quality.title} beginsHere={beginsAtSets}>
               <VoiceQuality chooser={quality} />
             </Part>
           )}
@@ -84,11 +89,26 @@ export function Settings() {
   );
 }
 
-function Part({ title, children }: { title: string; children: ReactNode }) {
+type PartProps = {
+  title: string;
+  /** The page is opened for this part of it: it is brought in sight and has the focus. */
+  beginsHere?: boolean;
+  children: ReactNode;
+};
+
+function Part({ title, beginsHere = false, children }: PartProps) {
   const id = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!beginsHere) return;
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: "start" });
+  }, [beginsHere]);
   return (
     <section className={styles.part} aria-labelledby={id}>
-      <h2 id={id}>{title}</h2>
+      <h2 id={id} ref={heading} tabIndex={beginsHere ? -1 : undefined}>
+        {title}
+      </h2>
       {children}
     </section>
   );
