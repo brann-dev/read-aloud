@@ -53,6 +53,20 @@ test("a document is spoken to its end", async () => {
   ]);
 });
 
+test("on a slow computer a sentence is heard before the end of it is there", async () => {
+  const { backend, playbacks } = backendOf("ready,slow");
+  await openText(backend, "One long enough sentence to be made in halves.");
+  await backend.play();
+  await vi.advanceTimersByTimeAsync(20_000);
+  const said = playbacks.flatMap((playback) => (playback.state === "playing" ? [playback] : []));
+  expect(said.map(({ words }) => words.length)).toEqual([5, 9]);
+  const [half, whole] = said;
+  expect(whole?.words.slice(0, 5)).toEqual(half?.words);
+  // The second half is there before the voice comes to it.
+  expect(whole?.positionMs).toBeLessThan(half?.words.at(-1)?.endMs ?? 0);
+  expect(playbacks.at(-1)?.state).toBe("finished");
+});
+
 test("a pause keeps the place, and playing carries on from it", async () => {
   const { backend, playbacks } = backendOf("ready");
   await openText(backend, "One long enough sentence to pause in.");

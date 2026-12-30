@@ -4,6 +4,7 @@
 //!     readaloud voices                      list them
 //!     readaloud speak [--voice ID] [--speed N] [--out FILE.wav] [--words] [--loudness DB] TEXT
 //!     readaloud speak [...] --file TEXT_FILE
+//!     readaloud speak --pieces [...]        cut as after Play, for somebody who is waiting
 //!     readaloud play [--voice ID] [--speed N] (TEXT | --file TEXT_FILE)     through the speakers
 //!     readaloud wait [--voice ID] [--speed N] (TEXT | --file TEXT_FILE)     how long until it speaks
 //!
@@ -21,6 +22,7 @@ use std::time::{Duration, Instant};
 
 use readaloud_core::loudness::{loudness, peak};
 use readaloud_core::models::{self, Go};
+use readaloud_core::narrate::{Ahead, Narration, Next};
 use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{Fallbacks, Kokoro, KokoroFiles};
 use readaloud_core::speech::{SpeechEngine, Speed, Utterance};
@@ -49,7 +51,7 @@ fn main() -> ExitCode {
 
 const USAGE: &str = "usage: readaloud fetch | voices
        readaloud speak [--voice ID] [--speed N] [--out FILE.wav] [--words] [--loudness DB]
-                       (TEXT | --file FILE)
+                       [--pieces] (TEXT | --file FILE)
        readaloud play [--voice ID] [--speed N] (TEXT | --file FILE)
        readaloud wait [--voice ID] [--speed N] (TEXT | --file FILE)";
 
@@ -117,6 +119,7 @@ struct Options {
     speed: Speed,
     out: PathBuf,
     show_words: bool,
+    pieces: bool,
     /// How loud the whole file is to be, where that is not left to the voice's own gain.
     loudness: Option<f64>,
     passage: Passage,
@@ -127,6 +130,7 @@ fn options(arguments: &[String]) -> Result<Options, String> {
     let mut speed = Speed::NORMAL;
     let mut out = PathBuf::from("out.wav");
     let mut show_words = false;
+    let mut pieces = false;
     let mut loudness = None;
     let mut text = None;
     let mut rest = arguments.iter();
@@ -141,6 +145,7 @@ fn options(arguments: &[String]) -> Result<Options, String> {
             }
             "--out" => out = PathBuf::from(value("--out")?),
             "--words" => show_words = true,
+            "--pieces" => pieces = true,
             "--loudness" => {
                 let given = value("--loudness")?;
                 let decibels = given.parse().map_err(|_| format!("--loudness {given} is not a number"))?;
@@ -160,7 +165,7 @@ fn options(arguments: &[String]) -> Result<Options, String> {
     if passage.is_empty() {
         return Err("there are no words in this to read".to_string());
     }
-    Ok(Options { voice, speed, out, show_words, loudness, passage })
+    Ok(Options { voice, speed, out, show_words, pieces, loudness, passage })
 }
 
 /// Plays through the speakers, as the app does, and says which sentence is being heard.
@@ -290,40 +295,94 @@ fn stop(player: &Player, heard: &Receiver<(Instant, Status)>) -> Result<(), Stri
     Ok(())
 }
 
-fn speak(arguments: &[String]) -> Result<(), String> {
-    let Options { voice, speed, out, show_words, loudness: wanted, passage } = options(arguments)?;
-
+/// Speaks every sentence as it is made for somebody who has just pressed Play and listens, and
+/// says of each piece when it was there. It does not take as long as listening does.
+fn in_pieces(engine: Arc<Kokoro>, options: &Options) -> Result<Vec<Utterance>, String> {
+    let texts = lines(&options.passage).into_iter().map(|line| line.text).collect();
+    // Far enough ahead for all of it: what is taken here is heard later.
+    let ahead = Ahead { sentences: usize::MAX, sound: Duration::ZERO };
     let started = Instant::now();
-    let engine = engine()?;
+    let narration = Narration::start(engine, texts, 0, options.voice.clone(), options.speed, ahead);
+    let mut spoken: Vec<Utterance> = Vec::new();
+    // When everything that was made has been heard.
+    let mut silent_at: Option<Instant> = None;
+    let mut whole = true;
+    loop {
+        let unheard = silent_at.map_or(Duration::ZERO, |end| end.saturating_duration_since(Instant::now()));
+        narration.note_unheard(unheard);
+        // Short, so that it is said again soon how much is left.
+        let prepared = match narration.next(Duration::from_millis(20)) {
+            Next::NotYet => continue,
+            Next::Finished => return Ok(spoken),
+            Next::Ready(prepared) => prepared,
+        };
+        let piece = prepared.result.map_err(|error| error.to_string())?;
+        let length = Duration::from_millis(piece.utterance.duration_ms().into());
+        let now = Instant::now();
+        let late = silent_at.map_or(Duration::ZERO, |end| now.saturating_duration_since(end));
+        eprintln!(
+            "sentence {:3}: {:6.2} s{} there after {:6.2} s{}",
+            prepared.sentence + 1,
+            length.as_secs_f64(),
+            if piece.rest_ms.is_none() { "," } else { " and more to come," },
+            (now - started).as_secs_f64(),
+            if late.is_zero() { String::new() } else { format!(", {:.2} s late", late.as_secs_f64()) }
+        );
+        silent_at = Some(silent_at.map_or(now, |end| end.max(now)) + length);
+        if whole {
+            spoken.push(piece.utterance);
+        } else if let Some(begun) = spoken.last_mut() {
+            begun.append(piece.utterance);
+        }
+        whole = piece.rest_ms.is_none();
+    }
+}
+
+fn whole(engine: &Kokoro, options: &Options) -> Result<Vec<Utterance>, String> {
+    let started = Instant::now();
+    let mut spoken = Vec::new();
+    for sentence in options.passage.sentences() {
+        let text = options.passage.sentence_text(sentence);
+        let said = engine.speak(text, &options.voice, options.speed).map_err(|error| error.to_string())?;
+        spoken.push(said);
+        if spoken.len() == 1 {
+            eprintln!("first sentence after {:.2} s", started.elapsed().as_secs_f64());
+        }
+    }
+    Ok(spoken)
+}
+
+fn speak(arguments: &[String]) -> Result<(), String> {
+    let options = options(arguments)?;
+    let started = Instant::now();
+    let engine = Arc::new(engine()?);
     let loaded = started.elapsed();
 
+    let started = Instant::now();
+    let spoken =
+        if options.pieces { in_pieces(engine.clone(), &options)? } else { whole(&engine, &options)? };
+    let work = started.elapsed().as_secs_f64();
+
     let mut samples = Vec::new();
-    let mut work = 0.0;
-    let mut first = None;
-    for sentence in passage.sentences() {
-        let words = passage.sentence_text(sentence);
-        let started = Instant::now();
-        let utterance: Utterance = engine.speak(words, &voice, speed).map_err(|error| error.to_string())?;
-        let took = started.elapsed().as_secs_f64();
-        work += took;
-        first.get_or_insert(took);
+    for (sentence, utterance) in options.passage.sentences().iter().zip(spoken) {
         for word in &utterance.skipped {
             eprintln!("no pronunciation for: {word}");
         }
-        if show_words {
+        if options.show_words {
+            let text = options.passage.sentence_text(sentence);
             let offset = samples.len() as f64 / f64::from(engine.sample_rate());
             for word in &utterance.words {
                 println!(
                     "{:8.2} {:8.2}  {}",
                     offset + f64::from(word.start_ms) / 1000.0,
                     offset + f64::from(word.end_ms) / 1000.0,
-                    &words[word.text.clone()]
+                    &text[word.text.clone()]
                 );
             }
         }
         samples.extend_from_slice(&utterance.samples);
     }
-    if let Some(wanted) = wanted {
+    if let Some(wanted) = options.loudness {
         let sample_rate = engine.sample_rate();
         let mut whole = Utterance { samples, sample_rate, words: Vec::new(), skipped: Vec::new() };
         whole.bring_to(wanted).ok_or("it is too short to have a loudness")?;
@@ -333,15 +392,14 @@ fn speak(arguments: &[String]) -> Result<(), String> {
     let loud = loudness(&samples, engine.sample_rate()).map_or("none".to_string(), |db| format!("{db:.1}"));
     let peak = peak(&samples);
     let sound = Sound { samples, sample_rate: engine.sample_rate() };
-    wav::write(&out, &sound).map_err(|error| format!("{}: {error}", out.display()))?;
+    wav::write(&options.out, &sound).map_err(|error| format!("{}: {error}", options.out.display()))?;
     eprintln!(
-        "{} sentences, {seconds:.1} s of speech in {work:.1} s (real-time factor {:.3}); first sentence after {:.2} s; engine loaded in {:.2} s; loudness {loud}, peak {peak:.2}; {}",
-        passage.sentences().len(),
+        "{} sentences, {seconds:.1} s of speech in {work:.1} s (real-time factor {:.3}); engine loaded in {:.2} s; loudness {loud}, peak {peak:.2}; {}",
+        options.passage.sentences().len(),
         work / seconds.max(0.001),
-        first.unwrap_or_default(),
         loaded.as_secs_f64(),
         engine.id(),
     );
-    println!("{}", out.display());
+    println!("{}", options.out.display());
     Ok(())
 }

@@ -70,3 +70,21 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     notice and the licence texts. One of LAME's files, `fft.c`, carries its author's own note
     from 1993 that it "may fall under" the GPL; LAME itself and the systems that ship it give
     it out under the LGPL.
+41. **Nobody has listened to a sentence that was made in pieces.** The numbers say that the joins
+    are clean ([results/speech-engines.md](results/speech-engines.md)); whether the voice sounds
+    as if it went on is for an ear. The three to begin with, the hardest first; the first two
+    are held to be as slow as the slowest computer that was measured (Linux), and without
+    `--pieces` each is made whole, to compare:
+
+    ```
+    slow() { READALOUD_THREADS=1 systemd-run --user --scope -q -p CPUQuota=64% "$@"; }
+    slow target/release/readaloud speak --pieces --voice af_heart --out 1.wav "$(sed -n 9p scripts/long-sentences.txt)"
+    slow target/release/readaloud speak --pieces --voice bm_george --out 2.wav "$(sed -n 3p scripts/long-sentences.txt)"
+    target/release/readaloud speak --pieces --voice bf_emma --out 3.wav "$(sed -n 7p scripts/long-sentences.txt)"
+    ```
+
+    The first is cut where nobody pauses, before "and that nobody"; the second at a comma; the
+    third as on a quick computer, at two commas.
+42. **The computer and a phone at the same time.** They share the one engine, a sentence at a
+    time. Play at the computer waits for the sentence that is being made for a phone: up to 3 s
+    here, 14 s on the slowest computer that was measured.

@@ -33,10 +33,37 @@ others, and `src-tauri` brings them together; the screens know only `Backend`
    brought to the same loudness by a gain that stands beside it in the list of voices, and
    peaks that would go over full scale are held down.
 4. **Ahead of the listener.** `core::narrate::Narration` speaks sentences on a thread of
-   its own and stays three ahead. `player::Player` keeps the sentence being heard and the
-   next one in the sound output, so they join without a gap, and reports which sentence
-   is heard and its word times.
+   its own and stays three ahead, and half a minute of sound. `player::Player` keeps what is
+   being heard and what comes next in the sound output, so they join without a gap, and
+   reports which sentence is heard and its word times.
 5. **The window** marks the sentence and moves the word by its own clock between reports.
+
+**The first sound comes soon, however long the sentence.** A sentence is made whole wherever
+there is time for that, and is then sample for sample what `SpeechEngine::speak` gives. Where
+somebody would wait for it, it is handed over in pieces (`speech::Speaking`), and the first is
+heard while the second is made.
+
+- **How much time there is** the narration says: 1.5 seconds when there is nothing to hear,
+  after Play and after a jump, and later seven tenths of the sound that is ready and not heard
+  yet. The pieces grow by themselves that way.
+- **How much can be made in it** the engine knows (`kokoro/pace.rs`): it goes by the last three
+  things it made, and says three words to nobody when the voices are opened, to have something
+  to go by for the first sentence. The work follows the length of the sound, at every speed.
+- **Where it is cut** (`kokoro/phonemes.rs`): at the last pause there is time for, which is a
+  comma or the like; else at the next one, if that takes less than half as long again; else
+  before a word that begins a phrase ("and", "which", "before"); else between two words. No
+  piece has less than 50 sounds, about ten words, because Kokoro says fewer in another way than
+  it says them in a sentence; so a sentence of up to twenty words is never cut.
+- **A sentence that has begun goes on.** On a slow computer the first piece is longer than 1.5
+  seconds would give, so long that the next one can be made while it is heard: a longer wait
+  before a sentence is better than one in the middle of it.
+- **A sentence that is not whole yet** is reported with the words there are and a guess at its
+  length, and again with every piece, before that is heard. If the rest is late, the player says
+  that it is getting ready, and goes on where it was.
+- **A sentence that nobody wants any more is broken off**, also in the middle of the model's work
+  (`speech::Stop`, which ends the run in ONNX Runtime), so a jump, another voice or another
+  speed waits for nothing. Two are never made at once: they would share the same threads, and
+  the one that is waited for would take twice as long.
 
 **The sleep timer** is the player's (`crates/player/src/sleep.rs`): a web view's timers stop
 when its window is hidden. It counts what is heard, by the output's own clock, so a pause and
