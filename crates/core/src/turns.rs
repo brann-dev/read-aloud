@@ -73,14 +73,16 @@ impl Turns {
         self.state().paces.get(engine).copied().unwrap_or_default()
     }
 
-    /// So much speech was made by the engine of this id in so much time.
+    /// So much speech at normal speed was made by the engine of this id in so much time.
     pub fn note(&self, engine: &str, made_ms: u64, took_ms: u64) {
         self.state().paces.entry(engine.to_string()).or_default().note(made_ms, took_ms);
     }
 
-    fn note_said(&self, engine: &str, utterance: &Utterance, begun: Instant) {
-        let took_ms = u64::try_from(begun.elapsed().as_millis()).unwrap_or(u64::MAX);
-        self.note(engine, utterance.duration_ms().into(), took_ms);
+    /// `work` is [`SpeechEngine::work_at`] for the speed it was said at: the pace is that of normal speed,
+    /// whatever somebody listens at.
+    fn note_said(&self, engine: &str, utterance: &Utterance, begun: Instant, work: f64) {
+        let took_ms = begun.elapsed().div_f64(work.max(f64::MIN_POSITIVE)).as_millis();
+        self.note(engine, utterance.duration_ms().into(), u64::try_from(took_ms).unwrap_or(u64::MAX));
     }
 
     /// Waits until a patient sentence may be spoken, and returns what ends it.
@@ -186,7 +188,12 @@ impl SpeechEngine for First {
         // From here to the end of the sentence nothing patient comes in between.
         let ahead = Ahead::of(&self.turns);
         let speaking = self.engine.begin(text, voice, speed)?;
-        Ok(Box::new(Aloud { engine: self.engine.id(), speaking, ahead }))
+        let work = self.engine.work_at(speed);
+        Ok(Box::new(Aloud { engine: self.engine.id(), speaking, work, ahead }))
+    }
+
+    fn work_at(&self, speed: Speed) -> f64 {
+        self.engine.work_at(speed)
     }
 
     fn manner(&self, text: &str) -> String {
@@ -203,6 +210,7 @@ impl SpeechEngine for First {
 struct Aloud<'a> {
     engine: &'a str,
     speaking: Box<dyn Speaking + 'a>,
+    work: f64,
     ahead: Ahead<'a>,
 }
 
@@ -214,7 +222,7 @@ impl Speaking for Aloud<'_> {
         let begun = Instant::now();
         let piece = self.speaking.next(patience, stop)?;
         if let Some(piece) = piece.as_ref().filter(|_| alone) {
-            turns.note_said(self.engine, &piece.utterance, begun);
+            turns.note_said(self.engine, &piece.utterance, begun, self.work);
         }
         Ok(piece)
     }
@@ -263,6 +271,10 @@ impl SpeechEngine for Patient {
         self.engine.manner(text)
     }
 
+    fn work_at(&self, speed: Speed) -> f64 {
+        self.engine.work_at(speed)
+    }
+
     /// At once: somebody has pressed a button for it.
     fn speak_spelled(&self, said: &str, voice: &str) -> Result<Utterance, SpeechError> {
         self.engine.speak_spelled(said, voice)
@@ -297,7 +309,7 @@ impl Speaking for InTurn<'_> {
                 // It has given way, and is spoken from its beginning when its turn has come again.
                 Err(SpeechError::Stopped) if !stop.is_asked() => {}
                 Ok(utterance) => {
-                    turns.note_said(engine.id(), &utterance, begun);
+                    turns.note_said(engine.id(), &utterance, begun, engine.work_at(self.speed));
                     return Ok(Some(Piece { utterance, rest_ms: None }));
                 }
                 Err(error) => return Err(error),
@@ -362,6 +374,10 @@ mod tests {
         }
         fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
             speak_unless_stopped(self, text, voice, speed, &Stop::default())
+        }
+        /// As one that makes all of it at normal speed, a hundred times as much here.
+        fn work_at(&self, speed: Speed) -> f64 {
+            if speed == Speed::NORMAL { 1.0 } else { 100.0 }
         }
         fn begin<'a>(
             &'a self,
@@ -441,6 +457,24 @@ mod tests {
         assert_eq!(speaking.join().unwrap().unwrap().duration_ms(), 10_000);
         assert!(turns.pace("slow").time_for(1000).is_some(), "it was noted how long that took");
         assert_eq!(turns.pace("another").time_for(1000), None, "which says nothing of another engine");
+    }
+
+    #[test]
+    fn the_pace_is_that_of_normal_speed_whatever_somebody_listens_at() {
+        for is_first in [true, false] {
+            let Stage { engine, turns, first, patient } = stage();
+            let engine_in_turn: Arc<dyn SpeechEngine> = if is_first { first } else { patient };
+            let twice = Speed::try_from(2.0).unwrap();
+            assert_eq!(engine_in_turn.work_at(twice), 100.0, "it is passed on");
+            let speaking = std::thread::spawn(move || engine_in_turn.speak("fast", "v", twice).map(|_| ()));
+            engine.until(|state| state.begun.len() == 1);
+            std::thread::sleep(Duration::from_millis(500));
+            engine.let_go();
+            speaking.join().unwrap().unwrap();
+            // Ten seconds of speech in half a second is 0.05, and at normal speed a hundredth of that.
+            let share = turns.pace("slow").share().unwrap();
+            assert!(share < 0.01, "{share}");
+        }
     }
 
     #[test]

@@ -1,0 +1,18 @@
+[package]
+name = "readaloud-word-times"
+description = "When each word of a spoken sentence is said, found in its sound by a small network in plain Rust."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+# None on purpose: it is arithmetic on samples.
+[dependencies]
+
+[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

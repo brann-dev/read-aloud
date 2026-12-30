@@ -80,6 +80,7 @@ async function phone(answers: Record<string, unknown> = {}) {
     const answer = all[command];
     if (answer instanceof Response) return answer.clone();
     if (answer instanceof Error) throw answer;
+    if (typeof answer === "function") return Response.json((answer as (sent: unknown) => unknown)(sent));
     return Response.json(answer ?? null);
   });
   const sources: FakeSource[] = [];
@@ -133,6 +134,7 @@ test("another voice quality at the computer is taken up, also when the phone was
   sources[0]?.tell("quality", null);
   await settle();
   expect(asked).toEqual([
+    ["voice", { chosen: [] }],
     ["pieces", { id: 1, voice: "af_heart", speed: 1 }],
     ["piece", { piece: "a2" }],
   ]);
@@ -144,6 +146,39 @@ test("another voice quality at the computer is taken up, also when the phone was
   expect(asked).toContainEqual(["piece", { piece: "a3" }]);
   // It is not chosen on a phone.
   expect(backend.quality).toBeNull();
+});
+
+test("with another set of voices another one reads, by what was chosen here, and the lists are told", async () => {
+  const { backend, asked, all, sources } = await phone({ view: opened(1), voice: "bm_george" });
+  const told = vi.fn();
+  backend.onVoices(told);
+  await backend.open(1);
+  await backend.setVoice("af_bella");
+  await backend.setVoice("bf_emma");
+  await settle();
+  asked.length = 0;
+  // The computer knows its voices, and says which of them it is.
+  all["voice"] = "ph_edwin";
+  sources[0]?.tell("quality", null);
+  await settle();
+  expect(asked[0]).toEqual(["voice", { chosen: ["bf_emma", "af_bella"] }]);
+  expect(asked[1]).toEqual(["pieces", { id: 1, voice: "ph_edwin", speed: 1 }]);
+  expect(told).toHaveBeenCalledOnce();
+  expect(await backend.voice()).toBe("ph_edwin");
+
+  // It was not chosen here: on the way back it is Emma again, and at the next opening of the page.
+  all["voice"] = "bf_emma";
+  sources[0]?.tell("quality", null);
+  await settle();
+  expect(asked).toContainEqual(["voice", { chosen: ["bf_emma", "af_bella"] }]);
+  const again = await phone({ voice: "bf_emma" });
+  expect(again.asked[0]).toEqual(["voice", { chosen: ["bf_emma", "af_bella"] }]);
+});
+
+test("a voice that was chosen in an older version of the page is still the one", async () => {
+  localStorage.setItem("read-aloud.voice", "bm_lewis");
+  const { asked } = await phone();
+  expect(asked[0]).toEqual(["voice", { chosen: ["bm_lewis"] }]);
 });
 
 test("a file goes as its bytes with its name in a header, and one too large not at all", async () => {
@@ -219,7 +254,8 @@ test("a text that is too large is not sent, counted as it would be sent", async 
 });
 
 test("voice and speed are the computer's until one is chosen here, and are kept here", async () => {
-  const first = await phone({ voice: "bf_emma", speed: 1.5 });
+  const voice = ({ chosen }: { chosen: string[] }): string => chosen[0] ?? "bf_emma";
+  const first = await phone({ voice, speed: 1.5 });
   expect([await first.backend.voice(), await first.backend.speed()]).toEqual(["bf_emma", 1.5]);
   await first.backend.setVoice("bm_george");
   await first.backend.setSpeed(2);
@@ -227,7 +263,7 @@ test("voice and speed are the computer's until one is chosen here, and are kept 
   await first.backend.open(1);
   await settle();
   expect(first.asked).toContainEqual(["pieces", { id: 1, voice: "bm_george", speed: 2 }]);
-  const again = await phone({ voice: "bf_emma", speed: 1.5 });
+  const again = await phone({ voice, speed: 1.5 });
   expect([await again.backend.voice(), await again.backend.speed()]).toEqual(["bm_george", 2]);
 });
 

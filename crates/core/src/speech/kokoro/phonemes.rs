@@ -11,6 +11,7 @@ use std::ops::{Range, RangeInclusive};
 use misaki_rs::{Fallback, G2P, Language, MToken};
 
 use super::prepared::Prepared;
+use super::written_out::WrittenOut;
 use super::{corrections, short, spelled, two_ways};
 use crate::speech::{Accent, OwnWord, SpeechError};
 
@@ -62,6 +63,16 @@ pub(crate) enum BreakKind {
     None,
 }
 
+/// A sentence for an engine that is handed text.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct Written {
+    /// With its numbers and short forms in words, and the person's own words as they are spelled.
+    pub text: String,
+    /// The words as they stand in the sentence as it was given, each with its sounds: what is heard
+    /// when the sentence is spoken, more or less. One that nobody knows how to say has none.
+    pub words: Vec<(Range<usize>, String)>,
+}
+
 /// How many sounds the next piece of a sentence may have.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Room {
@@ -78,6 +89,8 @@ pub(crate) struct Phonemizer {
     british: G2P,
     table: HashMap<char, i64>,
     space: i64,
+    american_numbers: WrittenOut,
+    british_numbers: WrittenOut,
 }
 
 /// A word or a mark of the text with its sounds, and its place there in bytes.
@@ -122,7 +135,9 @@ impl Phonemizer {
             .ok_or_else(|| SpeechError::Phonemes("Kokoro's table of sounds has no space".to_string()))?;
         let american = G2P::with_fallback(Language::EnglishUS, american);
         let british = G2P::with_fallback(Language::EnglishGB, british);
-        Ok(Self { american, british, table, space })
+        let (american_numbers, british_numbers) =
+            (WrittenOut::new(&american, Accent::American), WrittenOut::new(&british, Accent::British));
+        Ok(Self { american, british, table, space, american_numbers, british_numbers })
     }
 
     /// `own` are the words that somebody has said how to say.
@@ -132,6 +147,29 @@ impl Phonemizer {
         accent: Accent,
         own: &[OwnWord],
     ) -> Result<Phonemized, SpeechError> {
+        self.placed(text, accent, own).map(|tokens| self.assemble(&tokens))
+    }
+
+    /// The same for an engine that is handed text and not sounds.
+    pub(crate) fn write(&self, text: &str, accent: Accent, own: &[OwnWord]) -> Result<Written, SpeechError> {
+        let placed = self.placed(text, accent, own)?;
+        let word = |Placed { token, place }: &Placed| {
+            let is_word = token.text.chars().any(char::is_alphanumeric);
+            let sounds = token.phonemes.clone().unwrap_or_default();
+            place.clone().filter(|_| is_word).map(|place| (place, sounds))
+        };
+        let words = placed.iter().filter_map(word).collect();
+        let tokens: Vec<MToken> =
+            placed.into_iter().map(|Placed { token, place }| as_it_stands(token, place, text)).collect();
+        let numbers = match accent {
+            Accent::American => &self.american_numbers,
+            Accent::British => &self.british_numbers,
+        };
+        let text = numbers.text(&tokens, &|short| self.by_the_dictionary(short, accent).ok());
+        Ok(Written { text: text.trim().to_string(), words })
+    }
+
+    fn placed(&self, text: &str, accent: Accent, own: &[OwnWord]) -> Result<Vec<Placed>, SpeechError> {
         let own: Vec<(Range<usize>, &OwnWord)> = own_places(text, own);
         // "Nguyen-Smith" is one word to the phonemizer, and only half of it is known how to say.
         let hyphens = own.iter().flat_map(|(place, _)| [place.start.checked_sub(1), Some(place.end)]);
@@ -147,10 +185,10 @@ impl Phonemizer {
         let mut tokens = placed(&prepared, self.tokens(&prepared.text, accent)?);
         for (place, own) in own {
             if let Some(sounds) = self.spelled(&own.said, accent) {
-                self.say_like(&mut tokens, text, &place, &sounds, accent);
+                self.say_like(&mut tokens, text, &place, (&sounds, &own.said), accent);
             }
         }
-        Ok(self.assemble(&tokens))
+        Ok(tokens)
     }
 
     /// The sounds of what somebody typed to say how a word is said.
@@ -172,14 +210,14 @@ impl Phonemizer {
         spelled::sounds(said, accent, &g2p.lexicon, &guess)
     }
 
-    /// Gives the words at `place` these sounds together. What is at `place` and is not a word by
+    /// Gives the words at `place` these sounds together, which are spelled so. What is at `place` and is not a word by
     /// itself, such as the "AT" of "AT&T", keeps what it has.
     fn say_like(
         &self,
         tokens: &mut Vec<Placed>,
         text: &str,
         place: &Range<usize>,
-        sounds: &str,
+        (sounds, said): (&str, &str),
         accent: Accent,
     ) {
         let at = |found: Option<&Placed>| found.and_then(|token| token.place.clone());
@@ -196,20 +234,22 @@ impl Phonemizer {
             return;
         };
         let Some(end) = at(tokens.get(first + count - 1)).map(|last| last.end) else { return };
-        let sounds = match &text[place.end..end] {
-            "" => sounds.to_string(),
-            "'" | "\u{2019}" => sounds.to_string(),
-            "'s" | "\u{2019}s" | "'S" | "\u{2019}S" => self.g2p(accent).lexicon.append_s(sounds),
+        let (sounds, written) = match &text[place.end..end] {
+            "" | "'" | "\u{2019}" => (sounds.to_string(), spelled::plainly(said)),
+            "'s" | "\u{2019}s" | "'S" | "\u{2019}S" => {
+                (self.g2p(accent).lexicon.append_s(sounds), spelled::plainly(said) + "'s")
+            }
             _ => return,
         };
         let last = tokens[first + count - 1].token.clone();
         // The kind it was taken for stays, for where a reader takes a breath.
-        let token = MToken {
+        let mut token = MToken {
             text: text[place.start..end].to_string(),
             phonemes: Some(sounds.clone()),
             whitespace: last.whitespace,
             ..tokens[first].token.clone()
         };
+        token.underscore_mut().alias = Some(written);
         tokens.splice(first..first + count, [Placed { token, place: Some(place.start..end) }]);
         if let Some(before) = first.checked_sub(1) {
             two_ways::before(&mut tokens[before].token, &sounds);
@@ -308,6 +348,15 @@ fn placed(prepared: &Prepared, tokens: Vec<MToken>) -> Vec<Placed> {
     };
     let places: Vec<Option<Range<usize>>> = tokens.iter().map(place_of).collect();
     tokens.into_iter().zip(places).map(|(token, place)| Placed { token, place }).collect()
+}
+
+/// A token with the letters that it has in the text as it was given: an accent that the dictionaries do
+/// not know is no reason to keep it from somebody who can read it.
+fn as_it_stands(mut token: MToken, place: Option<Range<usize>>, text: &str) -> MToken {
+    if let Some(place) = place {
+        token.text = text[place].split_whitespace().collect::<Vec<_>>().join(" ");
+    }
+    token
 }
 
 /// Where the words of a list are in a text. Where two of them would have the same place, the one

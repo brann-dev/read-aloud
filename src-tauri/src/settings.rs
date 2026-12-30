@@ -10,7 +10,11 @@ use serde::{Deserialize, Deserializer, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// The voice that was chosen last.
     pub voice: String,
+    /// Those that were chosen before it, the last one first: another set of voices goes by the last of
+    /// its own.
+    pub voices_before: Vec<String>,
     #[serde(deserialize_with = "speed_or_normal")]
     pub speed: Speed,
     /// Where a document was last saved as files. `None` until a folder was chosen.
@@ -28,6 +32,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             voice: "af_heart".to_string(),
+            voices_before: Vec::new(),
             speed: Speed::NORMAL,
             save_folder: None,
             quality: STANDARD.to_string(),
@@ -42,7 +47,22 @@ pub struct SaveError {
     source: std::io::Error,
 }
 
+/// So many voices are remembered: one for each set that there is, and those that somebody tries.
+const REMEMBERED: usize = 16;
+
 impl Settings {
+    pub fn choose_voice(&mut self, id: &str) {
+        let last = std::mem::replace(&mut self.voice, id.to_string());
+        self.voices_before.insert(0, last);
+        self.voices_before.retain(|before| before != id);
+        self.voices_before.truncate(REMEMBERED - 1);
+    }
+
+    /// The last one first.
+    pub fn chosen_voices(&self) -> Vec<String> {
+        std::iter::once(&self.voice).chain(&self.voices_before).cloned().collect()
+    }
+
     pub fn read(path: &Path) -> Self {
         read_json(path)
     }
@@ -82,12 +102,26 @@ mod tests {
         let path = folder.path().join("deeper").join("settings.json");
         let settings = Settings {
             voice: "bf_emma".to_string(),
+            voices_before: vec!["af_heart".to_string()],
             speed: Speed::try_from(1.2).unwrap(),
             save_folder: Some(folder.path().to_path_buf()),
             quality: "better".to_string(),
         };
         settings.save(&path).expect("saved");
         assert_eq!(Settings::read(&path), settings);
+    }
+
+    #[test]
+    fn the_voices_that_were_chosen_before_are_remembered_the_last_one_first() {
+        let mut settings = Settings::default();
+        for voice in ["ph_edwin", "bf_emma", "ph_edwin", "ph_edwin"] {
+            settings.choose_voice(voice);
+        }
+        assert_eq!(settings.chosen_voices(), ["ph_edwin", "bf_emma", "af_heart"]);
+        for n in 0..40 {
+            settings.choose_voice(&format!("v{n}"));
+        }
+        assert!(settings.chosen_voices().len() < 20, "but not for ever");
     }
 
     #[test]

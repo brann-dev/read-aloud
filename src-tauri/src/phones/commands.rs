@@ -48,6 +48,13 @@ struct View {
 }
 
 #[derive(Deserialize)]
+struct Chosen {
+    /// The voices that were chosen on the phone, the last one first. None by an older page.
+    #[serde(default)]
+    chosen: Vec<String>,
+}
+
+#[derive(Deserialize)]
 struct Pieces {
     id: DocumentId,
     voice: String,
@@ -75,8 +82,8 @@ pub fn run(
             Ok(())
         }),
         "voices" => with(&sent, |Nothing {}| Ok(session.voices())),
-        // For a phone that has not chosen its own yet.
-        "voice" => with(&sent, |Nothing {}| Ok(session.voice())),
+        // The computer's for a phone that has not chosen its own yet.
+        "voice" => with(&sent, |Chosen { chosen }| Ok(session.voice_like(&chosen))),
         "speed" => with(&sent, |Nothing {}| Ok(session.speed())),
         "library" => with(&sent, |Nothing {}| session.library()),
         "licences" => with(&sent, |Nothing {}| session.licences()),
@@ -95,7 +102,9 @@ pub fn run(
         }),
         "view" => with(&sent, |View { id, chapter }| session.view(id, chapter)),
         "pieces" => with(&sent, |Pieces { id, voice, speed }| {
-            session.known(&voice)?;
+            session.known_anywhere(&voice)?;
+            // It is of another set where that was changed while the phone was asking.
+            let voice = session.voice_like(&[voice]);
             let speed = Speed::try_from(speed).map_err(Problem::other)?;
             Ok(inner.pieces.list(&*inner.text(id)?, &voice, speed))
         }),

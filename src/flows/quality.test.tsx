@@ -2,27 +2,37 @@
 import { act, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
-import type { Level, Quality, QualityChooser } from "../backend/types";
+import type { Level, Quality, QualityChooser, Voice } from "../backend/types";
 import { place, press, said, setUpWindow, spoken, startApp, status } from "./startApp";
 
 setUpWindow();
 
+const heart: Voice = { id: "af_heart", name: "Heart", accent: "american", speaker: "woman" };
+const lewis: Voice = { id: "bm_lewis", name: "Lewis", accent: "british", speaker: "man" };
+const edwin: Voice = { id: "ph_edwin", name: "Edwin", accent: "british", speaker: "man" };
+const hadley: Voice = { id: "ph_hadley", name: "Hadley", accent: "american", speaker: "woman" };
+
 const standard: Level = {
   id: "standard",
   bytes: 99_000_000,
+  voices: [heart, lewis],
+  voice: "af_heart",
   marksWords: true,
   keepsUp: { normal: "well", double: "well", measured: true },
   state: "here",
 };
 const absent: Level = {
-  id: "better",
-  bytes: 325_532_171,
+  id: "storyteller",
+  bytes: 67_868_585,
+  voices: [edwin, hadley],
+  voice: "ph_hadley",
   marksWords: true,
   keepsUp: { normal: "well", double: "well", measured: false },
   state: "absent",
 };
-const { state: _, ...better } = absent;
-const here: Level = { ...better, state: "here" };
+const { state: _, ...teller } = absent;
+const here: Level = { ...teller, state: "here" };
+const detail: Level = { ...standard, id: "better", bytes: 325_532_171, state: "absent" };
 
 const only = (level: Level, more: Partial<Quality> = {}): Quality => ({
   levels: [standard, level],
@@ -32,7 +42,7 @@ const only = (level: Level, more: Partial<Quality> = {}): Quality => ({
   ...more,
 });
 
-/** The app on a computer whose voice qualities the test tells of. */
+/** The app on a computer whose sets of voices the test tells of. */
 function startWith(quality: Quality, options: Parameters<typeof startApp>[0] = {}) {
   let tell: (quality: Quality) => void = () => undefined;
   const chooser = {
@@ -56,7 +66,7 @@ function startWith(quality: Quality, options: Parameters<typeof startApp>[0] = {
   return { ...app, chooser, told };
 }
 
-const section = () => screen.findByRole("region", { name: "Voice quality" });
+const section = () => screen.findByRole("region", { name: "Sets of voices" });
 const parts = () => screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent);
 const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
 const button = (name: string | RegExp) => screen.queryByRole("button", { name });
@@ -65,15 +75,15 @@ test("says of each what it is, what it costs and whether this computer keeps up,
   const { chooser } = startWith(only(absent));
   const text = (await section()).textContent ?? "";
   expect(text).toContain("Comes with Read Aloud, and suits every computer.");
-  expect(text).toContain("The same voices in full detail.");
+  expect(text).toContain("Twelve other voices. They read with more life in them,");
   expect(text).toContain("This computer keeps up with it well, also at 2×.");
   expect(text).toContain("This computer should keep up with it well, also at 2×.");
-  expect(text).toContain("Get it (326 MB)");
+  expect(text).toContain("Get it (68 MB)");
   // An estimate is called one.
   expect(text).toContain("is an estimate, from how fast this computer speaks now.");
   expect(radio("Standard").checked).toBe(true);
   // It cannot be chosen by the arrow keys: that would begin to download it.
-  expect(radio("Better").disabled).toBe(true);
+  expect(radio("Storyteller").disabled).toBe(true);
   expect(chooser.find).toHaveBeenCalledOnce();
   expect(chooser.choose).not.toHaveBeenCalled();
 });
@@ -84,8 +94,8 @@ test("no words of the trade are on the page, in any state", async () => {
   await section();
   for (const level of [
     absent,
-    { ...better, state: "fetching", doneBytes: 1 } as const,
-    { ...better, state: "stopped", doneBytes: 1, problem } as const,
+    { ...teller, state: "fetching", doneBytes: 1 } as const,
+    { ...teller, state: "stopped", doneBytes: 1, problem } as const,
     here,
   ]) {
     await app.told(only(level));
@@ -102,28 +112,28 @@ test("is measured first where nothing is known of this computer", async () => {
   expect((await section()).textContent).not.toContain("Finding out");
 });
 
-test("the better one is fetched, can be stopped and carried on, and is used when it is here", async () => {
+test("one is fetched, can be stopped and carried on, and is used when it is here", async () => {
   const { chooser, told } = startWith(only(absent));
-  await press("Get Better");
-  expect(chooser.choose).toHaveBeenCalledExactlyOnceWith("better");
+  await press("Get Storyteller");
+  expect(chooser.choose).toHaveBeenCalledExactlyOnceWith("storyteller");
   const main = document.activeElement;
 
-  await told(only({ ...better, state: "fetching", doneBytes: 120_000_000 }, { next: "better" }));
+  await told(only({ ...teller, state: "fetching", doneBytes: 24_000_000 }, { next: "storyteller" }));
   const text = (await section()).textContent;
-  expect(text).toContain("On its way: 120 of 326 MB. It is used as soon as it is here.");
-  expect(screen.getByRole("progressbar", { name: "Getting Better" }).getAttribute("aria-valuenow")).toBe("37");
-  await press("Stop getting Better");
-  expect(chooser.stop).toHaveBeenCalledExactlyOnceWith("better");
+  expect(text).toContain("On its way: 24 of 68 MB. It is used as soon as it is here.");
+  expect(screen.getByRole("progressbar", { name: "Getting Storyteller" }).getAttribute("aria-valuenow")).toBe("35");
+  await press("Stop getting Storyteller");
+  expect(chooser.stop).toHaveBeenCalledExactlyOnceWith("storyteller");
 
-  await told(only({ ...better, state: "stopped", doneBytes: 120_000_000, problem: null }));
-  expect((await section()).textContent).toContain("120 of 326 MB are here.");
-  expect(button("Remove Better")).toBeTruthy();
-  await press("Carry on getting Better");
+  await told(only({ ...teller, state: "stopped", doneBytes: 24_000_000, problem: null }));
+  expect((await section()).textContent).toContain("24 of 68 MB are here.");
+  expect(button("Remove Storyteller")).toBeTruthy();
+  await press("Carry on getting Storyteller");
   expect(chooser.choose).toHaveBeenCalledTimes(2);
 
-  await told(only(here, { using: "better" }));
-  expect(radio("Better").checked).toBe(true);
-  expect(status()).toBe("Better is in use now");
+  await told(only(here, { using: "storyteller" }));
+  expect(radio("Storyteller").checked).toBe(true);
+  expect(status()).toBe("Storyteller is in use now");
   // It was the same button all the time, so that the keyboard does not lose it.
   if (main !== document.body) expect(main?.isConnected).toBe(true);
 });
@@ -131,99 +141,124 @@ test("the better one is fetched, can be stopped and carried on, and is used when
 test("one that is here is chosen like a voice, and gets ready", async () => {
   const { chooser, told } = startWith(only(here));
   await section();
-  await press("Better", "radio");
-  expect(chooser.choose).toHaveBeenCalledExactlyOnceWith("better");
-  await told(only(here, { next: "better" }));
-  expect(radio("Better").checked).toBe(true);
+  await press("Storyteller", "radio");
+  expect(chooser.choose).toHaveBeenCalledExactlyOnceWith("storyteller");
+  await told(only(here, { next: "storyteller" }));
+  expect(radio("Storyteller").checked).toBe(true);
   expect((await section()).textContent).toContain("Getting it ready…");
   expect(chooser.find).toHaveBeenCalledOnce();
   // What was an estimate of it can be measured when it is in use.
-  await told(only(here, { using: "better" }));
+  await told(only(here, { using: "storyteller" }));
   expect(chooser.find).toHaveBeenCalledTimes(2);
 });
 
 test("what went wrong is said with what to do next", async () => {
   const { chooser, told } = startWith(only(absent));
-  await press("Get Better");
+  await press("Get Storyteller");
   const stopped = (kind: "offline" | "no-space" | "damaged", doneBytes: number) =>
-    told(only({ ...better, state: "stopped", doneBytes, problem: { kind, detail: "x" } }));
+    told(only({ ...teller, state: "stopped", doneBytes, problem: { kind, detail: "x" } }));
   await stopped("offline", 0);
   expect((await section()).textContent).toContain("Check that this computer is online.");
   expect(status()).toContain("It couldn’t be downloaded.");
-  expect(button("Remove Better"), "there is nothing of it here").toBeNull();
-  await press("Try again to get Better");
+  expect(button("Remove Storyteller"), "there is nothing of it here").toBeNull();
+  await press("Try again to get Storyteller");
   expect(chooser.choose).toHaveBeenCalledTimes(2);
   await stopped("no-space", 9_000_000);
-  expect((await section()).textContent).toContain("There isn’t enough free space for it (326 MB needed).");
-  expect(button("Remove Better")).toBeTruthy();
+  expect((await section()).textContent).toContain("There isn’t enough free space for it (68 MB needed).");
+  expect(button("Remove Storyteller")).toBeTruthy();
   await stopped("damaged", 0);
   expect((await section()).textContent).toContain("It was damaged, so it was thrown away.");
 });
 
 test("removing it asks first, and says what reads on", async () => {
-  const { chooser, told } = startWith(only(here, { using: "better" }));
+  const { chooser, told } = startWith(only(here, { using: "storyteller" }));
   await section();
   expect(button("Remove Standard"), "it is always there").toBeNull();
-  await press("Remove Better");
-  const question = within(screen.getByRole("dialog", { name: "Remove Better from this computer?" }));
-  expect(screen.getByRole("dialog").textContent).toContain("That gives back 326 MB.");
+  await press("Remove Storyteller");
+  const question = within(screen.getByRole("dialog", { name: "Remove Storyteller from this computer?" }));
+  expect(screen.getByRole("dialog").textContent).toContain("That gives back 68 MB.");
   expect(screen.getByRole("dialog").textContent).toContain("Reading goes on in Standard.");
   // First, so that a key pressed by accident keeps it.
   expect(question.getAllByRole("button")[0]?.textContent).toBe("Keep it");
   await press("Keep it");
   expect(chooser.remove).not.toHaveBeenCalled();
-  await press("Remove Better");
+  await press("Remove Storyteller");
   await press("Remove");
-  expect(chooser.remove).toHaveBeenCalledExactlyOnceWith("better");
+  expect(chooser.remove).toHaveBeenCalledExactlyOnceWith("storyteller");
   await told(only(absent));
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(said()).toContain("Removed: Better");
+  expect(said()).toContain("Removed: Storyteller");
   expect(said()).toContain("Standard is in use now");
 });
 
 test("one that something is still to be saved in is not removed, and the question says why", async () => {
   const { chooser } = startWith(only(here));
   chooser.remove.mockRejectedValue({ kind: "still-needed", detail: "x" });
-  await press("Remove Better");
+  await press("Remove Storyteller");
   await press("Remove");
-  expect(screen.getByRole("dialog").textContent).toContain("Something is still to be saved as MP3 in this quality.");
+  expect(screen.getByRole("dialog").textContent).toContain("Something is still to be saved as MP3 with these voices.");
 });
 
 test("each can be heard, also before it is here", async () => {
   const { chooser, sample } = startWith(only(absent));
-  await press("Play a sample in Better quality");
-  expect(chooser.sample).toHaveBeenCalledExactlyOnceWith("better");
-  await sample("better");
-  expect(button("Stop the sample in Better quality")).toBeTruthy();
+  await press("Play a sample of the Storyteller set");
+  expect(chooser.sample).toHaveBeenCalledExactlyOnceWith("storyteller", undefined);
+  await sample("storyteller");
+  expect(button("Stop the sample of the Storyteller set")).toBeTruthy();
   // The voices have samples of their own.
   expect(button("Play a sample of Heart")).toBeTruthy();
+});
+
+test("every voice of a set can be heard before it is here", async () => {
+  const { chooser, sample } = startWith(only(absent));
+  await section();
+  expect(screen.getByText("Hear its 2 voices")).toBeTruthy();
+  await press("Play a sample of Edwin, in Storyteller");
+  expect(chooser.sample).toHaveBeenCalledExactlyOnceWith("storyteller", "ph_edwin");
+  await sample("storyteller/ph_edwin");
+  expect(button("Stop the sample of Edwin, in Storyteller")).toBeTruthy();
+  expect(button("Play a sample of the Storyteller set"), "it is another one").toBeTruthy();
+  // Those of the set in use are in the list above.
+  expect(button("Play a sample of Heart, in Standard")).toBeNull();
+});
+
+test("the set in use says who reads, and where its other voices are", async () => {
+  const { told } = startWith(only(here));
+  expect((await section()).textContent).toContain(
+    "Heart reads. The other voices of this set are under Voice, above.",
+  );
+  await told(only(here, { using: "storyteller" }));
+  const text = (await section()).textContent;
+  expect(text).toContain("Hadley reads. The other voices of this set");
+  expect(text).not.toContain("Heart reads");
+  expect(button("Play a sample of Heart, in Standard")).toBeTruthy();
 });
 
 test("while the first voices are on their way there is nothing to choose yet", async () => {
   const setup = { state: "downloading", doneBytes: 1, totalBytes: 99_000_000 } as const;
   const { chooser } = startWith(only(absent), { setup });
   expect((await section()).textContent).toContain("once the voices are here");
-  expect(button("Get Better")).toBeNull();
+  expect(button("Get Storyteller")).toBeNull();
   expect(chooser.find).not.toHaveBeenCalled();
 });
 
 test("on a phone there is no such choice", async () => {
   startApp({ fake: "desk", at: "/settings", quality: null });
   await screen.findByRole("region", { name: "Voice" });
-  expect(screen.queryByRole("region", { name: "Voice quality" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Sets of voices" })).toBeNull();
 });
 
 const player = () => screen.getByRole("region", { name: "Player" });
 
 test("the player says when this computer does not keep up, and leads back", async () => {
-  const using = only(here, { using: "better" });
+  const using: Quality = { ...only({ ...detail, state: "here" }), using: "better" };
   const { chooser, told, playback } = startWith(using, { at: "/" });
   await screen.findByRole("button", { name: "Play" });
   await playback({ state: "playing", ...spoken(5) });
   expect(player().textContent).not.toContain("keep up");
   await told({ ...using, goBackTo: "standard" });
   await playback({ state: "preparing", ...place(6) });
-  expect(player().textContent).toContain("This computer doesn’t keep up with Better.");
+  expect(player().textContent).toContain("This computer doesn’t keep up with Standard in full detail.");
   await press("Go back to Standard");
   expect(chooser.choose).toHaveBeenCalledExactlyOnceWith("standard");
   // On a computer that is this slow it takes some seconds.
@@ -236,16 +271,20 @@ test("the player says when this computer does not keep up, and leads back", asyn
 });
 
 test("whoever would rather wait says so once", async () => {
-  const using = only(here, { using: "better", goBackTo: "standard" });
+  const using: Quality = {
+    ...only({ ...detail, state: "here" }),
+    using: "better",
+    goBackTo: "standard",
+  };
   const { chooser, told } = startWith(using, { at: "/" });
-  await press("Stay with Better");
+  await press("Stay with Standard in full detail");
   expect(chooser.stay).toHaveBeenCalledOnce();
   expect(chooser.choose).not.toHaveBeenCalled();
   await told({ ...using, goBackTo: null });
   expect(player().textContent).not.toContain("keep up");
 });
 
-test("a book is saved in the quality that is in use, and the sheet says which one is replaced", async () => {
+test("a book is saved with the set that is in use, and the sheet says which one is replaced", async () => {
   const plan = {
     folder: { name: "Music", path: "/home/ruth/Music" },
     name: "Middlemarch",
@@ -265,12 +304,38 @@ test("a book is saved in the quality that is in use, and the sheet says which on
   await press(/^Rename, save or remove “Middlemarch”/);
   await press("Save as MP3");
   const sheet = await screen.findByRole("dialog");
-  await within(sheet).findByText(/in Better quality\./);
-  expect(sheet.textContent).toContain("The 86 files that are there are in Standard quality.");
+  await within(sheet).findByText(/, of Standard in full detail\./);
+  expect(sheet.textContent).toContain("The 86 files that are there are from Standard.");
+
+  // One of another set is called by its name, also where that set is not in use.
+  app.backend.saver.plan = async () => ({
+    ...plan,
+    replaces: { files: 86, voices: ["ph_edwin"], levels: ["storyteller" as const] },
+  });
+  await press("Cancel");
+  await press(/^Rename, save or remove “Middlemarch”/);
+  await press("Save as MP3");
+  await within(await screen.findByRole("dialog")).findByText(/there are read by Edwin\./);
 });
 
 test("in the settings it comes after the voices, and before how words are said", async () => {
   startWith(only(absent));
   await section();
-  expect(parts().slice(0, 4)).toEqual(["Voice", "Voice quality", "How words are said", "Text size"]);
+  expect(parts().slice(0, 4)).toEqual(["Voice", "Sets of voices", "How words are said", "Text size"]);
+});
+
+test("the player's list of voices ends with the way to the other sets", async () => {
+  startWith(only(absent), { at: "/" });
+  await press(/Voice$/);
+  const list = screen.getByRole("dialog", { name: "Voice" });
+  await press("More voices", "link");
+  expect(list.isConnected, "the list has closed").toBe(false);
+  const title = await screen.findByRole("heading", { name: "Sets of voices" });
+  expect(document.activeElement).toBe(title);
+});
+
+test("on a phone the player's list has no such way", async () => {
+  startApp({ fake: "desk", quality: null });
+  await press(/Voice$/);
+  expect(screen.queryByRole("link", { name: "More voices" })).toBeNull();
 });

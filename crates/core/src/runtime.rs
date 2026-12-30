@@ -30,7 +30,6 @@ pub enum RuntimeError {
 pub struct OnnxRuntime {
     environment: Environment,
     library: PathBuf,
-    speaking: Mutex<()>,
 }
 
 static RUNTIME: OnceLock<Result<OnnxRuntime, String>> = OnceLock::new();
@@ -67,13 +66,15 @@ impl OnnxRuntime {
     pub(crate) fn environment(&self) -> &Environment {
         &self.environment
     }
+}
 
-    /// Held by an engine for as long as it speaks a sentence. There can be two, one for what is
-    /// listened to and another for what is saved: both at once would share the same threads, and
-    /// the one that somebody waits for would take twice as long.
-    pub(crate) fn turn(&self) -> MutexGuard<'_, ()> {
-        self.speaking.lock().unwrap_or_else(PoisonError::into_inner)
-    }
+static SPEAKING: Mutex<()> = Mutex::new(());
+
+/// Held by an engine for as long as it speaks a piece of a sentence, whatever it runs on. There can be
+/// two, one for what is listened to and another for what is saved: both at once would share the same
+/// processor, and the one that somebody waits for would take twice as long.
+pub(crate) fn turn() -> MutexGuard<'static, ()> {
+    SPEAKING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn start(library: &Path) -> Result<OnnxRuntime, RuntimeError> {
@@ -81,7 +82,7 @@ fn start(library: &Path) -> Result<OnnxRuntime, RuntimeError> {
         .map_err(|error| RuntimeError::Load { path: library.to_path_buf(), reason: error.to_string() })?;
     let environment =
         builder.with_name("read-aloud").build().map_err(|error| RuntimeError::Start(error.to_string()))?;
-    Ok(OnnxRuntime { environment, library: library.to_path_buf(), speaking: Mutex::new(()) })
+    Ok(OnnxRuntime { environment, library: library.to_path_buf() })
 }
 
 fn same_file(a: &Path, b: &Path) -> bool {

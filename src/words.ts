@@ -52,11 +52,16 @@ const phoneNames: Record<Phone["kind"], string> = {
   other: "Another device",
 };
 
-/** The levels of voice quality: what each is, and what it is beside the others. */
+/** The sets of voices: what each is, and what it is beside the others. */
 const levels: Record<LevelId, { name: string; about: string }> = {
   standard: { name: "Standard", about: "Comes with Read Aloud, and suits every computer." },
+  storyteller: {
+    name: "Storyteller",
+    about:
+      "Twelve other voices. They read with more life in them, as somebody does who tells a story.",
+  },
   better: {
-    name: "Better",
+    name: "Standard in full detail",
     about: "The same voices in full detail. Standard is a smaller copy of them.",
   },
 };
@@ -321,18 +326,28 @@ export const words = {
     toSettings: "Back to Settings",
     get goesOnline() {
       const who = here === "phone" ? "The computer" : "It";
-      return `${who} goes online for three things only: to fetch the voices, once, and better ones if you ask for them; to fetch a page when you add its link; and, once a day at most, to see whether there is a newer version of Read Aloud, and fetch it.`;
+      return `${who} goes online for three things only: to fetch the voices, once, and other sets of them if you ask for one; to fetch a page when you add its link; and, once a day at most, to see whether there is a newer version of Read Aloud, and fetch it.`;
     },
   },
 
-  /** At the computer: how good the voices are, against how much they ask of it. */
+  /** At the computer: which voices read, and in which way, against how much that asks of it. */
   quality: {
-    title: "Voice quality",
+    title: "Sets of voices",
+    lede: "Each set reads in a way of its own. Hear them, and take what you like to listen to.",
+    /** In the player, at the end of the voices of the set in use. */
+    more: "More voices",
+    moreAbout: "Other sets, that read in another way.",
     levels,
+    /** Of the set in use. */
+    reads: (voice: string) => `${voice} reads. The other voices of this set are under Voice, above.`,
+    hearIts: (voices: number) => `Hear its ${voices} voices`,
     /** Of a level that cannot tell when each word is said. */
     noMarks: "The word that is being said is not marked.",
-    sample: (level: LevelId) => `Play a sample in ${levels[level].name} quality`,
-    stopSample: (level: LevelId) => `Stop the sample in ${levels[level].name} quality`,
+    sample: (level: LevelId) => `Play a sample of the ${levels[level].name} set`,
+    stopSample: (level: LevelId) => `Stop the sample of the ${levels[level].name} set`,
+    sampleOf: (voice: string, level: LevelId) => `Play a sample of ${voice}, in ${levels[level].name}`,
+    stopSampleOf: (voice: string, level: LevelId) =>
+      `Stop the sample of ${voice}, in ${levels[level].name}`,
 
     /** Whether this computer speaks it as fast as somebody listens. */
     keepsUp: ({ normal, double, measured }: NonNullable<Level["keepsUp"]>): string => {
@@ -352,9 +367,9 @@ export const words = {
     },
     finding: "Finding out how fast this computer is…",
     estimate:
-      "What is said of a quality that is not in use is an estimate, from how fast this computer speaks now.",
+      "What is said of a set that is not in use is an estimate, from how fast this computer speaks now.",
     /** On the first run, while the voices are still on their way. */
-    later: "There is a better quality to be had, once the voices are here.",
+    later: "There are other sets to be had, once the voices are here.",
 
     get: (bytes: number) => `Get it (${room(bytes)})`,
     getIt: (level: LevelId) => `Get ${levels[level].name}`,
@@ -380,8 +395,9 @@ export const words = {
 
     /** In the player, when the reading had to stop and wait again and again. */
     behind: (level: LevelId) => `This computer doesn’t keep up with ${levels[level].name}.`,
-    goBack: (level: LevelId) => `Go back to ${levels[level].name}`,
-    goingBack: (level: LevelId) => `Going back to ${levels[level].name}…`,
+    goBack: (level: LevelId) => `${level === "standard" ? "Go back" : "Change"} to ${levels[level].name}`,
+    goingBack: (level: LevelId) =>
+      `${level === "standard" ? "Going back" : "Changing"} to ${levels[level].name}…`,
     stay: (level: LevelId) => `Stay with ${levels[level].name}`,
 
     problem: (kind: Problem["kind"], bytes: number): string => {
@@ -394,7 +410,7 @@ export const words = {
         case "damaged":
           return "It was damaged, so it was thrown away. Try again, or tomorrow if that keeps happening.";
         case "still-needed":
-          return "Something is still to be saved as MP3 in this quality. Let that finish, or take it off the list under the library. Then this can be removed.";
+          return "Something is still to be saved as MP3 with these voices. Let that finish, or take it off the list under the library. Then this can be removed.";
         default:
           return "It couldn’t be made ready. The reading goes on as before.";
       }
@@ -515,7 +531,7 @@ export const words = {
     voiceNote: (level: LevelId) =>
       level === "standard"
         ? "The voice that is chosen in the player."
-        : `The voice that is chosen in the player, in ${levels[level].name} quality.`,
+        : `The voice that is chosen in the player, of ${levels[level].name}.`,
     length: "Length",
     lengthAndRoom: (ms: number, bytes: number) => `${words.player.length(ms)}, about ${room(bytes)}`,
     takes: "Takes",
@@ -533,19 +549,19 @@ export const words = {
       chapters === 1 ? "It is there already." : `All ${chapters} files are there already.`,
     /**
      * `voices` are the names of those who read what is there, without the one who reads now, and
-     * `others` the qualities it is in, without the one that is in use.
+     * `others` the sets they are from, without the one that is in use.
      */
     replaces: (files: number, voices: readonly string[], others: readonly LevelId[]): string => {
       const one = files === 1;
-      // In the same voice and quality: words were changed under "How words are said", or a newer
+      // In the same voice and from the same set: words were changed under "How words are said", or a newer
       // version of the app says some of them better.
       if (voices.length === 0 && others.length === 0) {
         return one
           ? "One file that is there says some words in an older way. It is made again."
           : `${files} files that are there say some words in an older way. They are made again.`;
       }
-      const inQuality = (): string => `in ${both(others.map((level) => levels[level].name))} quality`;
-      const what = `${one ? "is" : "are"} ${voices.length > 0 ? `read by ${both(voices)}` : inQuality()}`;
+      const from = (): string => `from ${both(others.map((level) => levels[level].name))}`;
+      const what = `${one ? "is" : "are"} ${voices.length > 0 ? `read by ${both(voices)}` : from()}`;
       return one
         ? `The file that is there ${what}. It is replaced as soon as the new one is ready.`
         : `The ${files} files that are there ${what}. They are replaced as soon as the first new one is ready.`;

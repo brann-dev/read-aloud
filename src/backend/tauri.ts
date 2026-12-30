@@ -58,6 +58,14 @@ export function createTauriBackend(): Backend {
     voices: () => invoke<Voice[]>("voices"),
     voice: () => invoke<string>("voice"),
     setVoice: (id) => invoke<void>("set_voice", { id }),
+    onVoices: (listener) => {
+      // Which set was in use until then is not known here, and to look once more does no harm.
+      let before: string | undefined;
+      return subscribe<Quality>(TAURI_EVENTS.quality, ({ using }) => {
+        if (using !== before) listener();
+        before = using;
+      });
+    },
     sample: (id) => invoke<void>("sample", { id }),
     stopSample: () => invoke<void>("stop_sample"),
     onSample: (listener) => subscribe<string | null>(TAURI_EVENTS.sample, listener),
@@ -123,7 +131,10 @@ export function createTauriBackend(): Backend {
       choose: (id) => invoke<void>("choose_quality", { id }),
       stop: (id) => invoke<void>("stop_quality", { id }),
       remove: (id) => invoke<void>("remove_quality", { id }),
-      sample: (id) => invoke<void>("sample_quality", { id }),
+      sample: (id, voice) =>
+        voice === undefined
+          ? invoke<void>("sample_quality", { id })
+          : invoke<void>("sample_voice_of", { id, voice }),
       find: () => invoke<void>("try_quality"),
       stay: () => invoke<void>("stay_with_quality"),
     },

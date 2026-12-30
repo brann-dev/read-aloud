@@ -1,11 +1,11 @@
-//! Choosing between the levels of voice quality: what has to happen in the rest of the app when
+//! Choosing between the levels, on the screen the sets of voices: what has to happen in the rest of the app when
 //! another one is to speak.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use readaloud_core::levels::STANDARD;
-use readaloud_core::speech::{SpeechEngine, Speed};
+use readaloud_core::speech::{SpeechEngine, SpeechError, Speed};
 use readaloud_core::turns::Patient;
 
 use super::Session;
@@ -102,14 +102,21 @@ impl Session {
         self.quality.remove(level.id)
     }
 
-    /// Plays the recording of the chosen voice in this level, which comes with the app: also of a
+    /// Plays the recording of the voice that would read in this level, which comes with the app: also of a
     /// level that is not here. What is being read pauses.
     pub fn sample_quality(&self, id: &str) -> Result<(), Problem> {
         let level = self.quality.level(id)?;
-        let chosen = self.voice();
-        let voice = level.voices.iter().find(|voice| voice.id == chosen).or(level.voices.first());
-        let voice = voice.map_or(chosen.as_str(), |voice| voice.id.as_str());
-        self.play_sample(level.id, &self.sample_at(level.id, voice))
+        self.play_sample(level.id, &self.sample_at(level.id, &self.quality.voice_in(level)))
+    }
+
+    /// The same of any of its voices. The window knows it as `LEVEL/VOICE`: two levels can have one voice.
+    pub fn sample_voice_of(&self, id: &str, voice: &str) -> Result<(), Problem> {
+        let level = self.quality.level(id)?;
+        // Whatever comes from a page is made part of a file's name only when it is a voice's id.
+        if !level.voices.iter().any(|known| known.id == voice) {
+            return Err(Problem::other(SpeechError::UnknownVoice(voice.to_string())));
+        }
+        self.play_sample(&format!("{id}/{voice}"), &self.sample_at(level.id, voice))
     }
 
     /// Finds out how fast this computer is, unless that is known: it says something to nobody, when

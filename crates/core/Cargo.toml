@@ -9,12 +9,17 @@ rust-version.workspace = true
 
 [dependencies]
 readaloud-g2p-fallback.workspace = true
+readaloud-word-times.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
 misaki-rs = { version = "=0.12.0", default-features = false, features = ["silver", "gb"] }
 sentencex = "0.1"
+# Phonon's own runtime and the arithmetic under it, both without any feature: no download, no graphics
+# card, no C. Exact versions, since their insides are used and not their one-call interface.
+ptts = { version = "=0.10.2", default-features = false }
+xn = { version = "=0.2.16", default-features = false }
 sha2 = "0.10"
 unicode-normalization = "0.1"
 # Downloads over HTTPS, with rustls and its default back end (aws-lc: rustls marks ring as

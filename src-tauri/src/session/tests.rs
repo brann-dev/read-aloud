@@ -2,7 +2,7 @@ use super::*;
 use crate::contract::{EntryState, Progress, Spoken};
 use crate::testing::{Folder, Stage, stage, stage_without_voices};
 use readaloud_core::loudness::{loudness, peak};
-use readaloud_core::speech::{LOUDEST, kokoro};
+use readaloud_core::speech::LOUDEST;
 use readaloud_core::wav::Sound;
 use readaloud_library::{Failure, FailureKind, Origin};
 
@@ -359,29 +359,38 @@ fn a_new_speed_is_heard_from_this_sentence_on_and_kept_for_the_next_start() {
     assert_eq!(spoken.duration_ms, 2500);
 }
 
-/// Where the samples are in the sources.
-fn shipped(voice: &str) -> Sound {
-    let resources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
-    wav::read(&resources.join("samples").join(format!("{voice}.wav"))).unwrap()
+/// The samples of every voice in every set, by the names of their files, from the sources.
+fn shipped() -> Vec<(String, Sound)> {
+    let samples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources").join("samples");
+    let name = |level: &str, voice: &str| {
+        if level == STANDARD { voice.to_string() } else { format!("{level}-{voice}") }
+    };
+    let levels = levels::all();
+    let names = levels.iter().flat_map(|level| level.voices.iter().map(|voice| name(level.id, &voice.id)));
+    names
+        .map(|name| {
+            let sound = wav::read(&samples.join(format!("{name}.wav")));
+            let sound = sound.unwrap_or_else(|error| panic!("{name}: {error}"));
+            (name, sound)
+        })
+        .collect()
 }
 
 #[test]
 fn every_voice_has_a_sample_of_about_four_seconds() {
-    for voice in kokoro::catalogue() {
-        let sound = shipped(&voice.id);
+    for (name, sound) in shipped() {
         let seconds = sound.samples.len() as f64 / f64::from(sound.sample_rate);
-        assert!((3.0..=6.0).contains(&seconds), "{}: {seconds} s", voice.id);
+        assert!((3.0..=6.0).contains(&seconds), "{name}: {seconds} s");
     }
 }
 
 #[test]
 fn the_samples_are_equally_loud_and_none_is_cut_off_at_full_scale() {
-    for voice in kokoro::catalogue() {
-        let sound = shipped(&voice.id);
-        assert!(peak(&sound.samples) <= LOUDEST + 0.0001, "{}", voice.id);
+    for (name, sound) in shipped() {
+        assert!(peak(&sound.samples) <= LOUDEST + 0.0001, "{name}");
         let loudness = loudness(&sound.samples, sound.sample_rate).expect("it speaks");
         // As loud as a page that is read (docs/results/speech-engines.md).
-        assert!((loudness + 21.0).abs() < 0.1, "{} is at {loudness:.2}", voice.id);
+        assert!((loudness + 21.0).abs() < 0.1, "{name} is at {loudness:.2}");
     }
 }
 

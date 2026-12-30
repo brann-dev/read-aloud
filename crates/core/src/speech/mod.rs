@@ -1,13 +1,15 @@
 //! A sentence in, audio and the time of every word out.
 //!
-//! [`SpeechEngine`] is all the rest of the program knows about a speech model. Kokoro is
-//! the one implementation so far ([`kokoro::Kokoro`]).
+//! [`SpeechEngine`] is all the rest of the program knows about a speech model. There are two:
+//! [`kokoro::Kokoro`] and [`phonon::Phonon`].
 
 pub mod kokoro;
 mod own_words;
+pub mod phonon;
 mod pieces;
 mod speed;
 mod stop;
+mod stretch;
 
 use std::ops::Range;
 
@@ -61,6 +63,13 @@ pub trait SpeechEngine: Send + Sync {
     /// one manner is not used in another. Empty for most sentences.
     fn manner(&self, _text: &str) -> String {
         String::new()
+    }
+
+    /// How much work it is to speak a second that is heard at this speed, beside one at normal speed.
+    /// It is the same where the work follows the length of what is heard. An engine that knows one pace
+    /// only makes two seconds for each that is heard at twice the speed.
+    fn work_at(&self, _speed: Speed) -> f64 {
+        1.0
     }
 
     /// Says a word as somebody has spelled it for that, "nih-KOHL", at normal speed. Nothing when

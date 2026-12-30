@@ -85,14 +85,12 @@ export function connect(backend: Backend, client: QueryClient): Unsubscribe {
   const stopUpdates = backend.updates?.onChange((updates) =>
     client.setQueryData<Updates>(keys.updates, updates),
   );
-  const stopQuality = backend.quality?.onChange((quality) => {
-    const before = client.getQueryData<Quality>(keys.quality);
-    client.setQueryData<Quality>(keys.quality, quality);
-    // Another level can have other voices, and speak in another one of them.
-    if (before !== undefined && before.using !== quality.using) {
-      void client.invalidateQueries({ queryKey: keys.voices });
-      void client.invalidateQueries({ queryKey: keys.voice });
-    }
+  const stopQuality = backend.quality?.onChange((quality) =>
+    client.setQueryData<Quality>(keys.quality, quality),
+  );
+  const stopVoices = backend.onVoices(() => {
+    void client.invalidateQueries({ queryKey: keys.voices });
+    void client.invalidateQueries({ queryKey: keys.voice });
   });
   const stopOwnWords = backend.ownWords?.onChange((words) =>
     client.setQueryData<OwnWord[]>(keys.ownWords, words),
@@ -107,6 +105,7 @@ export function connect(backend: Backend, client: QueryClient): Unsubscribe {
     stopSavings?.();
     stopUpdates?.();
     stopQuality?.();
+    stopVoices();
     stopOwnWords?.();
   };
 }

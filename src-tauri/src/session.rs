@@ -143,7 +143,7 @@ impl Session {
         own_words.set(spoken(shelf.look(|library| library.own_words()).unwrap_or_default()));
         let quality = Arc::new(Quality::start(
             levels,
-            &settings.quality,
+            (&settings.quality, settings.chosen_voices()),
             (places.voices.clone(), places.runtime.clone()),
             own_words.clone(),
             turns.clone(),
@@ -164,19 +164,23 @@ impl Session {
         let noting = sleep_timer.clone();
         let telling = tell.clone();
         let player =
-            Player::start(speakers, settings.voice.clone(), move |report: Report<'_>| match report {
-                Report::Status(text, status) => {
-                    taking_turns.awaited(matches!(status, Status::Preparing { .. }));
-                    hearing.hear(text, status);
-                    suiting.hear(status);
-                }
-                Report::Sample(voice) => telling(Event::Sample(voice.map(str::to_string))),
-                Report::Sleep(timer) => {
-                    let timer = SleepTimer::from(timer);
-                    *lock(&noting) = timer;
-                    telling(Event::SleepTimer(timer));
-                }
-            });
+            Player::start(
+                speakers,
+                quality.voice_in(quality.using()),
+                move |report: Report<'_>| match report {
+                    Report::Status(text, status) => {
+                        taking_turns.awaited(matches!(status, Status::Preparing { .. }));
+                        hearing.hear(text, status);
+                        suiting.hear(status);
+                    }
+                    Report::Sample(voice) => telling(Event::Sample(voice.map(str::to_string))),
+                    Report::Sleep(timer) => {
+                        let timer = SleepTimer::from(timer);
+                        *lock(&noting) = timer;
+                        telling(Event::SleepTimer(timer));
+                    }
+                },
+            );
         player.set_speed(settings.speed);
 
         let standard = quality.standard();
@@ -319,6 +323,12 @@ impl Session {
         self.own_words.clone()
     }
 
+    /// For tests that ask what the window is not told.
+    #[cfg(test)]
+    pub(crate) fn quality_here(&self) -> &Quality {
+        &self.quality
+    }
+
     /// The speech that is kept on disk.
     pub fn kept(&self) -> Arc<Kept> {
         self.speech.get()
@@ -333,6 +343,15 @@ impl Session {
     /// together, so they are known before they are there.
     pub fn voices(&self) -> Vec<Voice> {
         self.quality.using().voices.iter().map(Voice::from).collect()
+    }
+
+    /// The same of a voice of any level, whether or not that is in use.
+    pub fn known_anywhere(&self, voice: &str) -> Result<(), Problem> {
+        if self.quality.has_voice(voice) {
+            Ok(())
+        } else {
+            Err(Problem::other(SpeechError::UnknownVoice(voice.to_string())))
+        }
     }
 
     /// Whatever comes from a page is made part of a file's name only when it is a voice's id.
@@ -376,18 +395,28 @@ impl Session {
         self.player.stop_sample();
     }
 
-    /// The one that was chosen, or the first where the level that speaks does not have it.
+    /// The one that was chosen last in the level that speaks, or one like the last that was chosen
+    /// elsewhere ([`levels::voice_for`]).
     pub fn voice(&self) -> String {
-        let chosen = lock(&self.settings).voice.clone();
-        if self.has(&chosen) {
-            return chosen;
-        }
-        self.quality.using().voices.first().map_or(chosen, |voice| voice.id.clone())
+        self.quality.voice_in(self.quality.using())
+    }
+
+    /// The same for somebody who has chosen others, on a phone. One that is named here and is in no level is
+    /// passed over.
+    pub fn voice_like(&self, chosen: &[String]) -> String {
+        let mut all = chosen.to_vec();
+        all.extend(lock(&self.settings).chosen_voices());
+        self.quality.voice_among(&all)
     }
 
     pub fn set_voice(&self, id: &str) -> Result<(), Problem> {
         self.known(id)?;
-        let saved = self.change_settings(|settings| settings.voice = id.to_string());
+        let mut chosen = Vec::new();
+        let saved = self.change_settings(|settings| {
+            settings.choose_voice(id);
+            chosen = settings.chosen_voices();
+        });
+        self.quality.chose(chosen);
         self.quality.asked();
         self.turns.give_way();
         self.player.set_voice(id.to_string());

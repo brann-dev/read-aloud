@@ -499,21 +499,88 @@ fn the_samples_are_those_of_the_level_that_speaks() {
     assert!(shipped("af_heart.wav") != shipped("better-af_heart.wav"));
 }
 
+/// With one more level, of voices of its own: an American woman and a British man.
+pub(crate) fn desk_with_others(folder: &Folder, change: impl FnOnce(&mut Vec<Level>)) -> Desk {
+    put(folder, "others/voice.bin", b"theirs");
+    desk_with(folder, |levels| {
+        let mut others = level("others", "other", 0.5);
+        others.voices = kokoro::catalogue().skip(3).take(2).collect();
+        for voice in &mut others.voices {
+            voice.id = format!("o_{}", voice.name.to_lowercase());
+        }
+        others.assets[0].bytes = 6;
+        let engine = Arc::new(Fake::called("other"));
+        others.open = Arc::new(move |_| Ok(engine.clone()));
+        levels.insert(1, others);
+        change(levels);
+    })
+}
+
 #[test]
-fn a_level_with_other_voices_speaks_in_its_first_until_one_of_them_is_chosen() {
+fn each_level_has_the_voice_that_was_chosen_in_it_or_one_like_the_last_also_at_the_next_start() {
     let folder = Folder::new("quality-voices");
-    put(&folder, "better/voice.bin", FILE);
-    let desk = desk_with(&folder, |levels| {
-        levels[1].voices = kokoro::catalogue().skip(3).take(2).collect();
+    let using = |desk: &Desk, id: &'static str| {
+        desk.session.choose_quality(id).unwrap();
+        desk.wait(id, |desk| desk.session.quality().using == id);
+    };
+    {
+        let desk = desk_with_others(&folder, |_| {});
+        desk.session.set_voice("bm_lewis").unwrap();
+        let reads = |level: usize| desk.session.quality().levels[level].voice.clone();
+        assert_eq!((reads(0), reads(1), reads(2)), ("bm_lewis".into(), "o_george".into(), "bm_lewis".into()));
+        using(&desk, "others");
+        let voices: Vec<String> = desk.session.voices().into_iter().map(|voice| voice.id).collect();
+        assert_eq!(voices, ["o_bella", "o_george"]);
+        assert_eq!(desk.session.voice(), "o_george", "a British man, as before");
+        assert!(desk.session.set_voice("bm_lewis").is_err());
+        desk.session.set_voice("o_bella").unwrap();
+        assert_eq!(reads(1), "o_bella", "the window is told who reads");
+        using(&desk, STANDARD);
+        assert_eq!(desk.session.voice(), "bm_lewis", "it was not forgotten");
+        using(&desk, "others");
+    }
+    let desk = desk_with_others(&folder, |_| {});
+    assert_eq!((desk.session.quality().using, desk.session.voice()), ("others", "o_bella".to_string()));
+    using(&desk, STANDARD);
+    assert_eq!(desk.session.voice(), "bm_lewis");
+}
+
+#[test]
+fn the_window_is_told_when_another_voice_reads() {
+    let folder = Folder::new("quality-who");
+    let desk = desk(&folder);
+    desk.session.set_voice("bf_emma").unwrap();
+    desk.until("the voice", |event| {
+        matches!(event, Event::Quality(quality) if quality.levels.iter().all(|level| level.voice == "bf_emma"))
     });
-    desk.session.set_voice("bm_lewis").unwrap();
-    desk.session.choose_quality(BETTER).unwrap();
-    desk.until_using(BETTER);
-    let voices: Vec<String> = desk.session.voices().into_iter().map(|voice| voice.id).collect();
-    assert_eq!(voices, ["af_bella", "bm_george"]);
-    assert_eq!(desk.session.voice(), "af_bella");
-    assert!(desk.session.set_voice("bm_lewis").is_err());
-    desk.session.choose_quality(STANDARD).unwrap();
-    desk.until_using(STANDARD);
-    assert_eq!(desk.session.voice(), "bm_lewis", "it was not forgotten");
+}
+
+#[test]
+fn every_voice_of_a_level_can_be_heard_before_it_is_here() {
+    let folder = Folder::new("quality-its-voices");
+    let desk = desk(&folder);
+    desk.session.sample_voice_of(BETTER, "bm_george").unwrap();
+    desk.until("the sample", |event| *event == Event::Sample(Some("better/bm_george".to_string())));
+    assert!(desk.session.sample_voice_of(BETTER, "../af_heart").is_err());
+    assert!(desk.session.sample_voice_of("others", "af_heart").is_err());
+}
+
+#[test]
+fn the_way_back_leads_to_the_same_voices_if_it_can_and_never_to_what_asks_more() {
+    let folder = Folder::new("quality-back-to");
+    put(&folder, "better/voice.bin", FILE);
+    let desk = desk_with_others(&folder, |_| {});
+    let many_waits_with = |id: &'static str, share: f64| {
+        desk.session.choose_quality(id).unwrap();
+        desk.wait(id, |desk| desk.session.quality().using == id);
+        let engine = desk.session.speech_id();
+        desk.session.turns().note(&engine, LONG_MS, (LONG_MS as f64 * share) as u64);
+        desk.session.quality_here().way_back()
+    };
+    assert_eq!(
+        many_waits_with(BETTER, 1.2),
+        Some(STANDARD),
+        "others would keep up better, with other voices"
+    );
+    assert_eq!(many_waits_with("others", 0.9), None, "all else asks more");
 }

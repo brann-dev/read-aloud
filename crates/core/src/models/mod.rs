@@ -126,10 +126,70 @@ fn kokoro_model(name: &str, sha256: &str, bytes: u64) -> Asset {
     }
 }
 
+const PHONON_REPOSITORY: &str =
+    "https://huggingface.co/gradium/phonon-31m-en/resolve/a924866d9e6e2ad91fc3c797d3ef28587f021026";
+const PHONON_VOICES_REPOSITORY: &str =
+    "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices";
+
+/// The folder, under the files' root, that [`phonon`]'s files go into.
+pub const PHONON_FOLDER: &str = "phonon-31m-en";
+/// The model file's name in that folder.
+pub const PHONON_MODEL: &str = "model.q8.gguf";
+
+/// Our id of each voice, its makers' name of the file, and the SHA-256.
+const PHONON_VOICES: &[(&str, &str, &str)] = &[
+    ("ph_edwin", "zUCxzrOrugTSis03", "ff1d0735b8b45710462b1d1f846da040f970c6eb62c7c2f36dbfb8e5bde74f1e"),
+    ("ph_hadley", "bXwrkHhURL1VFJdG", "a879938aa9a2df0a8220bdadef88137929f71e887bd91e7db205bd5fa11661d2"),
+    ("ph_reuben", "CF0NgaMwHMMrHZn0", "dc537478eaadc1a5257fcda2e3501ab81e14c111a5d95a5838f350db2afd0f1a"),
+    ("ph_everly", "vjFyp2BcCyTlUmYb", "958ea94da14f46dd48c7f64adac11ed2ad2aa45f7ccd165dfebab5272664402e"),
+    ("ph_miles", "d9XCyhjo4JhkHF1d", "eab20e4f159b48cfbc01b1885804e24f681f80e7a64f909182763a4e3361bee8"),
+    ("ph_bryony", "gfP44RlHwr2kEwk7", "bcc207a73b7885e45b49ab633d3377a10158292e3a7cef9cd6764ad107f1cb9b"),
+    ("ph_preston", "qIxlZ7Ei8KvWlyQH", "6e04b84d3ae8751b22bca0a4f63936f9cb648f4f2182b2d0788071ea1c0b68a1"),
+    ("ph_imogen", "gDT1nz7Ie36ZhL-C", "1980ab3c35fa98a25b5f3b5e643fd852e14ca8a12a4a26b06aaf1abf2a8c68b1"),
+    ("ph_hugh", "YyKcxPG7iIgS3jsK", "3169d74b47a54d1eb15e4c243f56393abe9fe90c7e1c308ecf96ee67618b152a"),
+    ("ph_harper", "4SZHfMpw-p46Ywgs", "6b3da6e2d796a20c51af892c482bd6509fb88267a221aff83c870843dee2a123"),
+    ("ph_sterling", "6MFfc37kq0sBjBjy", "0447c106505097813fd0101518973934e288341b187adbfb2d0bf9b4c9a0c02e"),
+    ("ph_tilly", "4rdlkbxRv4m3UQTW", "1825368996affd46d115dc77a8e3b0b07dbc375e86109f8e3db44897d842c079"),
+];
+
+/// Phonon 31M English with 8-bit weights and twelve of its voices: 68 MB in all. Apache-2.0, both.
+pub fn phonon() -> Vec<Asset> {
+    let file = |name: &str, sha256: &str, bytes| Asset {
+        file: format!("{PHONON_FOLDER}/{name}"),
+        url: format!("{PHONON_REPOSITORY}/{name}"),
+        sha256: sha256.to_string(),
+        bytes,
+    };
+    let mut assets = vec![
+        file(PHONON_MODEL, "a7d9aad2cd6dc66473f24a08bc6d2939030ef4d751ef82349361fbef3272dbae", 64_512_352),
+        file("config.json", "b5d0f88353638370d94035b7d73d7d6577c0554d78f8d7ecfd40490aae39ae85", 4_634),
+        file("tokenizer.json", "691a00068fa7b989f2f3e5ae5daa2d1a5bb319f2d5360deafcfb19a8bb6e7936", 277_967),
+    ];
+    assets.extend(PHONON_VOICES.iter().map(|(voice, name, sha256)| Asset {
+        file: format!("{PHONON_FOLDER}/voices/{voice}.safetensors"),
+        url: format!("{PHONON_VOICES_REPOSITORY}/{name}.safetensors"),
+        sha256: (*sha256).to_string(),
+        bytes: 256_136,
+    }));
+    assets
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::speech::kokoro::catalogue;
+    use crate::speech::phonon;
+
+    #[test]
+    fn every_voice_of_phonon_is_downloaded_and_nothing_else() {
+        let assets = super::phonon();
+        let voices = format!("{PHONON_FOLDER}/voices/");
+        let files = assets.iter().filter_map(|asset| asset.file.strip_prefix(&voices));
+        let downloaded: Vec<&str> = files.filter_map(|name| name.strip_suffix(".safetensors")).collect();
+        let offered: Vec<String> = phonon::catalogue().map(|voice| voice.id).collect();
+        assert_eq!(downloaded, offered);
+        assert_eq!(assets.len(), offered.len() + 3);
+    }
 
     #[test]
     fn every_voice_in_the_catalogue_is_downloaded_and_nothing_else() {

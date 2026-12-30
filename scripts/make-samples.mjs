@@ -1,10 +1,11 @@
 // The voices' samples that come with the app: each voice says a short line with its own
 // name in it, spoken by the app's engine through the command-line tool. Files only: nothing
-// is played. Needs the voices (`cargo run --release -p readaloud-cli -- fetch better`).
-//   node scripts/make-samples.mjs [LEVEL...]     all levels of voice quality, or only these
+// is played. Needs the voices (`cargo run --release -p readaloud-cli -- fetch storyteller`, and
+// `fetch better`).
+//   node scripts/make-samples.mjs [LEVEL...]     all sets of voices, or only these
 //
-// The files are kept in the repository: ID.wav for the standard level, and LEVEL-ID.wav for each
-// other one, so that a better one can be heard before it is fetched. Make them again when a voice
+// The files are kept in the repository: ID.wav for the standard set, and LEVEL-ID.wav for each
+// other one, so that it can be heard before it is fetched. Make them again when a voice
 // or a level is added, or when anything changes in how the engine speaks.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -17,7 +18,7 @@ const LOUDNESS = "-21";
 const line = (name) => `Hello, I'm ${name}. This is how I sound when I read to you.`;
 
 // As in crates/core/src/levels.rs.
-const LEVELS = ["standard", "better"];
+const LEVELS = ["standard", "storyteller", "better"];
 const asked = process.argv.slice(2);
 const levels = asked.length === 0 ? LEVELS : asked;
 
@@ -28,14 +29,15 @@ const readaloud = (...args) =>
   });
 
 // A voice a line: its id, its name, and what kind of voice it is.
-const voices = readaloud("voices")
-  .trim()
-  .split("\n")
-  .map((voice) => voice.split(/\s+/, 2));
+const voicesOf = (level) =>
+  readaloud("voices", "--level", level)
+    .trim()
+    .split("\n")
+    .map((voice) => voice.split(/\s+/, 2));
 
 mkdirSync(FOLDER, { recursive: true });
 for (const level of levels) {
-  for (const [id, name] of voices) {
+  for (const [id, name] of voicesOf(level)) {
     const file = `${FOLDER}/${level === "standard" ? id : `${level}-${id}`}.wav`;
     const how = ["--level", level, "--voice", id, "--loudness", LOUDNESS];
     readaloud("speak", ...how, "--out", file, line(name));

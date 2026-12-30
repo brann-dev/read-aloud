@@ -36,15 +36,18 @@ const WITHOUT_A_TEXT = [
   // https://github.com/madsmtm/objc2, LICENSE-MIT.txt
   [/^(block2|dispatch2|objc2(-.+)?)$/, "objc2"],
   // https://github.com/RustAudio/dasp, LICENSE-MIT
-  [/^dasp_sample$/, "dasp"],
+  [/^dasp_(frame|sample)$/, "dasp"],
   // https://github.com/OpenByteDev/dlopen2, LICENSE
   [/^dlopen2(_derive)?$/, "dlopen2"],
   // https://github.com/wravery/webview2-rs, LICENSE
   [/^webview2-com(-sys|-macros)?$/, "webview2-com"],
+  // https://github.com/LaurentMazare/xn, LICENSE-MIT, which names nobody
+  [/^xn$/, "xn"],
 ];
 /** The same, where another package from the same people has the very text. */
 const AS_IN = new Map([
   ["alloc-stdlib", "alloc-no-stdlib"],
+  ["pulp-wasm-simd-flag", "pulp"],
   // The Mozilla Public License 2.0 names nobody.
   ["selectors", "cssparser"],
 ]);
@@ -87,9 +90,19 @@ const PARTS = [
     licence: "Apache-2.0",
     says: `By hexgrad, <https://huggingface.co/hexgrad/Kokoro-82M>, in the form that onnx-community made
 of it, <https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX-timestamped>. The app fetches
-them unchanged when it is first started, and the same in a better quality when somebody asks for
+them unchanged when it is first started, and the same in full detail when somebody asks for
 it. Neither place has a notice of its own. The short
-samples that come with the app were spoken by these voices.`,
+samples that come with the app were spoken by these voices. So were the sentences that the app has
+learned from to find the words in a sound (crates/word-times).`,
+    texts: [APACHE],
+  },
+  {
+    name: "The voices of Storyteller: Phonon 31M English",
+    licence: "Apache-2.0",
+    says: `By Gradium, <https://huggingface.co/gradium/phonon-31m-en>, with twelve voices of
+<https://huggingface.co/gradium/phonon-voices>. The app fetches them unchanged when somebody asks
+for that set. The first place has the text of the licence and names nobody in it, the second says
+the licence alone. The samples of that set were spoken by these voices.`,
     texts: [APACHE],
   },
   {

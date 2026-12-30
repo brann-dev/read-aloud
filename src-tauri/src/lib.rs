@@ -314,6 +314,11 @@ fn sample_quality(session: Held<'_>, id: String) -> Result<(), Problem> {
 }
 
 #[tauri::command(async)]
+fn sample_voice_of(session: Held<'_>, id: String, voice: String) -> Result<(), Problem> {
+    session.sample_voice_of(&id, &voice)
+}
+
+#[tauri::command(async)]
 fn try_quality(session: Held<'_>) {
     session.try_quality();
 }
@@ -507,6 +512,7 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         stop_quality,
         remove_quality,
         sample_quality,
+        sample_voice_of,
         try_quality,
         stay_with_quality,
         licences

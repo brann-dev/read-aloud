@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps } from "react";
 
 import { Pop } from "../ui/Pop";
 import styles from "./Bar.module.css";
@@ -9,7 +9,7 @@ type Props = {
   value: string | undefined;
   /** For a list of short words. */
   small?: boolean;
-  children: ReactNode;
+  children: ComponentProps<typeof Pop>["children"];
 };
 
 /** Something that can be set in the player: what it is now, on a button that opens the choice. */

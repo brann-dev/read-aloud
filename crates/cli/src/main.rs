@@ -1,7 +1,7 @@
 //! `readaloud`: the core without the window, for trying things and for measurements.
 //!
-//!     readaloud fetch [LEVEL]               download the voices, and those of a better level
-//!     readaloud voices                      list them
+//!     readaloud fetch [LEVEL]               download the voices, and those of another set
+//!     readaloud voices [--level ID]         list them
 //!     readaloud speak [--voice ID] [--speed N] [--out FILE.wav] [--words] [--loudness DB] TEXT
 //!     readaloud speak [...] --file TEXT_FILE
 //!     readaloud speak --pieces [...]        cut as after Play, for somebody who is waiting
@@ -14,8 +14,9 @@
 //! READALOUD_MODELS. ONNX Runtime is the library that `scripts/fetch-onnxruntime.mjs`
 //! put into `src-tauri/resources/onnxruntime`, or the file named by READALOUD_ONNXRUNTIME.
 //! READALOUD_THREADS sets how many processor threads a sentence may use, for measurements.
-//! `speak`, `play` and `wait` take `--level ID`, one of the levels of voice quality
-//! (`readaloud_core::levels`): "standard" where none is given, or "better".
+//! `voices`, `speak`, `play` and `wait` take `--level ID`, one of the sets of voices
+//! (`readaloud_core::levels`): "standard" where none is given, "storyteller" or "better". Without
+//! `--voice` the first of its voices speaks.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -39,7 +40,7 @@ fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let result = match arguments.first().map(String::as_str) {
         Some("fetch") => fetch(arguments.get(1).map(String::as_str)),
-        Some("voices") => voices(),
+        Some("voices") => voices(&arguments[1..]),
         Some("speak") => speak(&arguments[1..]),
         Some("play") => play(&arguments[1..]),
         Some("wait") => wait(&arguments[1..]),
@@ -55,7 +56,7 @@ fn main() -> ExitCode {
     }
 }
 
-const USAGE: &str = "usage: readaloud fetch [LEVEL] | voices
+const USAGE: &str = "usage: readaloud fetch [LEVEL] | voices [--level ID]
        readaloud speak [--level ID] [--voice ID] [--speed N] [--out FILE.wav] [--words]
                        [--loudness DB] [--pieces] (TEXT | --file FILE)
        readaloud play [--level ID] [--voice ID] [--speed N] (TEXT | --file FILE)
@@ -121,8 +122,13 @@ fn engine(level: &Level) -> Result<Arc<dyn SpeechEngine>, String> {
         .map_err(|error| format!("{error}\nRun: readaloud fetch {}", level.id))
 }
 
-fn voices() -> Result<(), String> {
-    for voice in engine(&level(STANDARD)?)?.voices() {
+fn voices(arguments: &[String]) -> Result<(), String> {
+    let level = match arguments {
+        [] => level(STANDARD)?,
+        [option, id] if option == "--level" => level(id)?,
+        _ => return Err(USAGE.to_string()),
+    };
+    for voice in engine(&level)?.voices() {
         println!("{:<12} {:<10} {:?}, {:?}", voice.id, voice.name, voice.accent, voice.speaker);
     }
     Ok(())
@@ -178,7 +184,7 @@ struct Options {
 
 fn options(arguments: &[String]) -> Result<Options, String> {
     let mut level = level(STANDARD)?;
-    let mut voice = "af_heart".to_string();
+    let mut voice = None;
     let mut speed = Speed::NORMAL;
     let mut out = PathBuf::from("out.wav");
     let mut show_words = false;
@@ -190,7 +196,7 @@ fn options(arguments: &[String]) -> Result<Options, String> {
         let mut value = |name: &str| rest.next().cloned().ok_or(format!("{name} needs a value"));
         match argument.as_str() {
             "--level" => level = self::level(&value("--level")?)?,
-            "--voice" => voice = value("--voice")?,
+            "--voice" => voice = Some(value("--voice")?),
             "--speed" => {
                 let given = value("--speed")?;
                 let factor: f64 = given.parse().map_err(|_| format!("--speed {given} is not a number"))?;
@@ -217,6 +223,7 @@ fn options(arguments: &[String]) -> Result<Options, String> {
     if passage.is_empty() {
         return Err("there are no words in this to read".to_string());
     }
+    let voice = voice.unwrap_or_else(|| level.voices[0].id.clone());
     Ok(Options { level, voice, speed, out, show_words, pieces, loudness, passage })
 }
 

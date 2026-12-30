@@ -23,7 +23,9 @@ pub(super) fn write_out(tokens: &mut [MToken], say: impl Fn(&str) -> Option<Stri
         } else {
             near.short()
         };
-        let Some(sounds) = full.as_deref().and_then(&say) else { continue };
+        let Some((full, sounds)) = full.and_then(|full| say(&full).map(|sounds| (full, sounds))) else {
+            continue;
+        };
         let is_last = row + 1 == words.len();
         let dot = near.has_dot_of_its_own().then(|| words[row + 1]);
         let (text, has_dot) = (tokens[at].text.clone(), tokens[at].text.ends_with('.'));
@@ -37,10 +39,14 @@ pub(super) fn write_out(tokens: &mut [MToken], say: impl Fn(&str) -> Option<Stri
         if let Some(before) = row.checked_sub(1) {
             super::two_ways::before(&mut tokens[words[before]], &sounds);
         }
+        let ends = text.strip_suffix("'s").or_else(|| text.strip_suffix("\u{2019}s")).map_or("", |_| "'s");
+        // For who is handed words and not sounds (`written_out`).
+        tokens[at].underscore_mut().alias = Some(full + ends + if is_last && has_dot { "." } else { "" });
         tokens[at].phonemes = Some(sounds);
         // "Maj. Tom": no sentence ends there.
         if let Some(dot) = dot {
             tokens[dot].phonemes = None;
+            tokens[dot].underscore_mut().alias = Some(String::new());
         }
     }
 }

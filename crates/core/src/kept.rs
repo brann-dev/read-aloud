@@ -315,6 +315,10 @@ impl SpeechEngine for Keeping {
         self.engine.manner(text)
     }
 
+    fn work_at(&self, speed: Speed) -> f64 {
+        self.engine.work_at(speed)
+    }
+
     /// Not kept: it is the way of saying it that is being tried.
     fn speak_spelled(&self, said: &str, voice: &str) -> Result<Utterance, SpeechError> {
         self.engine.speak_spelled(said, voice)

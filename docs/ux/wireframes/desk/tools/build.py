@@ -536,10 +536,10 @@ def save_page():
             ("no-room", "No room left", full)]
 
 
-STORYTELLERS = [("Edwin", "British man"), ("Hadley", "American woman"), ("Hugh", "British man"),
-                ("Bryony", "British woman"), ("Easton", "American man"), ("Everly", "American woman"),
-                ("Spencer", "British man"), ("Imogen", "British woman"), ("Preston", "American man"),
-                ("Delia", "American woman"), ("Miles", "American man"), ("Tilly", "British woman")]
+STORYTELLERS = [("Edwin", "British man"), ("Hadley", "American woman"), ("Reuben", "British man"),
+                ("Everly", "American woman"), ("Miles", "American man"), ("Bryony", "British woman"),
+                ("Preston", "American man"), ("Imogen", "British woman"), ("Hugh", "British man"),
+                ("Harper", "American woman"), ("Sterling", "American man"), ("Tilly", "British woman")]
 
 
 def sets_page():
@@ -618,7 +618,7 @@ def sets_page():
         return desk("page", lib, page, foot or player(voice), over)
 
     in_use = dict(on=True, here=True, fits=well, voices_=None, reads=reads.format("Edwin"), acts=btn("Remove", "remove"))
-    edwin = dict(voice="Edwin", list_="The twelve voices of Storyteller: Edwin, Hadley, Hugh and nine more.")
+    edwin = dict(voice="Edwin", list_="The twelve voices of Storyteller: Edwin, Hadley, Reuben and nine more.")
     first = shown([standard(), teller(), detail()], estimate)
     its_voices = shown([standard(), teller(open_=True, see=True)], estimate)
     too_slow = shown([standard(fits="This computer only just keeps up with it. There may be a wait now and then."),
