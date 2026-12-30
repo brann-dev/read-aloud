@@ -1,0 +1,32 @@
+[package]
+name = "readaloud-helper"
+description = "The program that speaks with the voices that ask for a graphics card, apart from the app: what goes wrong in it, or in a driver, does not end the app."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[features]
+# The real thing: audio.cpp's library, which scripts/build-voices.mjs builds. It is loaded when the program
+# runs, so it need not be there to compile this. Without the feature the program says that it has none.
+engine = ["dep:libloading"]
+
+[dependencies]
+serde.workspace = true      # MIT OR Apache-2.0
+serde_json.workspace = true # MIT OR Apache-2.0
+thiserror.workspace = true  # MIT OR Apache-2.0
+# Loads a library by the place it is in (ISC). ONNX Runtime is loaded with it too, by `ort`.
+libloading = { version = "0.9", optional = true }
+
+[[bin]]
+name = "read-aloud-voices"
+path = "src/main.rs"
+
+[lints.rust]
+# Not `forbid` as in the other crates: src/engine/library.rs calls C, and nothing else may.
+unsafe_code = "deny"
+
+[lints.clippy]
+single_range_in_vec_init = "allow"

@@ -1,0 +1,24 @@
+[package]
+name = "readaloud-voices"
+description = "Speaks with the voices that ask for a graphics card: starts the helper that does it, talks to it, and is not taken down by it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+readaloud-core.workspace = true
+readaloud-helper.workspace = true
+thiserror.workspace = true # MIT OR Apache-2.0
+
+# Plays the helper in the tests, also a bad one. Nothing ships it.
+[[bin]]
+name = "voices-stand-in"
+path = "stand-in/main.rs"
+test = false
+doc = false
+
+[lints]
+workspace = true

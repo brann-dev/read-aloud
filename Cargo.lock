@@ -3341,6 +3341,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "readaloud-helper"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.27",
+]
+
+[[package]]
 name = "readaloud-ingest"
 version = "0.1.0"
 dependencies = [
@@ -3373,6 +3383,15 @@ version = "0.1.0"
 dependencies = [
  "readaloud-core",
  "rodio",
+ "thiserror 2.0.27",
+]
+
+[[package]]
+name = "readaloud-voices"
+version = "0.1.0"
+dependencies = [
+ "readaloud-core",
+ "readaloud-helper",
  "thiserror 2.0.27",
 ]
 
