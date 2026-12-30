@@ -4,9 +4,9 @@ use std::cell::{Cell, RefCell};
 use std::slice::Iter;
 use std::time::Instant;
 
-use readaloud_core::kept::{Keeping, Kept, Key};
+use readaloud_core::kept::Keeping;
 use readaloud_core::pace::Pace;
-use readaloud_core::speech::{SpeechEngine as _, SpeechError, Speed, Stop, speak_unless_stopped};
+use readaloud_core::speech::{OwnWords, SpeechError, Speed, Stop, speak_unless_stopped};
 use readaloud_export as export;
 use readaloud_library as library;
 
@@ -36,9 +36,18 @@ struct Said {
 impl Book {
     /// `title` is what the files are to be called by. A chapter without a word in it, such as one
     /// that is only a picture, does not become a file: it would have no sound.
-    pub fn new(document: library::Document, title: String, author: Option<String>) -> Self {
+    pub fn new(
+        document: library::Document,
+        title: String,
+        author: Option<String>,
+        own_words: &OwnWords,
+    ) -> Self {
         let named: Vec<export::Chapter> = (document.chapters.iter())
-            .map(|chapter| export::Chapter { title: chapter.title.clone(), text: chapter.text.clone() })
+            .map(|chapter| export::Chapter {
+                title: chapter.title.clone(),
+                manner: own_words.manner(&chapter.text),
+                text: chapter.text.clone(),
+            })
             .collect();
         let opened = Opened::new(document);
         let mut said: Vec<Vec<Said>> = named.iter().map(|_| Vec::new()).collect();
@@ -72,7 +81,6 @@ impl Book {
 /// Speaks the sentences, and keeps count.
 pub struct Speaker<'a> {
     engine: Keeping,
-    kept: &'a Kept,
     voice: &'a str,
     stop: &'a Stop,
     /// How much of the document has been spoken since the start, by the guesses at its length.
@@ -82,8 +90,8 @@ pub struct Speaker<'a> {
 }
 
 impl<'a> Speaker<'a> {
-    pub fn new(engine: Keeping, kept: &'a Kept, voice: &'a str, stop: &'a Stop) -> Self {
-        Self { engine, kept, voice, stop, spoken_ms: Cell::new(0), pace: RefCell::default() }
+    pub fn new(engine: Keeping, voice: &'a str, stop: &'a Stop) -> Self {
+        Self { engine, voice, stop, spoken_ms: Cell::new(0), pace: RefCell::default() }
     }
 
     pub fn spoken_ms(&self) -> u64 {
@@ -97,7 +105,7 @@ impl<'a> Speaker<'a> {
     /// The sentence with the silence after it. Nothing when it was given up.
     fn speak(&self, said: &Said) -> Result<Vec<f32>, SpeechError> {
         // What was spoken before and is only read says nothing about how fast it goes on.
-        let is_kept = self.kept.has(Key::new(self.engine.id(), self.voice, SPEED, &said.text));
+        let is_kept = self.engine.has(&said.text, self.voice, SPEED);
         let begun = Instant::now();
         let utterance = match speak_unless_stopped(&self.engine, &said.text, self.voice, SPEED, self.stop) {
             Err(SpeechError::Stopped) => return Ok(Vec::new()),

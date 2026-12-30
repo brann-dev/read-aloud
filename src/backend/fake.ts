@@ -25,6 +25,7 @@
  *   with `update-stuck` it cannot be put in place, and Check for updates finds one with
  *   `update-comes`, and fails with `update-offline`, `update-interrupted`, `update-damaged`,
  *   `update-no-space` and `update-other`
+ * - `?fake=words`       some words are in the list of how words are said
  *
  * It follows the Rust side where the contract leaves room: a sentence paused before it was
  * ready has a length of 0 and no words.
@@ -40,6 +41,8 @@ import { createSaver, SAVING_FOLDERS, SAVING_STATES } from "./fakeSaver";
 import type { SaverOptions } from "./fakeSaver";
 import { createUpdater, UPDATE_STATES } from "./fakeUpdates";
 import type { UpdateOptions } from "./fakeUpdates";
+import { createOwnWords } from "./fakeWords";
+import type { WordsOptions } from "./fakeWords";
 import { observable } from "./observable";
 import type { Backend, Setup, Voice } from "./types";
 
@@ -49,7 +52,8 @@ export type FakeOptions = LibraryOptions &
   PhonesOptions &
   PlayerOptions &
   SaverOptions &
-  UpdateOptions & {
+  UpdateOptions &
+  WordsOptions & {
     ready: boolean;
     downloadFails: (typeof DOWNLOAD_FAILURES)[number] | null;
   };
@@ -107,6 +111,7 @@ export function fakeOptions(search: string): FakeOptions {
     savings: SAVING_STATES.find((state) => asked.has(state)) ?? null,
     saveFolder: SAVING_FOLDERS.find((state) => asked.has(state)) ?? null,
     update: UPDATE_STATES.find((state) => asked.has(state)) ?? null,
+    ownWords: asked.has("words"),
   };
 }
 
@@ -161,6 +166,7 @@ export function createFakeBackend(options: FakeOptions): Backend {
     phones: options.phone ? null : createPhoneDoor(options),
     saver: options.phone ? null : createSaver(options, library, player.voice),
     updates: options.phone ? null : createUpdater(options),
+    ownWords: options.phone ? null : createOwnWords(options, player.sample),
 
     licences: async () => LICENCES,
   };

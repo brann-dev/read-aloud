@@ -9,7 +9,7 @@ use readaloud_export::{Chapter, Document, Export, ExportError, Go, Reading};
 fn it_says_that_it_cannot_write_mp3_and_leaves_nothing() {
     let folder = std::env::temp_dir().join(format!("readaloud-export-{}-without", std::process::id()));
     std::fs::create_dir(&folder).unwrap();
-    let chapter = |text: &str| Chapter { title: None, text: text.to_string() };
+    let chapter = |text: &str| Chapter { title: None, text: text.to_string(), manner: String::new() };
     let document =
         Document { title: "A".to_string(), author: None, chapters: vec![chapter("One."), chapter("Two.")] };
     let reading =

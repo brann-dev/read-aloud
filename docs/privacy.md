@@ -33,6 +33,8 @@ which is then the browser's affair.
 - **Listening on a phone** is off until it is turned on. The phone then gets the library and the
   sound over the home network, unencrypted ([architecture.md](architecture.md#listening-on-a-phone)).
   Neither goes over the internet.
+- **Words that somebody has written down as they sound** (Settings, "How words are said") are in the
+  library's file on the computer. No phone is given the list.
 - **The Windows installer** fetches Microsoft's WebView2 where Windows lacks it.
 - **The web view is the system's.** The app gives it only its own pages, which may connect to
   nothing outside (`Content-Security-Policy`). What Microsoft's or Apple's web view reports to its

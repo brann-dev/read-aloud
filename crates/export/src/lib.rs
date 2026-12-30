@@ -8,8 +8,9 @@
 //! An export takes hours, so it can be stopped and carried on. A chapter has another name until
 //! it is whole, and a small record in the folder says what each file was made from
 //! (`record.rs`). Chapters that are there already are kept. Those that no longer fit, because
-//! the voice, the speed or the text is another, are made again, and all of them are deleted
-//! when the first new one is ready: no folder ever holds two voices.
+//! the voice, the speed or the text is another, are made again. All that are in another voice or at
+//! another speed are deleted when the first new one is ready, so no folder ever holds two voices;
+//! the others go one by one, each when the new one is ready that takes its place.
 //!
 //! Where the sound comes from is not this crate's business, nor how long it takes.
 
@@ -52,6 +53,10 @@ pub struct Chapter {
     /// What is read aloud. It is not written anywhere: it tells a chapter that is there already
     /// from another of the same name.
     pub text: String,
+    /// What else decides how this chapter is read than [`Reading`], in the caller's own words: such
+    /// as how a name in it is said. A chapter that was made in another manner is made again. Of
+    /// this too only a fingerprint is written down.
+    pub manner: String,
 }
 
 /// Who reads, and how fast. Files that differ in any of it do not sound alike, and are not left

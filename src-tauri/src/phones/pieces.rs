@@ -18,7 +18,6 @@ use std::time::Duration;
 
 use readaloud_core::kept::{Keeping, Kept};
 use readaloud_core::speech::{SpeechEngine, Speed, Stop};
-use readaloud_library::DocumentId;
 use tokio::sync::watch;
 
 use list::List;
@@ -45,6 +44,9 @@ const LOOK_AGAIN: Duration = Duration::from_millis(250);
 pub type Voices = Box<dyn Fn() -> Option<Arc<dyn SpeechEngine>> + Send + Sync>;
 /// Gives the store of kept speech.
 pub type Store = Box<dyn Fn() -> Arc<Kept> + Send + Sync>;
+/// Says what of the person's own words decides how a text is said now
+/// (`readaloud_core::speech::OwnWords::manner`).
+pub type Manner = Box<dyn Fn(&str) -> String + Send + Sync>;
 
 pub struct Pieces {
     shared: Arc<Shared>,
@@ -53,6 +55,7 @@ pub struct Pieces {
 
 struct Shared {
     salt: String,
+    manner: Manner,
     state: Mutex<State>,
     /// There may be something to do.
     work: Condvar,
@@ -105,10 +108,15 @@ impl Drop for Waiting {
 
 impl Pieces {
     /// Starts the thread. It asks for the store when the first piece is made and not before.
-    pub fn start(voices: Voices, store: Store, salt: String) -> Self {
+    pub fn start(voices: Voices, store: Store, manner: Manner, salt: String) -> Self {
         let (made, _) = watch::channel(0);
-        let shared =
-            Arc::new(Shared { salt, state: Mutex::new(State::default()), work: Condvar::new(), made });
+        let shared = Arc::new(Shared {
+            salt,
+            manner,
+            state: Mutex::new(State::default()),
+            work: Condvar::new(),
+            made,
+        });
         let working = shared.clone();
         // Without the thread everything that is asked for is waited for in vain.
         let worker = std::thread::Builder::new()
@@ -118,13 +126,14 @@ impl Pieces {
         Self { shared, worker }
     }
 
-    /// The pieces of a document, in their order.
+    /// The pieces of a document, in their order. A piece in which a word is said otherwise than
+    /// before has another name: the phone may still have the sound of the old one.
     pub fn list(&self, opened: &Opened, voice: &str, speed: Speed) -> Vec<Outline> {
-        if let Some(list) = lock(&self.shared.state).list_of(opened.id, voice, speed) {
-            return list.outlines();
-        }
         // Not while everything is locked: a whole book is gone through.
-        let list = Arc::new(List::new(opened, voice, speed, &self.shared.salt));
+        let list = Arc::new(List::new(opened, voice, speed, &self.shared.salt, &self.shared.manner));
+        if let Some(known) = lock(&self.shared.state).list_like(&list) {
+            return known.outlines();
+        }
         let mut state = lock(&self.shared.state);
         state.lists.push_front(list.clone());
         state.lists.truncate(LISTS);
@@ -218,9 +227,9 @@ impl Shared {
 }
 
 impl State {
-    fn list_of(&mut self, document: DocumentId, voice: &str, speed: Speed) -> Option<Arc<List>> {
-        let is_it = |list: &Arc<List>| (list.document, &*list.voice, list.speed) == (document, voice, speed);
-        let at = self.lists.iter().position(is_it)?;
+    /// One that is there already, with what is known of its pieces.
+    fn list_like(&mut self, list: &List) -> Option<Arc<List>> {
+        let at = self.lists.iter().position(|known| known.is_like(list))?;
         let list = self.lists.remove(at)?;
         self.lists.push_front(list.clone());
         Some(list)

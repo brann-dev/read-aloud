@@ -7,6 +7,7 @@ import type {
   Document,
   Entry,
   Library,
+  OwnWord,
   Phones,
   Playback,
   Reading,
@@ -114,6 +115,14 @@ export function createTauriBackend(): Backend {
       look: () => invoke<void>("look_for_update"),
       restart: () => invoke<void>("restart_to_update"),
       openPage: () => invoke<void>("open_update_page"),
+    },
+    ownWords: {
+      state: () => current<OwnWord[]>("own_words"),
+      onChange: (listener) => subscribe<OwnWord[]>(TAURI_EVENTS.ownWords, listener),
+      set: ({ word, said }, before) =>
+        invoke<void>("set_own_word", before === undefined ? { word, said } : { word, said, before }),
+      forget: (word) => invoke<void>("forget_own_word", { word }),
+      hear: (said) => invoke<void>("hear_spelled", { said }),
     },
 
     licences: () => invoke<string>("licences"),

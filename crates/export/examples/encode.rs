@@ -26,7 +26,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .collect();
 
     let title = Path::new(&wav).file_stem().unwrap_or_default().to_string_lossy().into_owned();
-    let document = Document { title, author: None, chapters: vec![Chapter { title: None, text: wav }] };
+    let document = Document {
+        title,
+        author: None,
+        chapters: vec![Chapter { title: None, text: wav, manner: String::new() }],
+    };
     let reading = Reading { engine: "a file".into(), voice: "its own".into(), speed: "1".into() };
     // About as long as the sentences that the speech comes in.
     let speak = |_| samples.chunks(5 * SAMPLE_RATE as usize).map(|piece| Ok::<_, Infallible>(piece.to_vec()));

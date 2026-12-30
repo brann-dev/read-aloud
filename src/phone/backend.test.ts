@@ -245,6 +245,17 @@ test("a document that was removed at the computer is not read on, and an old mes
   expect(sound.paused).toBe(true);
 });
 
+test("when words are said otherwise the pieces are asked for anew", async () => {
+  const { backend, sources, asked } = await phone();
+  await backend.open(1);
+  await settle();
+  asked.length = 0;
+  sources[0]?.tell("words", null);
+  await settle();
+  expect(asked).toContainEqual(["pieces", { id: 1, voice: "af_heart", speed: 1 }]);
+  expect(backend.ownWords, "the list is the computer's").toBeNull();
+});
+
 test("the place that somebody has come to elsewhere is where it carries on", async () => {
   const { backend, sources } = await phone();
   await backend.open(1);

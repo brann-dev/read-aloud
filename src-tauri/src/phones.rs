@@ -116,10 +116,14 @@ impl Phones {
         tell: Tell,
         places: Places,
     ) -> Result<Self, Problem> {
-        let (speaking, keeping) = (session.clone(), session.clone());
+        let (speaking, keeping, saying) = (session.clone(), session.clone(), session.clone());
         let salt = secret::random::<16>().map_err(Problem::other)?;
-        let pieces =
-            Pieces::start(Box::new(move || speaking.engine_now()), Box::new(move || keeping.kept()), salt);
+        let pieces = Pieces::start(
+            Box::new(move || speaking.engine_now()),
+            Box::new(move || keeping.kept()),
+            Box::new(move |text| saying.manner(text)),
+            salt,
+        );
         let remembered = Remembered::read(&places.remembered);
         let on = remembered.on;
         let inner = Arc::new(Inner {
@@ -317,6 +321,9 @@ impl Inner {
                 lock(&self.texts).retain(|text| is_there(text.id));
                 self.news.tell("library", library, except);
             }
+            // Not which they are: the list is the computer's. A phone has to ask for the names of the
+            // pieces again, since those that have such a word in them have others now.
+            Event::OwnWords(_) => self.news.tell("words", &(), except),
             // What this computer plays, and what its window alone shows.
             Event::Reading(_)
             | Event::Playback(_)

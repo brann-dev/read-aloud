@@ -28,6 +28,7 @@ others, and `src-tauri` brings them together; the screens know only `Backend`
 2. **Sounds.** `speech::kokoro::phonemes` turns a sentence into Kokoro's phoneme tokens:
    dictionaries first (`misaki-rs`), and for a word they do not have, a guess from its
    spelling (`g2p-fallback`). Every word keeps its place in the text and in the tokens.
+   What we add to that is [below](#how-a-word-is-said).
 3. **Audio.** `speech::kokoro` runs Kokoro-82M through ONNX Runtime. The model returns the
    audio and how long each token lasts; `timing` turns that into the start and end of
    every word. Silence at the ends is cut to a fixed length. The speed of listening is an
@@ -87,6 +88,41 @@ between two steps when it is asked to (`speech::Stop`). An engine in front of an
 `Patient`, `kept::Keeping`) has to pass on every method of the trait, one with a default of its own
 too.
 
+## How a word is said
+
+In `crates/core/src/speech/kokoro/`, in this order; what comes later wins:
+
+- **The text is made ready** (`prepared.rs`): white space to one space, no accent on a word that is
+  only known without. Each letter knows where it was, so the marks on the screen stay right.
+- **Our corrections** (`corrections.txt`) stand in the dictionaries, before what these have. The
+  file says what may go in: common, wrong until then, and with one way to say it.
+- **What is written short** (`short.rs`) is said in full where its neighbours make it certain: St.,
+  Mt., Capt., km, Louis XIV, Chapter IX. Numbers, dates and prices are `misaki-rs`'s.
+- **Words that are said two ways** (`two_ways.rs`: read, lead, live, close, wind and some thirty
+  more) go by rules for each word, over the kinds of word that the tagger finds. No model.
+- **The person's own words** (`speech::own_words`), a word and how it sounds in plain spelling
+  ("SUR-sha"). `spelled.rs` turns that into sounds: parts that are words are said as words, others
+  by their letters, and capitals are the loud part. A word in small letters counts however it is
+  written, one with a capital only where the text has one: "Bill" is not every bill.
+
+How often it is right: [results/pronunciation.md](results/pronunciation.md).
+
+**The person's list is kept in the library's file** (table `own_word`), not with the settings:
+somebody typed it, and settings that cannot be read are begun anew. The page asks for changes to it
+(`Session::set_own_word`), and from then on everything says the word so: a sentence that has it and
+is being heard or is ready to be is said again. A phone is told that something is said otherwise, and
+fetches it anew; the list itself it neither gets nor changes.
+
+**Speech that was made before is not taken for what would be said now.** Two things see to that:
+
+- `READING` in `kokoro/mod.rs` is a number in the engine's id, and goes up with any change of the
+  rules or the corrections. A test keeps a digest of how some 600 sentences are said and fails when
+  it was forgotten.
+- `SpeechEngine::manner` names those of the person's own words that are in a text, and nothing for
+  any other. It is in the key of kept speech, in the names of a phone's pieces and, as a
+  fingerprint, in the record of a saved chapter: a new word costs only the sentences and chapters
+  it is in.
+
 ## The library
 
 One file, `library.sqlite`, in the app's local data folder. A document has one or more
@@ -135,11 +171,11 @@ phones allow with the screen off. `src/phone/player.ts` has the rules it goes by
 - **Ahead of the listener** the computer makes the next five pieces. What somebody waits for
   comes first, whoever it is, and a sentence of a piece that is not wanted now is broken off.
 - **What was spoken is kept** (`core::kept`): a file for each sentence in the app's cache folder,
-  named by a hash of the text, the voice, the speed, the engine and the app's version; 512 MB at
-  most, and what was used longest ago goes first. `kept::Keeping` is a `SpeechEngine` in front of
-  another. The phones and what is saved as files have it, with one store for both
-  (`Session::kept`); the player here does not. A sentence that was cut because somebody waited for
-  it is not kept: the next listener may have no hurry.
+  named by a hash of the text, how its words are said, the voice, the speed, the engine and the
+  app's version; 512 MB at most, and what was used longest ago goes first. `kept::Keeping` is a
+  `SpeechEngine` in front of another. The phones and what is saved as files have it, with one store
+  for both (`Session::kept`); the player here does not. A sentence that was cut because somebody
+  waited for it is not kept: the next listener may have no hurry.
 
 **What is whose.** The library, with the place in every document, is the computer's; a phone
 asks the same commands as the window (`phones/commands.rs`) and is told of changes over one long
@@ -221,9 +257,11 @@ chapter marks inside one file do not.
   has been written, and says whether to go on. A chapter has the ending `.unfinished` until it
   is whole; stopping, or an error, removes only that one.
 - **Carrying on.** `.read-aloud.json` in the folder says for each file which text, voice, engine
-  and speed it was made from. What fits is kept. What does not is made again, and all of it is
-  deleted when the first new chapter is ready, so that one folder never has two voices in it;
-  `Export::outdated` says so beforehand, for the window to ask.
+  and speed it was made from, and a fingerprint of the person's own words in it. What fits is kept.
+  What does not is made again, and all of it is deleted when the first new chapter is ready, so that one
+  folder never has two voices in it; where only words are said otherwise, each chapter is replaced when
+  its new one is there. `Export::outdated` says so beforehand, for the window to ask. Files that are
+  finished are not made again by themselves.
 - **What is not ours is not touched.** A name that is taken is an error, and so is another
   document of the same title, which is one that has no chapter's text in common with this one.
 - **The files** are 96 kbit/s, constant (`src/lame.rs` says why), with ID3v2.3 tags. Speed, size

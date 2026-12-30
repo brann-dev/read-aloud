@@ -57,6 +57,11 @@ test("every call is the command and the arguments of the contract", async () => 
   await backend.updates?.look();
   await backend.updates?.restart();
   await backend.updates?.openPage();
+  await backend.ownWords?.state();
+  await backend.ownWords?.set({ word: "Nguyen", said: "win" });
+  await backend.ownWords?.set({ word: "Nguyen", said: "win" }, "Nguyn");
+  await backend.ownWords?.forget("Nguyen");
+  await backend.ownWords?.hear("win");
   await backend.licences();
   expect(calls).toEqual([
     ["setup", {}],
@@ -104,6 +109,11 @@ test("every call is the command and the arguments of the contract", async () => 
     ["look_for_update", {}],
     ["restart_to_update", {}],
     ["open_update_page", {}],
+    ["own_words", {}],
+    ["set_own_word", { word: "Nguyen", said: "win" }],
+    ["set_own_word", { word: "Nguyen", said: "win", before: "Nguyn" }],
+    ["forget_own_word", { word: "Nguyen" }],
+    ["hear_spelled", { said: "win" }],
     ["licences", {}],
   ]);
 });

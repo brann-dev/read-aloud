@@ -7,6 +7,8 @@
 //!     readaloud speak --pieces [...]        cut as after Play, for somebody who is waiting
 //!     readaloud play [--voice ID] [--speed N] (TEXT | --file TEXT_FILE)     through the speakers
 //!     readaloud wait [--voice ID] [--speed N] (TEXT | --file TEXT_FILE)     how long until it speaks
+//!     readaloud sounds [--british] [--like WORD=SAID]... (TEXT | --file TEXT_FILE)
+//!                                           how each word is said, in Kokoro's own letters
 //!
 //! The voices are kept in `vendor/models` of this repository, or in the folder named by
 //! READALOUD_MODELS. ONNX Runtime is the library that `scripts/fetch-onnxruntime.mjs`
@@ -24,8 +26,8 @@ use readaloud_core::loudness::{loudness, peak};
 use readaloud_core::models::{self, Go};
 use readaloud_core::narrate::{Ahead, Narration, Next};
 use readaloud_core::runtime::OnnxRuntime;
-use readaloud_core::speech::kokoro::{Fallbacks, Kokoro, KokoroFiles};
-use readaloud_core::speech::{SpeechEngine, Speed, Utterance};
+use readaloud_core::speech::kokoro::{Fallbacks, Kokoro, KokoroFiles, Sounds};
+use readaloud_core::speech::{Accent, OwnWord, SpeechEngine, Speed, Utterance};
 use readaloud_core::text::Passage;
 use readaloud_core::wav::{self, Sound};
 use readaloud_player::{Line, Output, Player, Report, Silent, Speakers, Status};
@@ -38,6 +40,7 @@ fn main() -> ExitCode {
         Some("speak") => speak(&arguments[1..]),
         Some("play") => play(&arguments[1..]),
         Some("wait") => wait(&arguments[1..]),
+        Some("sounds") => sounds(&arguments[1..]),
         _ => Err(USAGE.to_string()),
     };
     match result {
@@ -53,7 +56,8 @@ const USAGE: &str = "usage: readaloud fetch | voices
        readaloud speak [--voice ID] [--speed N] [--out FILE.wav] [--words] [--loudness DB]
                        [--pieces] (TEXT | --file FILE)
        readaloud play [--voice ID] [--speed N] (TEXT | --file FILE)
-       readaloud wait [--voice ID] [--speed N] (TEXT | --file FILE)";
+       readaloud wait [--voice ID] [--speed N] (TEXT | --file FILE)
+       readaloud sounds [--british] [--like WORD=SAID]... (TEXT | --file FILE)";
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
@@ -114,6 +118,42 @@ fn voices() -> Result<(), String> {
     Ok(())
 }
 
+fn read(path: &str) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))
+}
+
+/// Prints every word with its sounds. `--like Nguyen=win` is what somebody would type in the app.
+fn sounds(arguments: &[String]) -> Result<(), String> {
+    let mut accent = Accent::American;
+    let mut own = Vec::new();
+    let mut text = None;
+    let mut rest = arguments.iter();
+    while let Some(argument) = rest.next() {
+        let mut value = |name: &str| rest.next().cloned().ok_or(format!("{name} needs a value"));
+        match argument.as_str() {
+            "--british" => accent = Accent::British,
+            "--like" => {
+                let typed = value("--like")?;
+                let (word, said) = typed.split_once('=').ok_or("--like needs WORD=SAID")?;
+                own.push(OwnWord::new(word, said).map_err(|error| error.to_string())?);
+            }
+            "--file" => text = Some(read(&value("--file")?)?),
+            other if other.starts_with("--") => return Err(format!("unknown option {other}\n{USAGE}")),
+            other => text = Some(other.to_string()),
+        }
+    }
+    let passage = Passage::from_plain_text(text.ok_or(USAGE)?, "en");
+    let fallbacks = Fallbacks::guessing().map_err(|error| error.to_string())?;
+    let sounds = Sounds::new(fallbacks).map_err(|error| error.to_string())?;
+    for sentence in passage.sentences() {
+        let sentence = passage.sentence_text(sentence);
+        for (word, said) in sounds.of(sentence, accent, &own).map_err(|error| error.to_string())? {
+            println!("{}\t{said}", &sentence[word]);
+        }
+    }
+    Ok(())
+}
+
 struct Options {
     voice: String,
     speed: Speed,
@@ -152,8 +192,7 @@ fn options(arguments: &[String]) -> Result<Options, String> {
                 loudness = Some(decibels);
             }
             "--file" => {
-                let path = value("--file")?;
-                text = Some(std::fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?);
+                text = Some(read(&value("--file")?)?);
             }
             other if other.starts_with("--") => {
                 return Err(format!("unknown option {other}\n{USAGE}"));

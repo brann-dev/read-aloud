@@ -30,6 +30,10 @@ pub struct Made {
     pub file: String,
     /// The SHA-256 of the text.
     pub text: String,
+    /// The same of what else decided how it was read. Empty when nothing did, and in the records
+    /// of versions that knew of nothing.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub manner: String,
     #[serde(flatten)]
     pub reading: Reading,
     /// How long it is.
@@ -39,6 +43,11 @@ pub struct Made {
 /// What stands for a text in the record.
 pub fn fingerprint(text: &str) -> String {
     format!("{:x}", Sha256::digest(text))
+}
+
+/// What stands there for a manner.
+pub fn manner(manner: &str) -> String {
+    if manner.is_empty() { String::new() } else { fingerprint(manner) }
 }
 
 /// The files in `folder` that are recorded and still there. `None` when there is no record, and

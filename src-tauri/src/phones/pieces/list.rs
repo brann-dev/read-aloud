@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use bytes::Bytes;
 use readaloud_core::speech::{SpeechEngine, SpeechError, Speed, Stop, speak_unless_stopped};
 use readaloud_core::wav::{self, Sound};
-use readaloud_library::DocumentId;
 use readaloud_player::Line;
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
@@ -98,9 +97,8 @@ struct Cut {
 }
 
 pub struct List {
-    pub document: DocumentId,
-    pub voice: String,
-    pub speed: Speed,
+    voice: String,
+    speed: Speed,
     lines: Vec<Line>,
     cuts: Vec<Cut>,
     by_id: HashMap<PieceId, usize>,
@@ -108,19 +106,34 @@ pub struct List {
 
 impl List {
     /// `salt` makes the names of the pieces, so that nobody can guess one and none is the same
-    /// as at the last start.
-    pub fn new(opened: &Opened, voice: &str, speed: Speed, salt: &str) -> Self {
+    /// as at the last start; and so does the `manner` in which their sentences are said.
+    pub fn new(
+        opened: &Opened,
+        voice: &str,
+        speed: Speed,
+        salt: &str,
+        manner: impl Fn(&str) -> String,
+    ) -> Self {
         let lengths: Vec<Length> = opened.lengths().collect();
+        let lines = opened.lines();
         let cuts: Vec<Cut> = (cut(&lengths).into_iter().enumerate())
             .map(|(number, sentences)| {
-                let name = format!("{salt} {} {voice} {speed} {number}", opened.id);
+                let said: Vec<&str> =
+                    lines[sentences.clone()].iter().map(|line| line.text.as_str()).collect();
+                let manner = manner(&said.join("\n"));
+                let name = format!("{salt} {} {voice} {speed} {number} {manner}", opened.id);
                 let id = hexadecimal(&Sha256::digest(name)[..16]);
                 let outline = outline(id, opened.place(sentences.start), &lengths, &sentences);
                 Cut { outline, sentences, spoken: AtomicBool::new(false) }
             })
             .collect();
         let by_id = cuts.iter().enumerate().map(|(at, cut)| (cut.outline.id.clone(), at)).collect();
-        Self { document: opened.id, voice: voice.to_string(), speed, lines: opened.lines(), cuts, by_id }
+        Self { voice: voice.to_string(), speed, lines, cuts, by_id }
+    }
+
+    /// Whether it has the same pieces, said in the same way.
+    pub fn is_like(&self, other: &Self) -> bool {
+        self.by_id == other.by_id
     }
 
     pub fn outlines(&self) -> Vec<Outline> {

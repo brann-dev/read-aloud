@@ -24,12 +24,18 @@ pub struct Fake {
     /// While this is true it is still thinking, and answers nobody.
     thinking: Mutex<bool>,
     answered: Condvar,
+    said: Mutex<Vec<String>>,
 }
 
 impl Fake {
     pub fn think(&self, on: bool) {
         *self.thinking.lock().unwrap() = on;
         self.answered.notify_all();
+    }
+
+    /// Everything it was asked to say, since the start.
+    pub fn said(&self) -> Vec<String> {
+        self.said.lock().unwrap().clone()
     }
 }
 
@@ -44,6 +50,7 @@ impl SpeechEngine for Fake {
         &[]
     }
     fn speak(&self, text: &str, _voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
+        self.said.lock().unwrap().push(text.to_string());
         drop(self.answered.wait_while(self.thinking.lock().unwrap(), |thinking| *thinking).unwrap());
         let length = speed.shorten(u32::try_from(text.len()).unwrap() * 1000);
         Ok(Utterance {

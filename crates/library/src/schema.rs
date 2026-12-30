@@ -62,6 +62,11 @@ pub(crate) const STEPS: &[&str] = &[
         audio_ms       INTEGER,
         turn           INTEGER NOT NULL
     ) STRICT;",
+    // Words of the person's own, and how they are said, as both were typed.
+    "CREATE TABLE own_word (
+        word TEXT NOT NULL PRIMARY KEY,
+        said TEXT NOT NULL
+    ) STRICT, WITHOUT ROWID;",
 ];
 
 /// Makes the file fit for use, or says why it is not. Until the version has been looked at,
@@ -199,6 +204,16 @@ mod tests {
         add(&connection, "kept");
         let library = Library::from_connection(connection).unwrap();
         assert_eq!(library.savings().unwrap(), []);
+        assert_eq!(library.entries().unwrap()[0].title, "kept");
+    }
+
+    #[test]
+    fn a_library_from_before_there_were_own_words_opens_with_an_empty_list() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        prepare(&mut connection, &STEPS[..4]).unwrap();
+        add(&connection, "kept");
+        let library = Library::from_connection(connection).unwrap();
+        assert_eq!(library.own_words().unwrap(), []);
         assert_eq!(library.entries().unwrap()[0].title, "kept");
     }
 

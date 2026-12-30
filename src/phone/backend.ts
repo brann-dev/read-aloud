@@ -46,8 +46,10 @@ export async function createPhoneBackend(parts: Parts): Promise<Backend> {
   const library = (): Promise<Library> => ask<Library>("library");
 
   news.onHeard(player.follow);
+  news.onWords(player.sayWordsAnew);
   // It comes first whenever the line is there again. What was heard meanwhile was not told.
   news.onSetup(() => {
+    player.catchUp();
     const id = player.reading.get()?.id;
     if (id === undefined) return;
     ask<Document>("view", { id }).then(
@@ -130,6 +132,7 @@ export async function createPhoneBackend(parts: Parts): Promise<Backend> {
     phones: null,
     saver: null,
     updates: null,
+    ownWords: null,
 
     licences: () => ask<string>("licences"),
   };

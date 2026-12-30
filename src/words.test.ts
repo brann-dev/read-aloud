@@ -74,7 +74,10 @@ describe("saving as MP3", () => {
     expect(saving.replaces(86, ["Emma"])).toMatch(/^The 86 files that are there are read by Emma\./);
     expect(saving.replaces(1, ["Emma"])).toMatch(/^The file that is there is read by Emma\. It is/);
     expect(saving.replaces(3, ["Emma", "George"])).toContain("read by Emma and George");
-    expect(saving.replaces(3, [])).toContain("were made by another version of Read Aloud");
+    expect(saving.replaces(3, [])).toBe(
+      "3 files that are there say some words in an older way. They are made again.",
+    );
+    expect(saving.replaces(1, [])).toMatch(/^One file that is there says some words/);
   });
 });
 
