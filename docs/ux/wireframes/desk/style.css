@@ -309,8 +309,6 @@ mark { background: none; color: inherit; }
 .set-hear { display: flex; gap: 10px; align-items: center; min-height: 40px; }
 .set-hear .icon, .set-hear .bars { width: 18px; height: 18px; flex: none; }
 .set-hear.is-on { font-weight: 700; }
-.level-what .set-field { display: grid; margin-top: 8px; }
-.level-what .set-field input { position: static; opacity: 1; width: 100%; padding: 8px 12px; border: 1.5px solid var(--edge); border-radius: 6px; font: inherit; }
 .behind { grid-column: 1 / -1; order: -1; display: flex; gap: 14px; align-items: center; justify-content: center; padding: 10px 20px; border-bottom: 1px solid var(--hair); }
 
 /* ------------------------------------------------------------ voices */

@@ -126,8 +126,8 @@ plain Rust. It is handed text and no sounds, speaks frame by frame, and tells no
   writes it out in words from that: figures, dates, prices and short forms as they are said here; the
   person's own words by the letters they were spelled with; and some words that are said two ways in other
   letters ("She red the letter"), since Phonon chooses wrong for one in three of them
-  (`kokoro/respelled.rs`). What it makes of names is its own: `corrections.txt` is in sounds, which it
-  cannot be given. Last, quotation marks and the like get the form that it was taught with
+  (`kokoro/respelled.rs`). `corrections.txt` is in sounds, which it cannot be given: the names there that it
+  says wrong are written in other letters where some were found that it says right ("Neev" for Niamh). Last, quotation marks and the like get the form that it was taught with
   (`ptts::preprocess`), and a dash becomes a comma, which it would otherwise read over.
 - **How it runs** (`phonon/model.rs`). Of `ptts` the single steps are used, and not its interface that
   speaks a whole text on threads of its own: so a sentence can be left off between two frames (80 ms of
@@ -136,6 +136,10 @@ plain Rust. It is handed text and no sounds, speaks frame by frame, and tells no
   processor has AVX, and an app for every computer would get the slow way for 8 bits; for 32 it looks while
   it runs. A sentence sounds the same every time: the chance in it is always the same one. One that does
   not come to an end is begun again with another, twice at most.
+- **Threads and memory.** `ptts` puts the number of its threads into the environment, which is only safe while
+  the program has one thread: `phonon::use_threads` is the first thing that `main` does. And it would keep a
+  second copy of the weights for every thread that has spoken, for as long as that thread is there, also when
+  the engine is closed. That is switched off (`packed_cache::set_budget_mb(0)`).
 - **For somebody who waits** a sentence is handed over up to the last word that is certain to be over
   (`WordTimes::so_far`). It is one sound all the same: there is no cut in the voice, as Kokoro's pieces
   have, and if the rest is late, it stops between two words.
@@ -196,8 +200,8 @@ to a text after the rules, with a test of its own that notices when it was forgo
 | --- | --- |
 | Numbers, dates, prices, short forms | As with Kokoro: they are handed over in the same words. |
 | The person's own words, and "Hear it" | Said as they were spelled, as Phonon reads that spelling. Which part is the loud one is not told: capitals would be read as letters. |
-| Words that are said two ways | By the same rules, for the 32 of them for which other letters were found that Phonon reads right. For "read" always. |
-| Names and words in `corrections.txt` | Not: Phonon says them by its own lights. |
+| Words that are said two ways | By the same rules, for the 31 of them for which other letters were found that Phonon reads right, "read" among them. For the others Phonon goes by its own lights, and is right about most. |
+| Names and words in `corrections.txt` | For 80 of them, which it is given in other letters (`kokoro/respelled.txt`). The others Phonon says by its own lights. |
 | The other accent | A British voice speaks British by itself. |
 
 ## Sets of voices

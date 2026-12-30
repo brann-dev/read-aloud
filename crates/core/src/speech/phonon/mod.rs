@@ -436,7 +436,7 @@ mod tests {
     }
 
     /// What Phonon is handed for some hundred sentences, in one number.
-    const DIGEST: &str = "76ead3b3cc58d167";
+    const DIGEST: &str = "dbb787607a2089d8";
 
     #[test]
     fn another_text_that_is_handed_over_has_another_number() {

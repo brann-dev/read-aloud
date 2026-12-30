@@ -14,6 +14,7 @@ use crate::speech::Accent;
 const LIST: &[(&str, &str, &str, &str)] = &[
     ("read", "ɹˈid", "ɹˈiːd", "reed"),
     ("read", "ɹˈɛd", "ɹˈɛd", "red"),
+    ("well-read", "wˌɛlɹˈɛd", "wˌɛlɹˈɛd", "well-red"),
     ("lead", "lˈɛd", "lˈɛd", "led"),
     ("bass", "bˈæs", "bˈas", "basse"),
     ("wound", "wˈWnd", "wˈWnd", "wownd"),

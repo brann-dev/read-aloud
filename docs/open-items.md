@@ -12,7 +12,7 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
    ([results/pronunciation.md](results/pronunciation.md)); any other name may be wrong, and
    the person's own list is for those.
 5. **Graphics card or NPU.** Not used. Measure CoreML (Mac) and DirectML (Windows) against
-   the processor before building it: correctness first, then speed. A level of voice quality from a
+   the processor before building it: correctness first, then speed. A set of voices from a
    heavier engine (item 61) would need it, and then more than a flag: each level would have to say what it
    can run on; "keeps up" would be measured for the card and not told from Standard's speed on the
    processor; the size of the card's memory would have to be known before a download; and a card that is
@@ -26,8 +26,7 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
 9. **Kokoro's training data** includes synthetic speech from commercial text-to-speech
    services, by its author's account. The weights are Apache-2.0; the owner should know.
 10. **Other engines worth a listen.** Kokoro-Turbo is three times faster with the same
-    voices (few downloads, lower scores in its own card); Phonon is small and fast but has
-    no word times and voices described for customer service. Neither was listened to. The
+    voices (few downloads, lower scores in its own card). Nobody has listened to it. The
     owner on Kokoro's voices, 2026-12-30: good enough for a release, and they could use work.
 11. **Other languages than English.** A document in another language is added like any other
     and read with English voices, which nobody can follow. `ingest` passes on the language a
@@ -157,21 +156,37 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     first time since a release.
 55. **The person's own words** go to no other computer and come from none: there is no file of them to
     save or to read in. And the phone neither shows nor changes them.
-61. **What a level of voice quality from another engine still needs**, beside its entry in the list
-    ([architecture.md](architecture.md#levels-of-voice-quality)). Its voices: a phone that has chosen one of
-    Standard's own is refused when that level is in use, and a document that is saved in it keeps
-    the voice's id only. Its memory: nothing asks how much this computer has, which was not needed for
-    870 MB. Its speed at 2×: an engine that does not speak faster itself is measured at whatever speed
-    is listened to, and that is taken for normal speed.
-62. **Nobody has listened to Better beside Standard.** In numbers the pace and the pauses are the same, and the
+61. **What a set of voices from a heavier engine still needs**, beside its entry in the list
+    ([architecture.md](architecture.md#sets-of-voices)) and what item 5 says about graphics cards: its memory.
+    Nothing asks how much this computer has, which was not needed for 870 MB.
+62. **Nobody has listened to Standard in full detail beside Standard.** In numbers the pace and the pauses are the same, and the
     melody and the colour of the voice differ a little ([results](results/speech-engines.md)). Whether that is
     worth 326 MB is for an ear.
 63. **A download that stands still.** If the connection dies without a word, as when a laptop sleeps, the
     download waits for as long as the system lets it, for the first voices too. Stop answers at once, but
     carrying on waits behind the dead connection until the app is opened anew. It needs a limit for
     silence on the line, which `ureq` has only for a download as a whole.
-64. **Better on Windows and on a Mac** is tried by nobody yet. How it compares there with Standard is an
+64. **Standard in full detail on Windows and on a Mac** is tried by nobody yet. How it compares there with Standard is an
     estimate from other processors; Apple's were not measured at all.
+71. **Storyteller on Windows and on a Mac** is tried by nobody yet. It is compiled there, and its makers give out
+    the same code for both. Somebody should fetch it there and hear a page at 1× and at 2×: does it sound as on
+    Linux, does the marked word keep up, and is what Settings says about the speed true?
+72. **Storyteller on a processor without AVX2** (before 2013, and some cheap ones since) works in plain code. How
+    slow that is was not measured. The app finds out once the set speaks; until then it promises too much.
+73. **Nobody has listened to Storyteller as the app has it**: the twelve voices, a page at 1.5× and 2×, where the
+    sound is pushed together and not spoken faster, the words that it is given in other letters, and the marked
+    word while it reads.
+74. **Names in Storyteller.** By a recogniser's ear 29 in a hundred of the names in `corrections.txt` are still
+    said wrong ([results](results/pronunciation.md#storyteller)); names that are in no list were not measured.
+    A person can write one down; that works for two of three, and which part is the loud one gets lost. "Hear it"
+    says the word alone, where Phonon is less sure than in a sentence: it can sound right there and wrong in the
+    text, or the other way round.
+75. **Storyteller now and then leaves a word out or says one twice.** In the twelve voices it was 0 to 4 words of
+    458; in some of those that are not offered a whole sentence, or a "Sir" that was said twice. Its makers know
+    of such cases. The app only notices a sentence that has no end.
+76. **Phonon has more voices**: some are characters, an old wizard and a fairy godmother among them. They are
+    understood as well as the others. The words' times are a little less exact in them. Whether they are wanted in
+    an app that reads books is for the owner.
 91. **Headings that the app is not told of** are read as paragraphs: 0.9 s before and after them, and not 1.6
     and 1.1. A pasted text has none, not even its first line, which the screen shows as the title: only the
     clipboard's plain text is taken. In a text file only the lines that name a chapter count. In a web page a

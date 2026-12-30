@@ -561,7 +561,7 @@ def sets_page():
             f'<li><button class="set-hear{" is-on" if n == playing else ""}">{BARS if n == playing else icon("play")}'
             f'<span>{n}</span></button></li>' for n, _ in names) + "</ul>"
 
-    def row_(name, about, fits, acts="", on=False, here=True, done=None, reads="", voices_=None, open_=False, more="", see=False):
+    def row_(name, about, fits, acts="", on=False, here=True, done=None, reads="", voices_=None, open_=False, see=False):
         fill = "" if done is None else f'<span class="rule level-rule" style="--done:{done}"></span>'
         off = "" if here else " disabled"
         its = ""
@@ -574,7 +574,7 @@ def sets_page():
             <button class="voice-play" aria-label="Play a sample of {name}">{icon("play")}</button>
             <div class="level-what"><label><input type="radio" name="level"{" checked" if on else ""}{off}><span class="voice-name">{name}</span>
               <span class="voice-check">{icon("check")}</span></label>
-              <p>{about}</p><p class="small">{fits}</p>{reading}{its}{more}
+              <p>{about}</p><p class="small">{fits}</p>{reading}{its}
               <div class="level-acts">{acts}</div>{fill}</div>
           </li>"""
 
@@ -663,16 +663,15 @@ def sets_page():
       <div class="options">""")
     behind = desk("page", lib, document(LIGHT, "Pasted text · 6 min", text(P3[0], waiting=True)), behind_bar)
 
-    # Not built: how two more would stand there, one of which speaks in voices that are described to it.
+    # Not built: how two more would stand there. Their names are only there to be drawn.
     card = "It needs a graphics card with 6 GB of memory. This computer has one, and should keep up with it well."
     no_card = "It needs a graphics card with 10 GB of memory, which this computer does not have."
-    describe = """<label class="field set-field"><span>Describe a voice</span><input type="text" value="An old sailor, hoarse and unhurried"></label>"""
     later = shown([standard(), teller(), detail(),
                    row_("Stage", "Four voices that play what they read, for a computer with a graphics card.", card,
-                        btn("Get it (1.7 GB)"), here=False, see=True,
+                        btn("Get it (2 GB)"), here=False, see=True,
                         voices_=[("Charlotte", ""), ("Arthur", ""), ("Grace", ""), ("Henry", "")]),
-                   row_("Made for you", "Voices that you describe in your own words.", no_card, btn("Get it (2.7 GB)"), here=False,
-                        more=describe)], estimate)
+                   row_("Characters", "Voices that were made for Read Aloud, each a character of its own.", no_card, btn("Get it (2 GB)"),
+                        here=False)], estimate)
     return [("choose", "Only Standard is here", first), ("its-voices", "Hearing a set’s voices", its_voices),
             ("too-slow", "On a slow computer", too_slow), ("on-its-way", "On its way", coming), ("stopped", "Stopped", stopped),
             ("in-use", "Another set is in use", using), ("from-player", "From the player", from_player),
@@ -792,7 +791,7 @@ WHAT = {
     "from-player": "The list has the voices of the set that is in use, and the way to the others at its end.",
     "remove": "What it gives back, what it costs, and what reads on.",
     "behind": "A line in the player with the way back, and a cross for whoever would rather wait.",
-    "later": "How heavier sets would stand there, and one that is given a description. A picture of an idea.",
+    "later": "How two heavier sets would stand there. Their names are only there to be drawn.",
     "empty": "Under the voices and their sets: one line, one button.",
     "add": "As one writes it down for a friend. It can be heard before it is kept.",
     "refused": "What to write instead. What was typed stays.",

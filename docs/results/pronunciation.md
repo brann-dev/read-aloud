@@ -1,6 +1,7 @@
 # How words are said: what was measured
 
-2026-12-30, by the sounds the voices are given (`readaloud sounds`), not by ear.
+2026-12-30, by the sounds the voices are given (`readaloud sounds`), not by ear. Storyteller's voices are
+given words and not sounds: [below](#storyteller).
 
 **Words that are written one way and said two ways** ("I read it now", "I read it then"). Two sets
 of sentences, written for this: some 60 words, `read` with the most. The rules were made with the
@@ -41,3 +42,26 @@ and a line break inside a sentence made one word of two.
 person's own list touches keep their place and their time (tests, and a look at the app).
 
 The samples of the voices said "when I red to you" until now, and were made again.
+
+## Storyteller
+
+Phonon is handed a text in words, and what it makes of it can only be heard. A recogniser heard it
+(2026-12-30): Parakeet for whole sentences, and for single words a network that writes down sounds
+(`wav2vec2-lv-60-espeak-cv-ft`). Of Standard's voices, where it is known which way a word is said, the second
+was right about 99 of 99 "read" and 124 of 129 others. Nobody has listened.
+
+| | As Phonon says it by itself | As the app has it said |
+| --- | --- | --- |
+| Words that were heard wrong in thirty sentences of prose, by voice | 2 to 15 of 406 | 0 to 4 of 458 |
+| "read" | 133 of 198 right | 197 of 198 |
+| The other words that are said two ways | about 70% right | 462 of 516 (90%) |
+| The 447 names and words of `corrections.txt`, in both accents | 559 of 894 right (63%) | about 71%; Standard's voices about 90% |
+| A person's own spelling, in a sentence | 21 of 46 right as it is typed ("SHIV-awn") | 32 of 46 as one word in small letters ("shivawn") |
+
+- **"We'll" and "you're"** came out wrong where they had a typographer's apostrophe: Phonon was taught with the
+  plain one. That is most of the first row; the texts were not the same ones.
+- **Eighty of the names** are written for it in other letters ("Neev" for Niamh; `respelled.txt`). They were
+  found in one sentence, checked in a second and two more voices, and said right in 76 of 80 cases in a third
+  sentence by two voices more. Always writing the sounds out would have made 192 worse that were right.
+- **31 words that are said two ways** are written otherwise where they are said the rarer way. For the rest
+  nothing that was tried was better than the word itself.

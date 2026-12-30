@@ -8,9 +8,9 @@ are the same four threads held to 200% and 130% of a core, to stand in for a slo
 | Engine | File | Full | Half | A third | First sentence (6.8 s long) | Memory |
 | --- | --- | --- | --- | --- | --- | --- |
 | **Kokoro 82M v1.0, 8-bit (in use: Standard)** | 92 MB | 0.136 | 0.275 | 0.429 | 0.9 s / 1.8 s / 2.9 s | 587 MB |
-| **Kokoro 82M v1.0, 32-bit (in use: Better)** | 326 MB | 0.163 | 0.327 | 0.523 | 1.1 s / 2.1 s / 3.5 s | 800 MB |
+| **Kokoro 82M v1.0, 32-bit (in use: Standard in full detail)** | 326 MB | 0.163 | 0.327 | 0.523 | 1.1 s / 2.1 s / 3.5 s | 800 MB |
 | Kokoro-Turbo (another vocoder), 32-bit | 393 MB | 0.043 | 0.086 | 0.136 | 0.3 s / 0.6 s / 0.9 s | 639 MB |
-| Phonon 31M, 8-bit (pure Rust, streams) | 65 MB | 0.065 | 0.126 | 0.192 | first sound after 0.05 s | 364 MB |
+| **Phonon 31M (in use: [Storyteller](#storyteller))** | 65 MB | 0.067 | 0.142 | 0.218 | 0.4 s / 0.8 s / 1.3 s | 260 to 290 MB |
 | Supertonic 3 through sherpa-onnx | 122 MB | 0.107 | | | 0.8 s | 398 MB |
 | Pocket TTS through sherpa-onnx, 8-bit | 93 MB | 0.285 | | | 1.4 s | 637 MB |
 | Kokoro through sherpa-onnx, 32-bit / 8-bit | | 0.217 / 0.666 | | | | 722 / 555 MB |
@@ -48,7 +48,7 @@ are the same four threads held to 200% and 130% of a core, to stand in for a slo
   20 ms of a join is over 0.003, where one in a hundred in speech is over 0.12; none is quiet for
   more than 0.40 s; every word's time follows the one before; no piece was late in the middle of
   a sentence. Nobody has listened to them.
-- **What Better costs beside Standard** (2026-12-30, medians of three rounds, by threads). The app reckons
+- **What Standard in full detail costs beside Standard** ("Better" from here on; 2026-12-30, medians of three rounds, by threads). The app reckons
   with 1.3, and takes an estimate to be a quarter off either way, 1.04 to 1.63:
 
   | Processor | 4 | 2 | 1 |
@@ -101,6 +101,38 @@ are the same four threads held to 200% and 130% of a core, to stand in for a slo
   up to 2.9 dB apart, so the samples are each brought to -21.0.
 - **A character of prose takes about 57 ms to say**, which is what the time left is
   guessed from before a sentence has been spoken.
+
+## Storyteller
+
+Phonon 31M as the app runs it: the weights worked with as 32-bit numbers, faster and slower made of the finished
+sound, each word's time found in it ([word-times.md](word-times.md)). 2026-12-30, the same page and the same four
+threads, medians of three; "slow" is one thread and 64% of a core.
+
+| The work, as a part of the time that is heard | Full | Half | A third | Slow |
+| --- | --- | --- | --- | --- |
+| Storyteller | 0.067 to 0.075 | 0.142 | 0.218 | 0.24 |
+| Storyteller at 2× | 0.146 to 0.167 | | | 0.48 |
+| Standard, on the same day | 0.15 to 0.16 | 0.29 to 0.40 | 0.46 | 0.60 |
+| Standard at 2× | 0.15 to 0.16 | | | 0.62 |
+
+- **At 2× it is twice the work**, since it speaks at its own pace and the sound is pushed together. It keeps up
+  all the same, also on the slow one, and asks less there than Standard. The app reckons with 0.45 of Standard's work at
+  normal speed.
+- **From Play to the first sound**, for sentences of 11, 35, 64 and 117 words: 0.2, 0.6, 1.1 and 1.4 s; slow,
+  0.7, 1.3, 1.4 and 1.4 s, at 2× too. The rest of each was there before it was wanted, by three seconds at 1×
+  and by 0.8 s at 2×.
+- **Four sentences of 32 to 117 words** in two voices were understood to the last word by a recogniser.
+- **32 bits and not 8.** The runtime has fast code for 8-bit numbers only if the app is compiled for processors
+  with AVX. Compiled for all of them, as an installer has to be, 8 bits were the slow ones.
+- **The gaps between sentences** are those of the other sets (`the_voices_of_every_set` in `src-tauri/src/gaps.rs`
+  finds them in the sound): within 20 ms, but for a word that ends in a breath, where it is up to 0.1 s more.
+- **Loudness.** By themselves the twelve voices are 0.5 dB too loud (Hugh) to 2.5 dB too quiet (Miles) for -21
+  LUFS. With their gains the page comes out at -20.9 to -21.1 in all of them, with no peak over 0.95.
+- **Memory of the app** (Linux): 0.3 GB after a start with it and 0.4 GB while it reads, where Standard has 0.5
+  to 0.6; 1.1 GB for the second in which both are there. It takes 0.3 s to open, 0.7 s slow. After nine changes to and fro 0.1 GB was
+  not given back, in pieces too small for it, and it did not grow from there.
+- **Without the runtime's second copy of the weights** (up to 0.25 GB, for each thread that has spoken, and never
+  given back) it takes 6% longer. That is what the app does.
 
 The scripts are in `scripts/bench/`. They need Python packages that the app does not
 (`onnxruntime`, `sherpa-onnx`, `kokoro-onnx`, `ptts`).

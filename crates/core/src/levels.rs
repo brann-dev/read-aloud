@@ -138,7 +138,7 @@ pub fn all() -> Vec<Level> {
 /// On processors of the last ten years 1.2 with four threads, 1.3 with two and 1.4 with one; on
 /// older ones both take about as long (docs/results/speech-engines.md).
 const FULL_BESIDE_STANDARD: f64 = 1.3;
-/// With four threads 0.47 and with one 0.36 (the same file).
+/// With four threads 0.47, on a slow computer 0.40 (the same file).
 const PHONON_BESIDE_STANDARD: f64 = 0.45;
 
 /// Who reads in this level to somebody who has chosen these voices, the last one first: the voice that was

@@ -339,10 +339,10 @@ What can go wrong, in the row:
 - **How words are said** (section 6): a word has to be written down once, and is said so in every set.
 - **The first run** is as it was: Standard, and no question.
 
-**Heavier sets**, which need a graphics card, and one whose voices are described in words, would be two more
-rows. What they need stands where the others say whether this computer keeps up ("It needs a graphics card with
-6 GB of memory. This computer has one, and should keep up with it well."), and the field for the description
-under the line of its set. They are drawn, and not built.
+**Two heavier sets**, which need a graphics card and a download of about 2 GB each, would be two more rows: one
+with the voices that its makers gave it, one with voices that were made for Read Aloud. What they need stands
+where the others say whether this computer keeps up ("It needs a graphics card with 6 GB of memory. This
+computer has one, and should keep up with it well."). They are drawn, and not built.
 
 **Told to a screen reader:** that another set is in use, or why it could not be had. How far the download is
 stands on the line itself.
