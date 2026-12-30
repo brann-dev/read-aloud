@@ -1,11 +1,12 @@
 use std::path::Path;
 
 use readaloud_core::levels::BETTER;
-use readaloud_core::speech::kokoro;
+use readaloud_core::speech::{Lacks, kokoro};
+use readaloud_voices::CardKind;
 use sha2::{Digest as _, Sha256};
 
 use crate::contract::{Place, Playback, Quality as Told, SavingState as Saved, Setup};
-use crate::testing::{Fake, Folder, Shop, Stage, level, stage_with};
+use crate::testing::{Fake, Folder, Shop, Stage, level, stage_with_cards};
 
 use super::*;
 
@@ -34,6 +35,27 @@ pub(crate) fn desk(folder: &Folder) -> Desk {
 }
 
 fn desk_with(folder: &Folder, change: impl FnOnce(&mut Vec<Level>)) -> Desk {
+    desk_with_cards(folder, change, || Ok(Vec::new()))
+}
+
+/// The better one needs a graphics card here, with 4500 MB of memory.
+fn desk_on_a_card(
+    folder: &Folder,
+    cards: impl Fn() -> Result<Vec<Card>, WhyNot> + Send + Sync + 'static,
+) -> Desk {
+    desk_with_cards(folder, |levels| levels[1].needs = Needs::Card { memory_mb: 4500 }, cards)
+}
+
+fn a_card(memory_mb: u64) -> Result<Vec<Card>, WhyNot> {
+    let kind = CardKind::Separate;
+    Ok(vec![Card { number: 0, name: "A Card".to_string(), kind, memory_mb: Some(memory_mb), free_mb: None }])
+}
+
+fn desk_with_cards(
+    folder: &Folder,
+    change: impl FnOnce(&mut Vec<Level>),
+    cards: impl Fn() -> Result<Vec<Card>, WhyNot> + Send + Sync + 'static,
+) -> Desk {
     let shop = Shop::open(FILE);
     let standard = Arc::new(Fake::default());
     let better = Arc::new(Fake::called("fine"));
@@ -46,7 +68,7 @@ fn desk_with(folder: &Folder, change: impl FnOnce(&mut Vec<Level>)) -> Desk {
         let (engine, file) = (engine.clone(), level.assets[0].file.clone());
         level.open = Arc::new(move |given: &Given<'_>| {
             let path = given.files.join(&file);
-            engine.heed(given.own_words);
+            engine.heed(given);
             match std::fs::read(&path) {
                 Ok(read) if read.starts_with(b"th") || read == STANDARD_FILE => Ok(engine.clone()),
                 _ => Err(SpeechError::ModelFile { path, reason: "it is damaged".to_string() }),
@@ -55,7 +77,7 @@ fn desk_with(folder: &Folder, change: impl FnOnce(&mut Vec<Level>)) -> Desk {
     }
     change(&mut levels);
     put(folder, "standard/voice.bin", STANDARD_FILE);
-    let stage = stage_with(folder, levels);
+    let stage = stage_with_cards(folder, levels, Box::new(cards));
     stage.wait("the voices", |stage| stage.session.setup() == Setup::Ready);
     Desk { stage, shop, standard, better }
 }
@@ -583,4 +605,137 @@ fn the_way_back_leads_to_the_same_voices_if_it_can_and_never_to_what_asks_more()
         "others would keep up better, with other voices"
     );
     assert_eq!(many_waits_with("others", 0.9), None, "all else asks more");
+}
+
+#[test]
+fn a_level_that_needs_a_card_says_what_to_expect_and_is_not_fetched_where_there_is_none() {
+    for (cards, expected) in [
+        (Ok(Vec::new()), CardFit::No { why: "no-card", needs_mb: 4500, has_mb: None }),
+        (a_card(4096), CardFit::No { why: "too-little-memory", needs_mb: 4500, has_mb: Some(4096) }),
+        (Err(WhyNot::CannotStart), CardFit::No { why: "cannot-start", needs_mb: 4500, has_mb: None }),
+        (Err(WhyNot::OlderSystem), CardFit::No { why: "older-system", needs_mb: 4500, has_mb: None }),
+        (a_card(8192), CardFit::Well),
+    ] {
+        let folder = Folder::new("quality-card");
+        let desk = desk_on_a_card(&folder, move || cards.clone());
+        let card = |level: usize| desk.session.quality().levels[level].card;
+        assert_eq!((card(0), card(1)), (None, Some(CardFit::Looking)));
+        desk.session.try_quality();
+        desk.wait("a look at the cards", |_| card(1) != Some(CardFit::Looking));
+        assert_eq!(card(1), Some(expected));
+        desk.wait("the trial", |desk| desk.session.quality().levels[0].keeps_up.is_some());
+        assert_eq!(desk.session.quality().levels[1].keeps_up, None, "the processor says nothing of it");
+        let chosen = desk.session.choose_quality(BETTER);
+        if expected == CardFit::Well {
+            chosen.unwrap();
+            desk.until_using(BETTER);
+            desk.has_spoken(&desk.better, 0.5);
+            let measured = desk.session.quality().levels[1].keeps_up;
+            assert_eq!(measured.map(|fit| (fit.normal, fit.measured)), Some(("well", true)));
+        } else {
+            assert!(matches!(chosen.unwrap_err().kind, ProblemKind::NoCard | ProblemKind::CardTrouble));
+            assert!(desk.shop.asked.lock().unwrap().is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_level_whose_card_is_taken_says_so_when_it_is_chosen_and_the_other_reads_on() {
+    let folder = Folder::new("quality-card-busy");
+    put(&folder, "better/voice.bin", FILE);
+    let desk = desk_on_a_card(&folder, || a_card(8192));
+    desk.better.lack(Some(Lacks::CardMemory));
+    desk.read("One. Two.");
+    desk.until_playing(0, 0);
+    desk.better.think(true);
+    desk.session.choose_quality(BETTER).unwrap();
+    let ready = Some(GettingReady { level: BETTER, first: true });
+    desk.wait("it to be told that this takes a while", |desk| desk.session.quality().getting_ready == ready);
+    desk.better.think(false);
+    desk.until("why not", |event| {
+        matches!(event, Event::Quality(told) if matches!(&told.levels[1].state,
+            LevelState::Stopped { problem: Some(problem), .. } if problem.kind == ProblemKind::CardBusy))
+    });
+    let quality = desk.session.quality();
+    assert_eq!((quality.using, quality.next, quality.getting_ready), (STANDARD, None, None));
+    assert_eq!(quality.stands_in, None, "nothing has changed for whoever listens");
+    assert!(has(&folder, "better/voice.bin"), "its file is right");
+    assert!(matches!(desk.session.playback(), Playback::Playing(_)));
+    // The other program has gone.
+    desk.better.lack(None);
+    desk.session.choose_quality(BETTER).unwrap();
+    desk.until_using(BETTER);
+    assert!(desk.shop.asked.lock().unwrap().is_empty());
+}
+
+#[test]
+fn when_the_card_goes_away_the_standard_one_reads_on_at_that_sentence_and_the_person_is_told() {
+    let folder = Folder::new("quality-card-gone");
+    put(&folder, "better/voice.bin", FILE);
+    {
+        let desk = desk_on_a_card(&folder, || a_card(8192));
+        desk.session.choose_quality(BETTER).unwrap();
+        desk.until_using(BETTER);
+        // Half a minute each, so that not all of them are ready beforehand.
+        desk.read(&["It was a long way to the sea."; 8].join("\n\n"));
+        desk.wait("the first", |desk| matches!(desk.session.playback(), Playback::Playing(_)));
+        desk.better.lack(Some(Lacks::Card));
+        desk.wait("the end", |desk| {
+            desk.forward(1_000);
+            desk.session.playback() == Playback::Finished
+        });
+        let seen = desk.until("the end", |event| matches!(event, Event::Playback(Playback::Finished)));
+        assert!(
+            !seen.iter().any(|event| matches!(event, Event::Playback(Playback::Failed { .. }))),
+            "{seen:?}"
+        );
+        for sentence in 0..8 {
+            let is_heard = |event: &Event| matches!(event, Event::Playback(Playback::Playing(spoken)) if spoken.place.sentence == sentence);
+            assert!(seen.iter().any(is_heard), "sentence {sentence} is left out");
+        }
+        assert!(!desk.standard.said().is_empty());
+        let quality = desk.session.quality();
+        assert_eq!(quality.using, STANDARD);
+        let stands_in = quality.stands_in.expect("it is told");
+        assert_eq!((stands_in.level, stands_in.problem.kind), (BETTER, ProblemKind::NoCard));
+        // Somebody tries it again too early, and is told so in the same place.
+        desk.better.lack(Some(Lacks::CardMemory));
+        desk.session.choose_quality(BETTER).unwrap();
+        desk.wait("the answer", |desk| {
+            let stands_in = desk.session.quality().stands_in;
+            stands_in.is_some_and(|stands_in| stands_in.problem.kind == ProblemKind::CardBusy)
+        });
+        desk.better.lack(None);
+        desk.session.choose_quality(BETTER).unwrap();
+        desk.until_using(BETTER);
+        assert_eq!(desk.session.quality().stands_in, None);
+    }
+    // It is still the one that was chosen, and is tried at the next start, before anybody waits for it.
+    let desk = desk_with_cards(
+        &folder,
+        |levels| {
+            levels[1].needs = Needs::Card { memory_mb: 4500 };
+            let open = levels[1].open.clone();
+            levels[1].open = Arc::new(move |given: &Given<'_>| {
+                let engine = open(given)?;
+                (given.news)(News::Unavailable { lacks: Lacks::Program, reason: "made to".to_string() });
+                Ok(engine)
+            });
+        },
+        || a_card(8192),
+    );
+    desk.wait("the other one", |desk| desk.session.quality().stands_in.is_some());
+    desk.session.stay_with_quality();
+    assert_eq!((desk.session.quality().stands_in, desk.session.quality().using), (None, STANDARD));
+}
+
+#[test]
+fn whoever_has_a_card_that_is_too_slow_is_offered_the_standard_one() {
+    let folder = Folder::new("quality-card-slow");
+    put(&folder, "better/voice.bin", FILE);
+    let desk = desk_on_a_card(&folder, || a_card(8192));
+    desk.session.choose_quality(BETTER).unwrap();
+    desk.until_using(BETTER);
+    desk.has_spoken(&desk.better, 1.2);
+    assert_eq!(desk.session.quality_here().way_back(), Some(STANDARD));
 }

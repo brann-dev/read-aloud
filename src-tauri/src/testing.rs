@@ -9,18 +9,20 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-use readaloud_core::levels::{Cost, Level, STANDARD};
+use readaloud_core::levels::{Cost, Given, Level, Needs, News, OnNews, STANDARD};
 use readaloud_core::models::Asset;
 use readaloud_core::speech::{
-    OwnWords, Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, WordTiming, kokoro,
-    speak_unless_stopped,
+    Lacks, OwnWords, Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, WordTiming,
+    kokoro, speak_unless_stopped,
 };
 use readaloud_library::Chapter;
 use readaloud_player::{Output, OutputError, Silent};
+use readaloud_voices::levels::{self, Parts};
 
 use crate::contract::{Event, Place, Playback, Tell};
 use crate::opened;
 use crate::phones::Phones;
+use crate::quality::LookForCards;
 use crate::session::{Places, Session};
 use crate::shelf::LibraryPlace;
 
@@ -38,6 +40,9 @@ pub struct Fake {
     said: Mutex<Vec<String>>,
     /// Until it is told of others, nobody has any.
     own_words: Mutex<Arc<OwnWords>>,
+    /// What it cannot speak without and does not have, as one that works on a graphics card may find.
+    lacks: Mutex<Option<Lacks>>,
+    news: Mutex<Option<OnNews>>,
 }
 
 impl Fake {
@@ -51,8 +56,26 @@ impl Fake {
     }
 
     /// What it is opened with, as a level's opener is given it.
-    pub fn heed(&self, own_words: &Arc<OwnWords>) {
-        *self.own_words.lock().unwrap() = own_words.clone();
+    pub fn heed(&self, given: &Given<'_>) {
+        *self.own_words.lock().unwrap() = given.own_words.clone();
+        *self.news.lock().unwrap() = Some(given.news.clone());
+    }
+
+    pub fn lack(&self, lacks: Option<Lacks>) {
+        *self.lacks.lock().unwrap() = lacks;
+    }
+
+    fn tell(&self, one: News) {
+        if let Some(news) = &*self.news.lock().unwrap() {
+            news(one);
+        }
+    }
+
+    fn try_to_speak(&self) -> Result<(), SpeechError> {
+        let Some(lacks) = *self.lacks.lock().unwrap() else { return Ok(()) };
+        let reason = "made to".to_string();
+        self.tell(News::Unavailable { lacks, reason: reason.clone() });
+        Err(SpeechError::Unavailable { lacks, reason })
     }
 
     /// Everything it was asked to say, since the start.
@@ -73,6 +96,15 @@ impl SpeechEngine for Fake {
     }
     fn manner(&self, text: &str) -> String {
         self.own_words.lock().unwrap().manner(text)
+    }
+    fn get_ready(&self, _voice: &str, _stop: &Stop) -> Result<(), SpeechError> {
+        self.tell(News::GettingReady { first: true });
+        while *self.thinking.lock().unwrap() {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        self.try_to_speak()?;
+        self.tell(News::Ready);
+        Ok(())
     }
     fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
         speak_unless_stopped(self, text, voice, speed, &Stop::default())
@@ -97,6 +129,7 @@ impl Speaking for Sentence<'_> {
     fn next(&mut self, _patience: Duration, stop: &Stop) -> Result<Option<Piece>, SpeechError> {
         let Self { fake, speed, .. } = *self;
         let Some(text) = self.text.take() else { return Ok(None) };
+        fake.try_to_speak()?;
         fake.said.lock().unwrap().push(text.clone());
         let answered = fake.answered.clone();
         stop.during(
@@ -123,6 +156,16 @@ impl Speaking for Sentence<'_> {
     }
 }
 
+/// Where nothing is that could speak on a graphics card.
+pub fn no_program() -> Parts {
+    Parts { helper: "there-is-no-such-program".into(), library: PathBuf::new(), drivers: None }
+}
+
+/// Those that the app has.
+pub fn all_levels() -> Vec<Level> {
+    levels::all(&no_program())
+}
+
 /// A level of voice quality with one file, which is nowhere to be had, and with Kokoro's voices.
 pub fn level(id: &'static str, engine: &str, beside_standard: f64) -> Level {
     let asset = Asset {
@@ -137,6 +180,7 @@ pub fn level(id: &'static str, engine: &str, beside_standard: f64) -> Level {
         assets: vec![asset],
         voices: kokoro::catalogue().collect(),
         tells_words: true,
+        needs: Needs::Processor,
         cost: Cost { beside_standard, at_double: 1.0 },
         open: Arc::new(|_| Err(SpeechError::Model("there is nothing to open".to_string()))),
     }
@@ -295,8 +339,12 @@ pub fn stage_without_voices(folder: &Folder) -> Stage {
     stage_with(folder, vec![level(STANDARD, "fake", 1.0)])
 }
 
-/// A session with these levels of voice quality.
+/// A session with these levels of voice quality, on a computer without a graphics card.
 pub fn stage_with(folder: &Folder, levels: Vec<Level>) -> Stage {
+    stage_with_cards(folder, levels, Box::new(|| Ok(Vec::new())))
+}
+
+pub fn stage_with_cards(folder: &Folder, levels: Vec<Level>, cards: LookForCards) -> Stage {
     let clock = Arc::new(Mutex::new(Instant::now()));
     let given = Arc::new(AtomicUsize::new(0));
     let speakers = {
@@ -312,6 +360,7 @@ pub fn stage_with(folder: &Folder, levels: Vec<Level>) -> Stage {
     let places = Places {
         voices: folder.path().join("voices"),
         runtime: folder.path().join("no-runtime"),
+        on_a_card: no_program(),
         samples: Path::new(env!("CARGO_MANIFEST_DIR")).join("resources").join("samples"),
         licences: vec![folder.path().join("licences.txt"), folder.path().join("more.txt")],
         settings: folder.path().join("settings.json"),
@@ -329,7 +378,7 @@ pub fn stage_with(folder: &Folder, levels: Vec<Level>) -> Stage {
         }
         drop(tell.lock().unwrap().send(event));
     });
-    let session = Session::start_with(places, levels, tell.clone(), speakers).unwrap();
+    let session = Session::start_with(places, levels, cards, tell.clone(), speakers).unwrap();
     Stage { session, tell, engine: Arc::new(Fake::default()), events, clock, given, phones }
 }
 

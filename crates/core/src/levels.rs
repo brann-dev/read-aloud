@@ -5,8 +5,9 @@
 //! [`STANDARD`], comes with every install. The others are fetched when somebody wants them. They are
 //! called levels here from the time when each was a better copy of the same voices.
 //!
-//! Another engine is one more entry in [`all`]. It has files, voices and an [`Opener`] of its own.
-//! What else it takes is in docs/architecture.md, "Sets of voices".
+//! Another engine is one more entry in the list. It has files, voices and an [`Opener`] of its own.
+//! What else it takes is in docs/architecture.md, "Sets of voices". Those that work on a graphics card are
+//! not in [`all`]: `readaloud_voices::levels` puts them into it.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use crate::pace::Pace;
 use crate::runtime::OnnxRuntime;
 use crate::speech::kokoro::{self, Fallbacks, Kokoro, KokoroFiles};
 use crate::speech::phonon::{self, Phonon, PhononFiles};
-use crate::speech::{OwnWords, SpeechEngine, SpeechError, Voice};
+use crate::speech::{Lacks, OwnWords, SpeechEngine, SpeechError, Voice};
 
 /// The level that is always there. It cannot be removed, and is what a first run fetches.
 pub const STANDARD: &str = "standard";
@@ -26,7 +27,7 @@ pub const STORYTELLER: &str = "storyteller";
 pub const BETTER: &str = "better";
 
 /// What a level is opened with.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct Given<'a> {
     /// The folder that the files of all levels are kept in.
     pub files: &'a Path,
@@ -37,7 +38,24 @@ pub struct Given<'a> {
     /// The words that the person has said how to say. Every level says them so, whatever is put into
     /// the list later.
     pub own_words: &'a Arc<OwnWords>,
+    /// Is told what becomes of the engine while it is open. Only one that works on a graphics card has
+    /// anything to tell.
+    pub news: &'a OnNews,
 }
+
+/// What an engine tells of itself, unasked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum News {
+    /// Somebody waits for it, and it takes some seconds until it can speak: the voices are being put on the
+    /// graphics card. The `first` time on this computer that is a quarter of a minute and more.
+    GettingReady { first: bool },
+    /// That is over, one way or the other.
+    Ready,
+    /// It can say nothing any more ([`SpeechError::Unavailable`]).
+    Unavailable { lacks: Lacks, reason: String },
+}
+
+pub type OnNews = Arc<dyn Fn(News) + Send + Sync>;
 
 pub type Opener = Arc<dyn Fn(&Given<'_>) -> Result<Arc<dyn SpeechEngine>, SpeechError> + Send + Sync>;
 
@@ -53,14 +71,25 @@ pub struct Level {
     pub voices: Vec<Voice>,
     /// Whether it tells when each word is said. The words are not marked where it does not.
     pub tells_words: bool,
+    pub needs: Needs,
     pub cost: Cost,
     pub open: Opener,
+}
+
+/// What a level has to have on a computer to speak at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Needs {
+    /// What every computer has.
+    Processor,
+    /// A graphics card with so much memory for it (in MB of 1,048,576 bytes).
+    Card { memory_mb: u64 },
 }
 
 /// How much work it is to speak.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cost {
-    /// For the same speech, where that of [`STANDARD`] is 1.
+    /// For the same speech, where that of [`STANDARD`] is 1. Means nothing for a level that needs a
+    /// [card](Needs::Card): how fast the processor is does not tell how fast that is.
     pub beside_standard: f64,
     /// For a second that is heard at twice the speed, where one at normal speed is 1.
     pub at_double: f64,
@@ -96,6 +125,7 @@ pub fn all() -> Vec<Level> {
         assets,
         voices: kokoro::catalogue().collect(),
         tells_words: true,
+        needs: Needs::Processor,
         // The work follows the length of what is heard, however fast it is said.
         cost: Cost { beside_standard, at_double: 1.0 },
         open: Arc::new(move |given: &Given<'_>| {
@@ -112,6 +142,7 @@ pub fn all() -> Vec<Level> {
         assets: models::phonon(),
         voices: phonon::catalogue().collect(),
         tells_words: true,
+        needs: Needs::Processor,
         // It speaks at one pace, and what is heard at twice that is half of what was made.
         cost: Cost { beside_standard: PHONON_BESIDE_STANDARD, at_double: 2.0 },
         open: Arc::new(|given: &Given<'_>| {
@@ -187,13 +218,17 @@ pub struct Share {
     pub measured: bool,
 }
 
-/// What `pace` tells of a level, by the id of its engine; or what another level's tells of it.
-/// `None` until enough was spoken.
+/// What `pace` tells of a level, by the id of its engine; or what another level's tells of it, where both
+/// have the processor do the work. `None` until enough was spoken.
 pub fn share(levels: &[Level], level: &Level, pace: impl Fn(&str) -> Pace) -> Option<Share> {
     if let Some(of_time) = pace(&level.engine).share() {
         return Some(Share { of_time, measured: true });
     }
-    levels.iter().find_map(|other| {
+    let by_the_processor = |level: &&Level| level.needs == Needs::Processor;
+    if !by_the_processor(&level) {
+        return None;
+    }
+    levels.iter().filter(by_the_processor).find_map(|other| {
         let of_time = pace(&other.engine).share()? / other.cost.beside_standard * level.cost.beside_standard;
         Some(Share { of_time, measured: false })
     })
@@ -331,6 +366,18 @@ mod tests {
         // And the other way round, where only the better one has spoken since the start.
         let second = |id: &str| if id == better { paced(0.5) } else { Pace::default() };
         assert_eq!(share(&levels, &levels[0], second), Some(Share { of_time: 0.25, measured: false }));
+    }
+
+    #[test]
+    fn what_a_card_does_and_what_the_processor_does_say_nothing_of_each_other() {
+        let mut levels = all();
+        levels[1].needs = Needs::Card { memory_mb: 2000 };
+        let (standard, on_a_card) = (levels[0].engine.clone(), levels[1].engine.clone());
+        let spoken = |engine: String| move |id: &str| if id == engine { paced(0.3) } else { Pace::default() };
+        assert_eq!(share(&levels, &levels[1], spoken(standard)), None);
+        let measured = Some(Share { of_time: 0.3, measured: true });
+        assert_eq!(share(&levels, &levels[1], spoken(on_a_card.clone())), measured);
+        assert_eq!(share(&levels, &levels[0], spoken(on_a_card)), None);
     }
 
     #[test]

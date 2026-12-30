@@ -32,6 +32,7 @@ use readaloud_core::levels::sensible_threads;
 use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::{Speed, phonon};
 use readaloud_library::{Device, DocumentId};
+use readaloud_voices::levels::Parts;
 use tauri::ipc::{Invoke, Request};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt as _;
@@ -379,6 +380,11 @@ fn places(app: &AppHandle, checking: bool) -> Result<Places, tauri::Error> {
             LibraryPlace::File(paths.app_local_data_dir()?.join("library.sqlite"))
         },
         runtime,
+        on_a_card: Parts::beside(
+            &std::env::current_exe().unwrap_or_default(),
+            resources.join("voice-library"),
+            Some(paths.app_cache_dir()?.join("graphics")),
+        ),
         samples: resources.join("samples"),
         // ONNX Runtime comes with its own, which are as long again.
         licences: ["licences.txt", "onnxruntime/LICENSE.txt", "onnxruntime/ThirdPartyNotices.txt"]

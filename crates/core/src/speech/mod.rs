@@ -22,7 +22,7 @@ use crate::pace::Pace;
 use crate::runtime::RuntimeError;
 
 pub use finish::Finish;
-pub use in_words::{InWords, Written, reading};
+pub use in_words::{InWords, Written, reading, spelled};
 pub use own_words::{NotAWord, OwnWord, OwnWords};
 pub(crate) use pieces::Whole;
 pub use pieces::{Piece, Speaking, rest_of_paragraph, speak_among_unless_stopped, speak_unless_stopped};
@@ -126,7 +126,10 @@ pub struct Voice {
     pub id: String,
     /// What people see, for example `Heart`.
     pub name: String,
+    /// By which of the two dictionaries it says its words.
     pub accent: Accent,
+    /// Where somebody comes from who sounds so, if that tells more than the accent does.
+    pub origin: Option<Origin>,
     pub speaker: Speaker,
 }
 
@@ -135,6 +138,13 @@ pub struct Voice {
 pub enum Accent {
     American,
     British,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Origin {
+    Ireland,
+    Scotland,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

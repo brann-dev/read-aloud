@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use readaloud_core::kept::{Keeping, Kept};
-use readaloud_core::levels::{self, Given, sensible_threads};
+use readaloud_core::levels::{Given, OnNews, sensible_threads};
 use readaloud_core::speech::{
     OwnWords, Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, speak_unless_stopped,
 };
@@ -17,7 +17,7 @@ use readaloud_player::{Output, Player, Report, Silent, Status};
 use crate::opened::Opened;
 use crate::phones::pieces::Pieces;
 use crate::savings::book::{Book, Speaker};
-use crate::testing::Folder;
+use crate::testing::{Folder, all_levels};
 
 /// Only an app that is broken takes this long over anything.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -291,9 +291,9 @@ fn the_voices_of_every_set_leave_the_same_gaps() {
     let sea = &mut document.chapters[2].text;
     *sea = sea.replace("It rose.", LONG);
     let mut tried = 0;
-    for level in levels::all() {
-        let given =
-            Given { files: &files, library: &library, threads: sensible_threads(), own_words: &own_words };
+    for level in all_levels() {
+        let (threads, news) = (sensible_threads(), Arc::new(|_| {}) as OnNews);
+        let given = Given { files: &files, library: &library, threads, own_words: &own_words, news: &news };
         let Ok(engine) = (level.open)(&given) else { continue };
         tried += 1;
         for speed in [Speed::NORMAL, Speed::try_from(2.0).unwrap()] {

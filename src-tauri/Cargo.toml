@@ -25,6 +25,7 @@ readaloud-export.workspace = true
 readaloud-ingest.workspace = true
 readaloud-library.workspace = true
 readaloud-player.workspace = true
+readaloud-voices.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

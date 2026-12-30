@@ -15,7 +15,7 @@ use crate::resample::Resampler;
 
 /// Said to nobody when a voice is got ready. With it the voice is worked out from its recording, and the
 /// driver translates all of the work, which it otherwise would when somebody waits for the first sentence.
-const TO_NOBODY: &str = "This is said to nobody, to have the voice ready.";
+pub const TO_NOBODY: &str = "This is said to nobody, to have the voice ready.";
 
 /// Longer than any paragraph should be. Ming leaves out words of what is too long for it, and says nothing
 /// about that: how long its pieces are is the app's to see to.

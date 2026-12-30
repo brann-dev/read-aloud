@@ -15,8 +15,10 @@
 //! put into `src-tauri/resources/onnxruntime`, or the file named by READALOUD_ONNXRUNTIME.
 //! READALOUD_THREADS sets how many processor threads a sentence may use, for measurements.
 //! `voices`, `speak`, `play` and `wait` take `--level ID`, one of the sets of voices
-//! (`readaloud_core::levels`): "standard" where none is given, "storyteller" or "better". Without
-//! `--voice` the first of its voices speaks.
+//! (`readaloud_voices::levels`): "standard" where none is given, "storyteller", "better", "ming" or "qwen".
+//! Without `--voice` the first of its voices speaks. The last two need a graphics card and the program
+//! `read-aloud-voices` beside this one (`cargo build --release -p readaloud-helper --features engine`, and
+//! `node scripts/build-voices.mjs` for its library). READALOUD_VOICES_CARD names the card, by its number.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -25,7 +27,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use readaloud_core::levels::{self, Given, Level, STANDARD, sensible_threads};
+use readaloud_core::levels::{Given, Level, News, OnNews, STANDARD, sensible_threads};
 use readaloud_core::loudness::{loudness, peak};
 use readaloud_core::models::{self, Go};
 use readaloud_core::narrate::{Ahead, Narration, Next, Sentence};
@@ -39,6 +41,7 @@ use readaloud_core::speech::{
 use readaloud_core::text::Passage;
 use readaloud_core::wav::{self, Sound};
 use readaloud_player::{Line, Output, Player, Report, Silent, Speakers, Status};
+use readaloud_voices::levels::{self, Parts};
 
 fn threads() -> usize {
     let asked = std::env::var("READALOUD_THREADS").ok().and_then(|threads| threads.parse().ok());
@@ -83,8 +86,15 @@ fn models_folder() -> PathBuf {
         .map_or_else(|| repository().join("vendor").join("models"), PathBuf::from)
 }
 
+/// The program that speaks on a graphics card is beside this one, once it was built.
+fn parts() -> Parts {
+    let library = repository().join("src-tauri").join("resources").join("voice-library");
+    let running = std::env::current_exe().unwrap_or_default();
+    Parts::beside(&running, library, Some(models_folder().join("drivers")))
+}
+
 fn level(id: &str) -> Result<Level, String> {
-    let known = levels::all();
+    let known = levels::all(&parts());
     let ids: Vec<&str> = known.iter().map(|level| level.id).collect();
     let refused = format!("there is no level {id}: it is one of {}", ids.join(", "));
     known.into_iter().find(|level| level.id == id).ok_or(refused)
@@ -126,11 +136,26 @@ fn engine(level: &Level) -> Result<Arc<dyn SpeechEngine>, String> {
     OnnxRuntime::load(&library)
         .map_err(|error| format!("{error}\nRun: node scripts/fetch-onnxruntime.mjs"))?;
     let own_words = Arc::default();
+    let begun = Instant::now();
+    let news: OnNews = Arc::new(move |news| {
+        let at = begun.elapsed().as_secs_f64();
+        match news {
+            News::GettingReady { first: true } => {
+                eprintln!("{at:7.2}  getting the voices ready, which takes longer this first time");
+            }
+            News::GettingReady { first: false } => eprintln!("{at:7.2}  getting the voices ready"),
+            News::Ready => eprintln!("{at:7.2}  they are ready"),
+            News::Unavailable { lacks, reason } => {
+                eprintln!("{at:7.2}  they cannot speak ({lacks:?}): {reason}")
+            }
+        }
+    });
     (level.open)(&Given {
         files: &models_folder(),
         library: &library,
         threads: threads(),
         own_words: &own_words,
+        news: &news,
     })
     .map_err(|error| format!("{error}\nRun: readaloud fetch {}", level.id))
 }

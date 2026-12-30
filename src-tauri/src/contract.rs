@@ -6,9 +6,10 @@ use std::time::Duration;
 
 use readaloud_core::levels::{Fit, Keeps};
 use readaloud_core::models::FetchError;
-use readaloud_core::speech::{Accent, Lacks, NotAWord, Speaker, SpeechError};
+use readaloud_core::speech::{Accent, Lacks, NotAWord, Origin, Speaker, SpeechError};
 use readaloud_library::{DocumentId, FailureKind, LibraryError, SavingFailureKind};
 use readaloud_player::Sleep;
+use readaloud_voices::cards::{Suits, WhyNot};
 use serde::{Deserialize, Serialize};
 
 /// What the window is told without having asked.
@@ -46,9 +47,11 @@ impl From<&readaloud_core::speech::Voice> for Voice {
         Self {
             id: voice.id.clone(),
             name: voice.name.clone(),
-            accent: match voice.accent {
-                Accent::American => "american",
-                Accent::British => "british",
+            accent: match (voice.origin, voice.accent) {
+                (Some(Origin::Ireland), _) => "irish",
+                (Some(Origin::Scotland), _) => "scottish",
+                (None, Accent::American) => "american",
+                (None, Accent::British) => "british",
             },
             speaker: match voice.speaker {
                 Speaker::Woman => "woman",
@@ -197,6 +200,9 @@ impl From<&readaloud_library::SavingFailure> for Problem {
             SavingFailureKind::FolderGone => ProblemKind::FolderGone,
             SavingFailureKind::FolderLocked => ProblemKind::FolderLocked,
             SavingFailureKind::NameTaken => ProblemKind::NameTaken,
+            SavingFailureKind::NoCard => ProblemKind::NoCard,
+            SavingFailureKind::CardBusy => ProblemKind::CardBusy,
+            SavingFailureKind::CardTrouble => ProblemKind::CardTrouble,
             SavingFailureKind::Other => ProblemKind::Other,
         };
         Self { kind, detail: failure.detail.clone() }
@@ -499,6 +505,26 @@ pub struct Quality {
     pub next: Option<&'static str>,
     /// The one that speaks does not keep up with the listener, and this one would.
     pub go_back_to: Option<&'static str>,
+    /// One that takes a while to begin is being got ready.
+    pub getting_ready: Option<GettingReady>,
+    /// The one that was chosen cannot speak now, and the first one does in its place.
+    pub stands_in: Option<StandsIn>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GettingReady {
+    pub level: &'static str,
+    /// For the first time on this computer, which takes longer than ever again.
+    pub first: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StandsIn {
+    /// Who cannot, and why.
+    pub level: &'static str,
+    pub problem: Problem,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -513,8 +539,11 @@ pub struct Level {
     pub voice: String,
     /// Whether the word that is being said can be marked.
     pub marks_words: bool,
-    /// `None` until this computer has spoken long enough to tell.
+    /// `None` until this computer has spoken long enough to tell. What a level that needs a graphics card
+    /// makes of this is only known when it has spoken.
     pub keeps_up: Option<KeepsUp>,
+    /// Of one that needs a graphics card: what is to be expected of this computer's.
+    pub card: Option<CardFit>,
     #[serde(flatten)]
     pub state: LevelState,
 }
@@ -542,6 +571,40 @@ pub struct KeepsUp {
     pub double: &'static str,
     /// Otherwise it is an estimate, from how fast another level speaks here.
     pub measured: bool,
+}
+
+/// How a level that needs a graphics card suits the one of this computer. It is known before the level is
+/// here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "fit", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+pub enum CardFit {
+    /// It has not been looked at yet.
+    Looking,
+    Well,
+    /// It may be too slow.
+    Perhaps,
+    No {
+        why: &'static str,
+        /// How much memory the level needs, and how much there is where that is too little.
+        needs_mb: u64,
+        has_mb: Option<u64>,
+    },
+}
+
+impl CardFit {
+    pub fn new(suits: Suits, needs_mb: u64) -> Self {
+        let no = |why| Self::No { why, needs_mb, has_mb: None };
+        match suits {
+            Suits::Well => Self::Well,
+            Suits::Perhaps => Self::Perhaps,
+            Suits::No(WhyNot::NoCard) => no("no-card"),
+            Suits::No(WhyNot::TooLittleMemory { has_mb }) => {
+                Self::No { why: "too-little-memory", needs_mb, has_mb: Some(has_mb) }
+            }
+            Suits::No(WhyNot::CannotStart) => no("cannot-start"),
+            Suits::No(WhyNot::OlderSystem) => no("older-system"),
+        }
+    }
 }
 
 impl From<Fit> for KeepsUp {
@@ -913,10 +976,20 @@ mod tests {
                 voice: "af_heart".to_string(),
                 marks_words: true,
                 keeps_up: Some(fit.into()),
+                card: Some(CardFit::new(Suits::No(WhyNot::TooLittleMemory { has_mb: 4096 }), 4500)),
                 state,
             };
-            let quality =
-                Quality { levels: vec![level], using: "standard", next: Some("better"), go_back_to: None };
+            let quality = Quality {
+                levels: vec![level],
+                using: "standard",
+                next: Some("better"),
+                go_back_to: None,
+                getting_ready: Some(GettingReady { level: "better", first: true }),
+                stands_in: Some(StandsIn {
+                    level: "better",
+                    problem: Problem { kind: ProblemKind::CardBusy, detail: "x".to_string() },
+                }),
+            };
             serde_json::to_value(quality).unwrap()
         };
         assert_eq!(
@@ -926,11 +999,19 @@ mod tests {
                     "id": "better", "bytes": 9, "marksWords": true, "state": "fetching", "doneBytes": 3,
                     "voices": [{"id": "af_heart", "name": "Heart", "accent": "american", "speaker": "woman"}],
                     "voice": "af_heart",
-                    "keepsUp": {"normal": "well", "double": "just", "measured": false}
+                    "keepsUp": {"normal": "well", "double": "just", "measured": false},
+                    "card": {"fit": "no", "why": "too-little-memory", "needsMb": 4500, "hasMb": 4096}
                 }],
-                "using": "standard", "next": "better", "goBackTo": null
+                "using": "standard", "next": "better", "goBackTo": null,
+                "gettingReady": {"level": "better", "first": true},
+                "standsIn": {"level": "better", "problem": {"kind": "card-busy", "detail": "x"}}
             })
         );
+        let fits = [(Suits::Well, "well"), (Suits::Perhaps, "perhaps")];
+        for (suits, fit) in fits {
+            assert_eq!(serde_json::to_value(CardFit::new(suits, 9)).unwrap(), json!({"fit": fit}));
+        }
+        assert_eq!(serde_json::to_value(CardFit::Looking).unwrap(), json!({"fit": "looking"}));
         assert_eq!(written(LevelState::Absent)["levels"][0]["state"], "absent");
         assert_eq!(written(LevelState::Here)["levels"][0]["state"], "here");
         let stopped = LevelState::Stopped { done_bytes: 4, problem: Some(Problem::other("x")) };
@@ -940,7 +1021,8 @@ mod tests {
     /// The window has words for every level, by its id.
     #[test]
     fn the_window_knows_every_level_of_voice_quality() {
-        let ids: Vec<String> = levels::all().iter().map(|level| format!("{:?}", level.id)).collect();
+        let ids: Vec<String> =
+            crate::testing::all_levels().iter().map(|level| format!("{:?}", level.id)).collect();
         let known = format!("LEVELS = [{}]", ids.join(", "));
         assert!(include_str!("../../src/backend/types.ts").contains(&known), "{known}");
     }
@@ -971,11 +1053,14 @@ mod tests {
             id: "bf_emma".to_string(),
             name: "Emma".to_string(),
             accent: Accent::British,
+            origin: None,
             speaker: Speaker::Woman,
         };
         assert_eq!(
             serde_json::to_value(Voice::from(&voice)).unwrap(),
             json!({"id": "bf_emma", "name": "Emma", "accent": "british", "speaker": "woman"})
         );
+        let from_dublin = readaloud_core::speech::Voice { origin: Some(Origin::Ireland), ..voice };
+        assert_eq!(Voice::from(&from_dublin).accent, "irish");
     }
 }

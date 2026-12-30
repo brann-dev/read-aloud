@@ -1,10 +1,12 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use readaloud_core::speech::{Piece, Speaking, SpeechError, Utterance, Voice, WordTiming};
+use readaloud_core::speech::{Lacks, Piece, Speaking, SpeechError, Utterance, Voice, WordTiming};
 use readaloud_library as library;
 
 use super::*;
+use crate::contract::ProblemKind;
 use crate::savings::SpeechStore;
 use crate::testing::Folder;
 
@@ -207,6 +209,48 @@ fn only_the_pieces_in_which_a_word_is_said_otherwise_get_other_names() {
     assert!(wait(pieces.piece(1, &after[1])).unwrap().times.is_ok());
     *manner.lock().unwrap() = String::new();
     assert_eq!(names(), before, "and back again");
+}
+
+/// The graphics card it works on was taken away.
+struct Gone;
+
+impl SpeechEngine for Gone {
+    fn id(&self) -> &str {
+        "gone"
+    }
+    fn sample_rate(&self) -> u32 {
+        1000
+    }
+    fn voices(&self) -> &[Voice] {
+        &[]
+    }
+    fn speak(&self, _: &str, _: &str, _: Speed) -> Result<Utterance, SpeechError> {
+        Err(SpeechError::Unavailable { lacks: Lacks::Card, reason: "made to".to_string() })
+    }
+}
+
+/// The page asks anew for everything when a piece fails, once. There has to be something to be had by then.
+#[test]
+fn a_phone_hears_that_an_engine_can_say_nothing_only_when_there_is_another_one() {
+    let folder = Folder::new("pieces-gone");
+    let other = Arc::new(AtomicBool::new(false));
+    let (is_other, speaker) = (other.clone(), Arc::new(Speaker::default()));
+    let voices = move || {
+        let engine: Arc<dyn SpeechEngine> =
+            if is_other.load(Ordering::SeqCst) { speaker.clone() } else { Arc::new(Gone) };
+        Some(engine)
+    };
+    let pieces = Pieces::start(Box::new(voices), store(&folder), Box::new(plainly), "salt".to_string());
+    let id = pieces.list(&opened(1, &["One. Two."]), "v", Speed::NORMAL)[0].id.clone();
+    let changing = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        other.store(true, Ordering::SeqCst);
+        Instant::now()
+    });
+    let made = wait(pieces.piece(1, &id)).unwrap();
+    assert!(changing.join().unwrap() <= Instant::now());
+    assert_eq!(made.times.as_ref().unwrap_err().kind, ProblemKind::NoCard);
+    assert!(!made.sound.is_empty(), "a sound that is refused would be asked for over and over");
 }
 
 #[test]

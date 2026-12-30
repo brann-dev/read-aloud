@@ -4,8 +4,8 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use readaloud_core::levels::STANDARD;
-use readaloud_core::speech::{SpeechEngine, SpeechError, Speed};
+use readaloud_core::levels::{News, STANDARD};
+use readaloud_core::speech::{SpeechEngine, SpeechError, Speed, Stop};
 use readaloud_core::turns::Patient;
 
 use super::Session;
@@ -37,6 +37,12 @@ impl Session {
         if self.setup() != Setup::Ready {
             return Err(Problem::other("the voices are not here yet"));
         }
+        // What is here already is tried all the same: the card may have come back.
+        if let Some(problem) =
+            self.quality.cannot_be_had(level).filter(|_| !level.is_here(&self.places.voices))
+        {
+            return Err(problem);
+        }
         if self.quality.want(level) {
             let (session, id) = (self.clone(), level.id);
             let begun = std::thread::Builder::new().name("quality".to_string());
@@ -54,7 +60,13 @@ impl Session {
             return;
         }
         // What was there before goes on speaking meanwhile.
-        match self.quality.engine(id) {
+        let ready = self.quality.engine(id).and_then(|engine| {
+            let voice =
+                self.quality.level(id).map_or_else(|_| String::new(), |level| self.quality.voice_in(level));
+            engine.get_ready(&voice, &Stop::default())?;
+            Ok(engine)
+        });
+        match ready {
             Ok(engine) if self.quality.is_next(id) => {
                 let last = self.quality.using().id;
                 self.speak_with(id, engine);
@@ -76,6 +88,33 @@ impl Session {
         self.quality.say_again();
         // If it cannot be written down, the next start speaks with the one before.
         let _ = self.change_settings(|settings| settings.quality = id.to_string());
+    }
+
+    /// The engine of a level tells something of itself.
+    pub(super) fn hear_news(&self, id: &'static str, news: News) {
+        match news {
+            News::GettingReady { first } => self.quality.is_getting_ready(id, Some(first)),
+            News::Ready => self.quality.is_getting_ready(id, None),
+            News::Unavailable { lacks, reason } => {
+                self.quality.is_getting_ready(id, None);
+                self.stand_in(id, Problem { kind: lacks.into(), detail: reason });
+            }
+        }
+    }
+
+    /// The level that speaks can say nothing any more: the first one, which every computer keeps up with,
+    /// reads on in its place. Nothing is written down, so the next start tries the one that was chosen.
+    pub(super) fn stand_in(&self, id: &'static str, problem: Problem) {
+        let _switching = lock(&self.switching);
+        if self.quality.using().id != id || id == STANDARD {
+            return;
+        }
+        // If not even that can be opened, the player says that it cannot go on.
+        let Ok(engine) = self.quality.engine(STANDARD) else { return };
+        self.quality.stand_in(id, problem);
+        self.set_engine(engine);
+        self.quality.say_again();
+        self.quality.let_go(id);
     }
 
     /// Leaves off fetching a level. What has arrived stays, and it is carried on by choosing it.
@@ -119,9 +158,15 @@ impl Session {
         self.play_sample(&format!("{id}/{voice}"), &self.sample_at(level.id, voice))
     }
 
-    /// Finds out how fast this computer is, unless that is known: it says something to nobody, when
-    /// nobody waits for anything. Returns at once, and tells how the levels suit it afterwards.
+    /// Finds out how the levels suit this computer: which graphics cards it has, and how fast it is, unless
+    /// that is known: it says something to nobody, when nobody waits for anything. Returns at once, and tells
+    /// afterwards.
     pub fn try_quality(self: &Arc<Self>) {
+        let session = self.clone();
+        // Without a thread for it, nobody is told that there is a card, and nothing else is lost.
+        let _ = std::thread::Builder::new().name("cards".to_string()).spawn(move || {
+            session.quality.look_for_cards();
+        });
         let using = self.quality.using().id;
         let is_known = || self.quality.share(using).is_some_and(|share| share.measured);
         if is_known() {

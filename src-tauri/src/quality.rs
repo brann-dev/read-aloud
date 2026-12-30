@@ -11,16 +11,21 @@ mod waits;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
-use readaloud_core::levels::{self, Given, Keeps, Level, STANDARD, Share, sensible_threads};
+use readaloud_core::levels::{
+    self, Given, Keeps, Level, Needs, News, OnNews, STANDARD, Share, sensible_threads,
+};
 use readaloud_core::models::{self, FetchError, Go};
 use readaloud_core::speech::{OwnWords, SpeechEngine, SpeechError};
 use readaloud_core::turns::Turns;
 use readaloud_player::Status;
+use readaloud_voices::Card;
+use readaloud_voices::cards::{self, Suits, WhyNot};
 
-use crate::contract::{self, Event, LevelState, Problem, ProblemKind, Tell};
+use crate::contract::{self, CardFit, Event, GettingReady, LevelState, Problem, ProblemKind, StandsIn, Tell};
 use crate::session::{DOWNLOAD_TRIES, PROGRESS_EVERY};
 use crate::{lock, memory};
 use waits::Waits;
@@ -29,6 +34,18 @@ use waits::Waits;
 const LEAVES_OFF: Duration = Duration::from_secs(10);
 /// And so long after that until it has been taken apart: an engine is some hundred megabytes.
 const TAKEN_APART: Duration = Duration::from_millis(500);
+
+/// What the engine of a level tells of itself, with the level's id. It is heard on a thread of its own:
+/// the engine is in the middle of something, and somebody waits for it.
+pub type NewsOf = (&'static str, News);
+/// Looks which graphics cards there are.
+pub type LookForCards = Box<dyn Fn() -> Result<Vec<Card>, WhyNot> + Send + Sync>;
+
+/// Where Quality hears of what is outside of it.
+pub struct Outside {
+    pub cards: LookForCards,
+    pub news: Sender<NewsOf>,
+}
 
 pub struct Quality {
     levels: Vec<Level>,
@@ -40,6 +57,8 @@ pub struct Quality {
     own_words: Arc<OwnWords>,
     turns: Arc<Turns>,
     tell: Tell,
+    look_for_cards: LookForCards,
+    news: Mutex<Sender<NewsOf>>,
     state: Mutex<State>,
     /// One is fetched at a time.
     fetching: Mutex<()>,
@@ -57,6 +76,10 @@ struct State {
     waits: Waits,
     /// What the window was told last about going back.
     go_back_to: Option<&'static str>,
+    /// The graphics cards that there were when somebody looked last.
+    cards: Option<Result<Vec<Card>, WhyNot>>,
+    getting_ready: Option<GettingReady>,
+    stands_in: Option<StandsIn>,
 }
 
 /// How much there is of a level.
@@ -77,6 +100,7 @@ impl Quality {
         own_words: Arc<OwnWords>,
         turns: Arc<Turns>,
         tell: Tell,
+        outside: Outside,
     ) -> Self {
         let got = |level: &Level| match level.arrived(&files) {
             _ if level.is_here(&files) => Got::All,
@@ -86,8 +110,17 @@ impl Quality {
         let got: HashMap<_, _> = levels.iter().map(|level| (level.id, got(level))).collect();
         let is_chosen = |level: &&Level| level.id == chosen && matches!(got.get(level.id), Some(Got::All));
         let using = levels.iter().find(is_chosen).map_or(STANDARD, |level| level.id);
-        let state =
-            State { using, chosen: voices, next: None, got, waits: Waits::default(), go_back_to: None };
+        let state = State {
+            using,
+            chosen: voices,
+            next: None,
+            got,
+            waits: Waits::default(),
+            go_back_to: None,
+            cards: None,
+            getting_ready: None,
+            stands_in: None,
+        };
         Self {
             levels,
             files,
@@ -95,6 +128,8 @@ impl Quality {
             own_words,
             turns,
             tell,
+            look_for_cards: outside.cards,
+            news: Mutex::new(outside.news),
             state: Mutex::new(state),
             fetching: Mutex::new(()),
             open: Mutex::new(HashMap::new()),
@@ -163,6 +198,7 @@ impl Quality {
             voice: self.reads_in(level, state),
             marks_words: level.tells_words,
             keeps_up: self.share(level.id).map(|share| share.fit(level.cost).into()),
+            card: Self::card_fit(level, state),
             state: match state.got.get(level.id) {
                 None | Some(Got::Nothing) => LevelState::Absent,
                 Some(Got::Fetching { done, .. }) => LevelState::Fetching { done_bytes: *done },
@@ -177,7 +213,60 @@ impl Quality {
             using: state.using,
             next: state.next,
             go_back_to: state.go_back_to,
+            getting_ready: state.getting_ready,
+            stands_in: state.stands_in.clone(),
         }
+    }
+
+    fn card_fit(level: &Level, state: &State) -> Option<CardFit> {
+        let Needs::Card { memory_mb } = level.needs else { return None };
+        Some(match &state.cards {
+            None => CardFit::Looking,
+            Some(Ok(cards)) => CardFit::new(cards::suits(cards, memory_mb), memory_mb),
+            Some(Err(why)) => CardFit::new(Suits::No(*why), memory_mb),
+        })
+    }
+
+    /// Looks which graphics cards there are, for those levels that need one, and tells the window. That can
+    /// take a while.
+    pub fn look_for_cards(&self) {
+        if self.levels.iter().all(|level| level.needs == Needs::Processor) {
+            return;
+        }
+        let cards = (self.look_for_cards)();
+        let mut state = lock(&self.state);
+        state.cards = Some(cards);
+        self.say(&state);
+    }
+
+    /// Why this level cannot be had on this computer, if it is known that it cannot.
+    pub fn cannot_be_had(&self, level: &Level) -> Option<Problem> {
+        match Self::card_fit(level, &lock(&self.state)) {
+            Some(CardFit::No { why, .. }) => {
+                let kind = if why == "cannot-start" { ProblemKind::CardTrouble } else { ProblemKind::NoCard };
+                Some(Problem { kind, detail: format!("{} needs a graphics card: {why}", level.id) })
+            }
+            _ => None,
+        }
+    }
+
+    /// Its voices are being got ready, for the first time on this computer or once more; or they are.
+    pub fn is_getting_ready(&self, id: &'static str, first: Option<bool>) {
+        let mut state = lock(&self.state);
+        // One with which something is only saved is nobody's to wait for.
+        let is_waited_for = state.using == id || state.next == Some(id);
+        match first {
+            Some(first) if is_waited_for => state.getting_ready = Some(GettingReady { level: id, first }),
+            None if state.getting_ready.is_some_and(|ready| ready.level == id) => state.getting_ready = None,
+            _ => return,
+        }
+        self.say(&state);
+    }
+
+    /// The first one speaks in place of this one, which cannot. It is still the one that was chosen.
+    pub fn stand_in(&self, id: &'static str, problem: Problem) {
+        self.use_now(STANDARD);
+        lock(&self.state).stands_in = Some(StandsIn { level: id, problem });
     }
 
     /// Under the lock, so that the window never hears of an older state after a newer.
@@ -214,11 +303,15 @@ impl Quality {
         if let Some(engine) = open.get(level.id).and_then(Weak::upgrade) {
             return Ok(engine);
         }
+        let (news, id) = (Mutex::new(lock(&self.news).clone()), level.id);
+        // Nobody listens any more when the app is closing.
+        let news: OnNews = Arc::new(move |one| drop(lock(&news).send((id, one))));
         let given = Given {
             files: &self.files,
             library: &self.library,
             threads: sensible_threads(),
             own_words: &self.own_words,
+            news: &news,
         };
         let engine = (level.open)(&given)?;
         open.insert(level.id, Arc::downgrade(&engine));
@@ -350,16 +443,25 @@ impl Quality {
         state.next = state.next.filter(|next| *next != level.id);
         state.waits = Waits::default();
         state.go_back_to = None;
+        state.getting_ready = None;
+        state.stands_in = None;
     }
 
     /// A level that is here could not be opened. If a file of it is not what it should be, it is
-    /// thrown away: it would be found "already there" at every new try.
+    /// thrown away: it would be found "already there" at every new try. Where the graphics card is the
+    /// reason, its files were not even looked at.
     pub fn could_not_open(&self, id: &str, error: &SpeechError) -> Problem {
         let Ok(level) = self.level(id) else { return Problem::other(error) };
-        let is_damaged = models::throw_away_damaged(&level.assets, &self.files);
-        let kind = if is_damaged { ProblemKind::Damaged } else { ProblemKind::Other };
-        let problem = Problem { kind, detail: error.to_string() };
+        let mut problem = Problem::from(error);
+        if problem.kind == ProblemKind::Other && models::throw_away_damaged(&level.assets, &self.files) {
+            problem.kind = ProblemKind::Damaged;
+        }
         let mut state = lock(&self.state);
+        state.getting_ready = None;
+        // Whoever has pressed "Try again" beside the player sees there what came of it.
+        if let Some(stands_in) = state.stands_in.as_mut().filter(|stands_in| stands_in.level == level.id) {
+            stands_in.problem = problem.clone();
+        }
         self.put_part(&mut state, level, Some(problem.clone()));
         self.say(&state);
         problem
@@ -407,14 +509,17 @@ impl Quality {
     /// The person knows, and stays with the level that speaks.
     pub fn stay(&self) {
         let mut state = lock(&self.state);
-        state.waits.never_mind();
+        if state.stands_in.take().is_none() {
+            state.waits.never_mind();
+        }
         state.go_back_to = None;
         self.say(&state);
     }
 
     /// Another one that this computer keeps up with, of those that ask less of it: with the same voices if
     /// there is such a one, and else the first in the list. None when the one that speaks has time to
-    /// spare: then something else has held it up.
+    /// spare: then something else has held it up. A graphics card that is too slow says nothing of the
+    /// processor, and the first one suits every computer.
     fn one_that_keeps_up(&self, state: &State) -> Option<&'static str> {
         let share = |level: &Level| self.share(level.id);
         let using = self.level(state.using).ok()?;
@@ -422,11 +527,15 @@ impl Quality {
         if of_time.fit(using.cost).normal == Keeps::Well {
             return None;
         }
+        let is_on_a_card = using.needs != Needs::Processor;
         let would_do = |level: &&Level| {
             matches!(state.got.get(level.id), Some(Got::All))
-                && share(level).is_some_and(|share| {
-                    share.of_time < of_time.of_time && share.fit(level.cost).normal > Keeps::Not
-                })
+                && match share(level) {
+                    Some(share) => {
+                        share.of_time < of_time.of_time && share.fit(level.cost).normal > Keeps::Not
+                    }
+                    None => is_on_a_card && level.id == STANDARD,
+                }
         };
         let ones: Vec<&Level> = self.levels.iter().filter(would_do).collect();
         let alike = ones.iter().find(|level| level.voices == using.voices);

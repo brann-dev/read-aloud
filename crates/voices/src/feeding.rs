@@ -23,13 +23,23 @@ const MING: Limits = Limits { together: 130, alone: 160 };
 /// A longer paragraph is cut between two of its sentences: at most a minute at a time.
 const QWEN: Limits = Limits { together: 900, alone: 900 };
 
+/// Whether sentences that have so many letters together are said in one go. One by itself always is, however
+/// long it is, but in several [`pieces`].
+pub fn go_together(engine: EngineKind, letters: usize) -> bool {
+    letters <= limits(engine).together
+}
+
+fn limits(engine: EngineKind) -> Limits {
+    match engine {
+        EngineKind::Ming => MING,
+        EngineKind::Qwen => QWEN,
+    }
+}
+
 /// The pieces of `text`, by their places in it, in bytes. None is empty, and together they have all of it
 /// but white space.
 pub fn pieces(engine: EngineKind, text: &str) -> Vec<Range<usize>> {
-    let Limits { together, alone } = match engine {
-        EngineKind::Ming => MING,
-        EngineKind::Qwen => QWEN,
-    };
+    let Limits { together, alone } = limits(engine);
     let passage = Passage::from_plain_text(text, "en");
     let mut pieces: Vec<Range<usize>> = Vec::new();
     let mut paragraph = None;

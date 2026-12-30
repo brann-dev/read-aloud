@@ -381,7 +381,7 @@ fn shipped() -> Vec<(String, Sound)> {
     let name = |level: &str, voice: &str| {
         if level == STANDARD { voice.to_string() } else { format!("{level}-{voice}") }
     };
-    let levels = levels::all();
+    let levels = crate::testing::all_levels();
     let names = levels.iter().flat_map(|level| level.voices.iter().map(|voice| name(level.id, &voice.id)));
     names
         .map(|name| {

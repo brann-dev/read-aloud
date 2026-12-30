@@ -8,13 +8,14 @@ mod tests;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use readaloud_core::kept::Kept;
-use readaloud_core::levels::{self, Level, STANDARD};
+use readaloud_core::levels::{Level, Needs, STANDARD};
 use readaloud_core::models::{self, Go};
-use readaloud_core::speech::{self, OwnWords, SpeechEngine, SpeechError, Speed};
+use readaloud_core::speech::{self, OwnWords, SpeechEngine, SpeechError, Speed, Stop};
 use readaloud_core::turns::{First, Turns};
 use readaloud_core::wav::Sound;
 use readaloud_core::{text, wav};
@@ -22,6 +23,8 @@ use readaloud_library::{
     self as library, Arrival, Chapter, Contents, Device, DocumentId, Kind, LibraryError,
 };
 use readaloud_player::{Output, OutputError, Player, Report, Speakers, Status};
+use readaloud_voices::cards;
+use readaloud_voices::levels::{self, Parts};
 
 use crate::contract::{
     Document, Entry, Event, Heard, Library, OwnWord, Place, Playback, Problem, ProblemKind, Reading,
@@ -30,7 +33,7 @@ use crate::contract::{
 use crate::intake::Intake;
 use crate::lock;
 use crate::opened::{self, Opened};
-use crate::quality::Quality;
+use crate::quality::{LookForCards, Outside, Quality};
 use crate::reading::Reader;
 use crate::savings::{self, Savings, SpeechStore};
 use crate::settings::Settings;
@@ -52,6 +55,8 @@ pub struct Places {
     pub voices: PathBuf,
     /// ONNX Runtime's library file, which comes with the app.
     pub runtime: PathBuf,
+    /// The program that speaks on a graphics card, which comes with the app too.
+    pub on_a_card: Parts,
     /// The folder of the voices' samples, which come with the app: a file `ID.wav` for each, and
     /// `LEVEL-ID.wav` for each in a better level.
     pub samples: PathBuf,
@@ -118,17 +123,24 @@ impl Session {
         Ok(whole)
     }
 
+    /// Where the program is that speaks on a graphics card.
+    pub fn on_a_card(&self) -> &Parts {
+        &self.places.on_a_card
+    }
+
     /// If the voices are on disk already, they are opened at once, on another thread.
     pub fn start(places: Places, tell: Tell) -> Result<Arc<Self>, LibraryError> {
         let speakers = || Speakers::open().map(|speakers| Box::new(speakers) as Box<dyn Output>);
-        Self::start_with(places, levels::all(), tell, speakers)
+        let (levels, parts) = (levels::all(&places.on_a_card), places.on_a_card.clone());
+        Self::start_with(places, levels, Box::new(move || cards::look(&parts)), tell, speakers)
     }
 
-    /// With something else than the computer's speakers to play through, and other levels of voice
-    /// quality.
+    /// With something else than the computer's speakers to play through, other levels of voice quality, and
+    /// other graphics cards.
     pub(crate) fn start_with(
         places: Places,
         levels: Vec<Level>,
+        cards: LookForCards,
         tell: Tell,
         speakers: impl Fn() -> Result<Box<dyn Output>, OutputError> + Send + 'static,
     ) -> Result<Arc<Self>, LibraryError> {
@@ -141,6 +153,7 @@ impl Session {
         let own_words = Arc::new(OwnWords::default());
         // A library that cannot be read has said so already.
         own_words.set(spoken(shelf.look(|library| library.own_words()).unwrap_or_default()));
+        let (news, heard) = channel();
         let quality = Arc::new(Quality::start(
             levels,
             (&settings.quality, settings.chosen_voices()),
@@ -148,6 +161,7 @@ impl Session {
             own_words.clone(),
             turns.clone(),
             tell.clone(),
+            Outside { cards, news },
         ));
         let savings = Savings::start(savings::Parts {
             shelf: shelf.clone(),
@@ -215,6 +229,15 @@ impl Session {
             own_words,
             changing_words: Mutex::new(()),
         });
+        let listening = Arc::downgrade(&session);
+        // Without the thread, a set that cannot speak any more is an error in the player.
+        let _ = std::thread::Builder::new().name("news".to_string()).spawn(move || {
+            // Ends with the last who could tell something.
+            for (level, news) in heard {
+                let Some(session) = listening.upgrade() else { return };
+                session.hear_news(level, news);
+            }
+        });
         if on_disk {
             session.start_setup();
         }
@@ -263,13 +286,30 @@ impl Session {
 
         match self.open_voices() {
             Ok(engine) => {
-                self.set_engine(engine);
+                self.set_engine(engine.clone());
                 self.say_setup(Setup::Ready);
                 self.quality.say_again();
+                self.get_ready(&*engine);
             }
             Err(error) => {
                 let problem = self.quality.could_not_open(STANDARD, &error);
                 self.say_setup(Setup::Failed { problem, done_bytes: total_bytes, total_bytes });
+            }
+        }
+    }
+
+    /// Puts the voices that need it on the graphics card, before somebody waits for them.
+    fn get_ready(&self, engine: &dyn SpeechEngine) {
+        let using = self.quality.using();
+        if using.needs == Needs::Processor {
+            return;
+        }
+        match engine.get_ready(&self.voice(), &Stop::default()) {
+            // The first it has told by itself.
+            Ok(()) | Err(SpeechError::Unavailable { .. }) => {}
+            Err(error) => {
+                let problem = self.quality.could_not_open(using.id, &error);
+                self.stand_in(using.id, problem);
             }
         }
     }
@@ -496,7 +536,7 @@ impl Session {
         // The word itself is not what is tried here: any will do.
         let own = speech::OwnWord::new("word", said)?;
         let engine = self.engine_now().ok_or_else(|| Problem::other("the voices are not ready"))?;
-        let spoken = engine.speak_spelled(&own.said, &self.voice()).map_err(Problem::other)?;
+        let spoken = engine.speak_spelled(&own.said, &self.voice()).map_err(|error| Problem::from(&error))?;
         if spoken.samples.is_empty() {
             return Err(speech::NotAWord::NoSpelling.into());
         }

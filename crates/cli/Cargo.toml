@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 readaloud-core.workspace = true
 readaloud-player.workspace = true
+readaloud-voices.workspace = true
 
 [lints]
 workspace = true

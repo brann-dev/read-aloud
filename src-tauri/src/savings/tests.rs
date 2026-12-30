@@ -579,7 +579,7 @@ fn how_soon_play_sounds_while_something_is_saved() {
     use crate::session::{Places, Session};
     use crate::shelf::LibraryPlace;
     use readaloud_core::levels;
-    use readaloud_player::Silent;
+    use readaloud_player::{Output, Silent};
     use std::sync::mpsc::channel;
 
     const ROUNDS: u32 = 15;
@@ -588,6 +588,7 @@ fn how_soon_play_sounds_while_something_is_saved() {
     let places = Places {
         voices: from("READALOUD_MODELS"),
         runtime: from("READALOUD_ONNXRUNTIME"),
+        on_a_card: crate::testing::no_program(),
         samples: folder.path().join("no-samples"),
         licences: Vec::new(),
         settings: folder.path().join("settings.json"),
@@ -600,8 +601,9 @@ fn how_soon_play_sounds_while_something_is_saved() {
     let (tell, events) = channel();
     let tell = Mutex::new(tell);
     let tell: Tell = Arc::new(move |event| drop(tell.lock().unwrap().send(event)));
-    let session =
-        Session::start_with(places, levels::all(), tell, || Ok(Box::new(Silent::new(1.0)))).unwrap();
+    let no_cards = Box::new(|| Ok(Vec::new()));
+    let speakers = || Ok(Box::new(Silent::new(1.0)) as Box<dyn Output>);
+    let session = Session::start_with(places, levels::all(), no_cards, tell, speakers).unwrap();
     while session.setup() != Setup::Ready {
         std::thread::sleep(Duration::from_millis(50));
     }

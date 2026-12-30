@@ -18,7 +18,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use readaloud_core::kept::{Keeping, Kept};
-use readaloud_core::speech::{OwnWords, Stop};
+use readaloud_core::speech::{Lacks, OwnWords, SpeechError, Stop};
 use readaloud_core::turns::{Patient, Turns};
 use readaloud_export::{self as export, Export, ExportError, Go};
 use readaloud_library::{DocumentId, LibraryError, Saving, SavingFailure, SavingFailureKind, SavingState};
@@ -565,11 +565,15 @@ fn kind_of(error: &ExportError) -> SavingFailureKind {
             // every system has other words.
             _ => SavingFailureKind::FolderGone,
         },
-        ExportError::Stopped
-        | ExportError::Encoder(_)
-        | ExportError::Speech(_)
-        | ExportError::NoChapters
-        | ExportError::NoMp3 => SavingFailureKind::Other,
+        ExportError::Speech(source) => match source.downcast_ref() {
+            Some(SpeechError::Unavailable { lacks: Lacks::Card, .. }) => SavingFailureKind::NoCard,
+            Some(SpeechError::Unavailable { lacks: Lacks::CardMemory, .. }) => SavingFailureKind::CardBusy,
+            Some(SpeechError::Unavailable { lacks: Lacks::Program, .. }) => SavingFailureKind::CardTrouble,
+            _ => SavingFailureKind::Other,
+        },
+        ExportError::Stopped | ExportError::Encoder(_) | ExportError::NoChapters | ExportError::NoMp3 => {
+            SavingFailureKind::Other
+        }
     }
 }
 

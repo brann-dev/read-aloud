@@ -17,6 +17,7 @@ readaloud-helper = { path = "crates/helper" }
 readaloud-ingest = { path = "crates/ingest" }
 readaloud-library = { path = "crates/library" }
 readaloud-player = { path = "crates/player" }
+readaloud-voices = { path = "crates/voices" }
 readaloud-word-times = { path = "crates/word-times" }
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }

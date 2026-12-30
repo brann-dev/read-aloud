@@ -11,11 +11,18 @@
 //! What is known, to the sample, is where each piece begins and ends ([`Part`]), and one of them can be
 //! spoken again by itself in another way ([`Speaker::speak_again`]).
 
+pub mod cards;
+mod cut;
+mod engine;
 pub mod feeding;
 pub mod files;
+pub mod levels;
+mod run;
 mod running;
 mod speaker;
 
+pub use engine::{Neighbours, OnCard, OneVoice, REST_AFTER, Set};
 pub use readaloud_helper::protocol::{Card, CardKind, EngineKind, Failure, SAMPLE_RATE, Step};
+pub use run::InOneGo;
 pub use running::{Patience, Program};
 pub use speaker::{Part, Reading, Speaker, Voice, VoiceFile, VoiceSource, VoicesError};

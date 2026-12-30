@@ -3,13 +3,16 @@
 //! For the build machines, where nobody looks at the window. It is how an installer is
 //! known to give an app that starts, shows its page, gets its voices and speaks, on a
 //! system nobody here has. It goes the way a person's first run goes: the same download
-//! into the same folder, the same sentence through the same player.
+//! into the same folder, the same sentence through the same player. Last it says what the program
+//! answers that speaks on a graphics card, which counts for nothing here.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+
+use readaloud_voices::cards::{self, Answer};
 
 use crate::contract::{Playback, ProblemKind, Setup};
 use crate::session::Session;
@@ -60,7 +63,32 @@ pub fn run(session: &Arc<Session>, page: &PageSeen) -> Finding {
     let passed = tried(&mut lines, "page", page_asks(page))
         && tried(&mut lines, "voices", voices_arrive(session))
         && tried(&mut lines, "speech", sentence_is_spoken(session));
+    // Whatever became of the others, and it fails nothing: most build machines have no card, and an app that
+    // was built without that program reads all the same. Whoever builds with it looks at this line.
+    lines.push(format!("graphics card: {}", program_answers(session)));
     Finding { lines, passed }
+}
+
+/// What the program that speaks on a graphics card says when it is started from where the app finds it.
+fn program_answers(session: &Session) -> String {
+    let begun = Instant::now();
+    match cards::ask(session.on_a_card()) {
+        Err(why) => format!("its program could not be started: {why}").replace('\n', " "),
+        Ok(Answer { version, engine, cards }) => {
+            let engine = engine.unwrap_or_else(|| "nothing".to_string());
+            let cards = match cards {
+                Err(why) => format!("it cannot look for cards: {why}").replace('\n', " "),
+                Ok(cards) => {
+                    let names: Vec<_> = cards.iter().map(|card| card.name.as_str()).collect();
+                    let names =
+                        if names.is_empty() { String::new() } else { format!(" ({})", names.join(", ")) };
+                    format!("{} cards{names}", cards.len())
+                }
+            };
+            let seconds = begun.elapsed().as_secs_f32();
+            format!("its program {version} answered with {engine} in it after {seconds:.1} s, {cards}")
+        }
+    }
 }
 
 fn tried(lines: &mut Vec<String>, step: &str, outcome: Result<String, String>) -> bool {
@@ -161,6 +189,14 @@ mod tests {
             let found = check.join().unwrap().unwrap();
             assert!(found.contains("played to its end"), "{found}");
         });
+    }
+
+    #[test]
+    fn a_program_that_is_not_there_is_said_so_in_one_line_and_nothing_fails_of_it() {
+        let folder = Folder::new("check-card");
+        let stage = stage(&folder);
+        let found = program_answers(&stage.session);
+        assert!(found.starts_with("its program could not be started: ") && !found.contains('\n'), "{found}");
     }
 
     #[test]

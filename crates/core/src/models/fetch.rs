@@ -44,15 +44,32 @@ impl FetchError {
     }
 }
 
+/// So much stays free for everything else that is done on the computer.
+const SPARE: u64 = 200_000_000;
+
+/// Whether there is room for what is still to come. Where nobody can say that, the download finds out.
+fn look_for_room(assets: &[Asset], root: &Path) -> Result<(), FetchError> {
+    let Some(first) = assets.iter().find(|asset| !asset.is_present(root)) else { return Ok(()) };
+    let left: u64 = assets.iter().map(|asset| asset.bytes - asset.arrived(root)).sum();
+    // The folder itself may not be there yet.
+    let free = root.ancestors().find_map(|folder| fs4::available_space(folder).ok());
+    if free.is_some_and(|free| free < left.saturating_add(SPARE)) {
+        return Err(FetchError::NoSpace { file: first.file.clone() });
+    }
+    Ok(())
+}
+
 /// Downloads every asset that is not in place under `root`, one after another.
 /// `progress` is told the bytes that are there and the bytes of all the assets together.
 /// Each file is tried up to `tries` times when trying again can help.
+/// Nothing is begun where there is no room for all of it.
 pub fn fetch_all(
     assets: &[Asset],
     root: &Path,
     tries: u32,
     progress: &mut dyn FnMut(u64, u64) -> Go,
 ) -> Result<(), FetchError> {
+    look_for_room(assets, root)?;
     let total: u64 = assets.iter().map(|asset| asset.bytes).sum();
     let mut before = 0;
     for asset in assets {
@@ -431,6 +448,18 @@ mod tests {
             other => panic!("expected Refused, got {other:?}"),
         }
         assert_eq!(fixture.requests.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn what_there_is_no_room_for_is_not_begun() {
+        let fixture = serve("room", Server::Good, content());
+        let endless =
+            Asset { file: "voices/endless.bin".to_string(), bytes: 1 << 60, ..fixture.asset.clone() };
+        let both = [fixture.asset.clone(), endless];
+        let result = fetch_all(&both, &fixture.root, 1, &mut |_, _| Go::On);
+        assert!(matches!(result, Err(FetchError::NoSpace { .. })), "{result:?}");
+        assert_eq!(fixture.requests.load(Ordering::SeqCst), 0);
+        assert!(!fixture.asset.is_present(&fixture.root));
     }
 
     #[test]

@@ -27,5 +27,8 @@ unicode-normalization = "0.1"
 # deprecated since 0.23.48). No gzip: what is downloaded is already compact.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
+# How much room there is on the disk, to say so before two gigabytes are fetched (MIT OR Apache-2.0).
+fs4 = { version = "1", default-features = false }
+
 [lints]
 workspace = true

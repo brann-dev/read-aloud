@@ -128,6 +128,12 @@ impl Speaker {
         Self { program, patience, on_step: Box::new(on_step), state: Mutex::default() }
     }
 
+    /// The helper's version, and what speaks in it.
+    pub fn greeting(&self) -> Result<(String, Option<String>), VoicesError> {
+        let mut state = self.state();
+        self.tried(&mut state, |state| Ok(self.running(state)?.greeting.clone()))
+    }
+
     /// The cards of this computer that the voices can be made on. None of them has to be quick enough.
     pub fn cards(&self) -> Result<Vec<Card>, VoicesError> {
         let mut state = self.state();
@@ -160,17 +166,66 @@ impl Speaker {
         let same = |opened: &Opened| opened.file == file && opened.voices == voices;
         if !state.opened.as_ref().is_some_and(same) {
             // Another file: the helper would have to end what it is at, and gives the card's memory back
-            // most surely by going.
-            end(&mut state);
+            // most surely by going. One that has only looked for cards can stay.
+            if state.opened.is_some() {
+                end(&mut state);
+            }
             state.opened = Some(Opened { file, voices, here: Here::default() });
         }
         self.settle(&mut state, Some(stop))?;
         self.tried(&mut state, |state| self.make_ready(state, first, stop))
     }
 
+    /// Whether this voice of this file could speak at once: the helper is there and has it ready.
+    pub fn is_ready(&self, file: &str, voice: &str) -> bool {
+        let state = &mut *self.state();
+        let has_it = |opened: &Opened| {
+            opened.file.file == file && opened.here.open && opened.here.voices.contains(voice)
+        };
+        state.opened.as_ref().is_some_and(has_it) && state.running.as_mut().is_some_and(Running::is_there)
+    }
+
+    /// Whether the helper is there, and with it the voice file in the card's memory.
+    pub fn is_open(&self) -> bool {
+        let state = &mut *self.state();
+        state.opened.as_ref().is_some_and(|opened| opened.here.open)
+            && state.running.as_mut().is_some_and(Running::is_there)
+    }
+
+    /// Has the helper end, which gives the card's memory back: it is free again when this returns. The next
+    /// reading starts the helper again. Whoever reads now is waited for.
+    pub fn close(&self) {
+        let mut state = self.state();
+        state.leaving = None;
+        if let Some(running) = state.running.take() {
+            running.end();
+        }
+    }
+
     /// Begins to speak a text of any length, whose numbers are written out.
     pub fn speak(&self, text: &str, voice: &str) -> Result<Reading<'_>, VoicesError> {
         self.begin(text, voice, None)
+    }
+
+    /// Begins to speak the whole text in one go, in this `take`: whoever asks has seen to its length.
+    pub fn speak_in_one(&self, text: &str, voice: &str, take: u32) -> Result<Reading<'_>, VoicesError> {
+        self.begin(text, voice, Some((0..text.len(), take)))
+    }
+
+    /// The same as [`speak`](Self::speak) in another `take`.
+    pub fn speak_take(&self, text: &str, voice: &str, take: u32) -> Result<Reading<'_>, VoicesError> {
+        let mut reading = self.speak(text, voice)?;
+        if let Some(begin) = &mut reading.begin {
+            begin.take = take;
+        }
+        Ok(reading)
+    }
+
+    /// Has another voice of the open file ready.
+    pub fn prepare(&self, voice: &str, stop: &Stop) -> Result<(), VoicesError> {
+        let mut state = self.state();
+        self.settle(&mut state, Some(stop))?;
+        self.tried(&mut state, |state| self.make_ready(state, voice, stop))
     }
 
     /// Begins to speak one piece of a text once more, by itself and in another way: `piece` is a
@@ -253,6 +308,10 @@ impl Speaker {
     fn running<'a>(&self, state: &'a mut State) -> Result<&'a mut Running, VoicesError> {
         if state.running.is_none() {
             state.running = Some(Running::start(&self.program, &self.patience)?);
+            // It has nothing open yet, whatever the one before it had.
+            if let Some(opened) = &mut state.opened {
+                opened.here = Here::default();
+            }
         }
         state.running.as_mut().ok_or(VoicesError::NothingOpen)
     }
@@ -308,11 +367,6 @@ impl Speaker {
 
     /// Has the helper there, with the file open and the voice ready.
     fn make_ready(&self, state: &mut State, voice: &str, stop: &Stop) -> Result<(), VoicesError> {
-        if state.running.is_none()
-            && let Some(opened) = &mut state.opened
-        {
-            opened.here = Here::default();
-        }
         self.running(state)?;
         loop {
             let (Some(opened), Some(running)) = (&mut state.opened, &state.running) else {

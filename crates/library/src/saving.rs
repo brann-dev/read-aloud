@@ -18,6 +18,12 @@ words! {
         FolderLocked = "folder-locked",
         /// Something else has the name of the file or the folder that was to be made.
         NameTaken = "name-taken",
+        /// The voices need a graphics card, and there is none that they can use.
+        NoCard = "no-card",
+        /// Other programs have too much of the card's memory.
+        CardBusy = "card-busy",
+        /// The card cannot be used for another reason.
+        CardTrouble = "card-trouble",
         Other = "other",
     }
 }

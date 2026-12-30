@@ -11,6 +11,7 @@ publish = false
 [dependencies]
 readaloud-core.workspace = true
 readaloud-helper.workspace = true
+readaloud-word-times.workspace = true
 thiserror.workspace = true # MIT OR Apache-2.0
 
 # Plays the helper in the tests, also a bad one. Nothing ships it.

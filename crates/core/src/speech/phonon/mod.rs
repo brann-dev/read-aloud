@@ -64,6 +64,7 @@ pub fn catalogue() -> impl Iterator<Item = Voice> {
         id: id.to_string(),
         name: name.to_string(),
         accent,
+        origin: None,
         speaker,
     })
 }

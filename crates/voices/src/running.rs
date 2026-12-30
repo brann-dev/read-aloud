@@ -83,6 +83,8 @@ pub(crate) struct Running {
     events: Receiver<Event>,
     nudge: Sender<Event>,
     printed: Arc<Mutex<Vec<String>>>,
+    /// Its version, and what speaks in it.
+    pub greeting: (String, Option<String>),
 }
 
 impl Running {
@@ -160,9 +162,13 @@ impl Running {
             }
         });
 
-        let mut running = Self { child: Some(child), asks, events, nudge, printed };
+        let greeting = (String::new(), None);
+        let mut running = Self { child: Some(child), asks, events, nudge, printed, greeting };
         let error = match running.wait(patience.greeting, "starting", None) {
-            Ok(Frame::Message(Tell::Hello { protocol: PROTOCOL, .. })) => return Ok(running),
+            Ok(Frame::Message(Tell::Hello { protocol: PROTOCOL, version, engine })) => {
+                running.greeting = (version, engine);
+                return Ok(running);
+            }
             Ok(Frame::Message(Tell::Hello { protocol, .. })) => VoicesError::OtherVersion(protocol),
             Ok(_) => VoicesError::NotUnderstood("it did not greet".to_string()),
             Err(error) => error,
@@ -224,6 +230,11 @@ impl Running {
         }
     }
 
+    /// Whether it is still there, as far as the system knows.
+    pub fn is_there(&mut self) -> bool {
+        self.child.as_mut().is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+    }
+
     fn died(&mut self) -> VoicesError {
         // Its output ends a moment before it does, and what it printed may still be on its way.
         let until = Instant::now() + Duration::from_secs(1);
@@ -246,22 +257,34 @@ impl Running {
     }
 }
 
+/// Lets it end by itself, as it does when its input ends, and sees to it that it does.
+fn see_out(mut child: Child) {
+    for _ in 0..200 {
+        if !matches!(child.try_wait(), Ok(None)) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+impl Running {
+    /// Comes back when it has gone, and with it what it had of the card's memory.
+    pub fn end(mut self) {
+        if let Some(child) = self.child.take() {
+            // The thread that writes ends when nobody can ask any more, which closes the helper's input.
+            self.asks = channel().0;
+            see_out(child);
+        }
+    }
+}
+
 impl Drop for Running {
-    /// Lets it end by itself, as it does when its input ends, and sees to it that it does.
     fn drop(&mut self) {
-        let Some(mut child) = self.child.take() else { return };
-        // The thread that writes ends when nobody can ask any more, which closes the helper's input.
+        let Some(child) = self.child.take() else { return };
         self.asks = channel().0;
-        thread::spawn(move || {
-            for _ in 0..200 {
-                if !matches!(child.try_wait(), Ok(None)) {
-                    return;
-                }
-                thread::sleep(Duration::from_millis(10));
-            }
-            let _ = child.kill();
-            let _ = child.wait();
-        });
+        thread::spawn(move || see_out(child));
     }
 }
 

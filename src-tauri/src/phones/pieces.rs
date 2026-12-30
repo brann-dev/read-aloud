@@ -14,7 +14,7 @@ use std::collections::{HashMap, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use readaloud_core::kept::{Keeping, Kept};
 use readaloud_core::speech::{SpeechEngine, Speed, Stop};
@@ -39,6 +39,9 @@ const IN_MEMORY: usize = 16;
 const LISTS: usize = 8;
 /// While the voices are not ready it looks again after so long.
 const LOOK_AGAIN: Duration = Duration::from_millis(250);
+/// When the engine can say nothing any more, the app has another one speak in its place. A phone that hears
+/// of the failure before that asks in vain: so long it is not told.
+const ANOTHER_ENGINE_WITHIN: Duration = Duration::from_secs(20);
 
 /// Gives the speech engine as soon as there is one.
 pub type Voices = Box<dyn Fn() -> Option<Arc<dyn SpeechEngine>> + Send + Sync>;
@@ -218,6 +221,16 @@ impl Shared {
         }
     }
 
+    fn wait_for_another(&self, voices: &Voices, spoke: &str) {
+        let begun = Instant::now();
+        while begun.elapsed() < ANOTHER_ENGINE_WITHIN
+            && !lock(&self.state).ended
+            && voices().is_none_or(|engine| engine.id() == spoke)
+        {
+            std::thread::sleep(LOOK_AGAIN);
+        }
+    }
+
     fn put(&self, list: &List, at: usize, made: Made) {
         list.note_spoken(at);
         if let Some(id) = list.id(at) {
@@ -287,11 +300,15 @@ impl State {
 
 fn work(shared: &Shared, voices: &Voices, store: &Store) {
     while let Some((Making { list, at, stop }, engine)) = shared.next(voices) {
+        let spoke = engine.id().to_string();
         let engine = Keeping::new(engine, store());
         // Whatever goes wrong over one piece, the next one is still made.
         let made = catch_unwind(AssertUnwindSafe(|| list.make(at, &engine, &stop)))
             .unwrap_or_else(|_| Some(Made::failed(Problem::other("speaking it was given up"))));
         if let Some(made) = made {
+            if made.needs_another_engine() {
+                shared.wait_for_another(voices, &spoke);
+            }
             shared.put(&list, at, made);
         }
     }

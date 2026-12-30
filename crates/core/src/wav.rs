@@ -39,7 +39,7 @@ pub fn write(path: &Path, sound: &Sound) -> Result<(), WavError> {
 
 /// A WAV file is a row of chunks, each a name of four letters, its length, and what is in
 /// it. "fmt " says what the samples are, "data" has them, and any other is passed over.
-fn from_bytes(bytes: &[u8]) -> Result<Sound, WavError> {
+pub fn from_bytes(bytes: &[u8]) -> Result<Sound, WavError> {
     let Some((b"RIFF", rest)) = bytes.split_first_chunk() else { return Err(WavError::NotWav) };
     let Some((_length, rest)) = rest.split_first_chunk::<4>() else { return Err(WavError::NotWav) };
     let Some((b"WAVE", mut rest)) = rest.split_first_chunk() else { return Err(WavError::NotWav) };

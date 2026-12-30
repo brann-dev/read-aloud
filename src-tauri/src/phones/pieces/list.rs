@@ -14,7 +14,7 @@ use serde::Serialize;
 use sha2::{Digest as _, Sha256};
 
 use super::cut::cut;
-use crate::contract::{Place, Problem, Word};
+use crate::contract::{Place, Problem, ProblemKind, Word};
 use crate::opened::{self, Length, Opened};
 use crate::phones::secret::hexadecimal;
 
@@ -78,6 +78,12 @@ impl Made {
         let sound = Sound { samples: vec![0.0; 24_000 / 4], sample_rate: 24_000 };
         let sound = Bytes::from(wav::to_bytes(&sound).unwrap_or_default());
         Self { sound, times: Err(problem), starts: Vec::new() }
+    }
+
+    /// Whether another engine is needed for it: the one there is can say nothing.
+    pub fn needs_another_engine(&self) -> bool {
+        use ProblemKind::{CardBusy, CardTrouble, NoCard};
+        self.times.as_ref().is_err_and(|problem| matches!(problem.kind, NoCard | CardBusy | CardTrouble))
     }
 
     /// The sound from a sentence on, counted in the piece, as a file of its own: a phone that
@@ -187,6 +193,8 @@ impl List {
                     samples.extend_from_slice(&utterance.samples);
                     silence(&mut samples, self.speed.shorten(line.pause_after_ms), sample_rate);
                 }
+                // It would be the same with every sentence after this one.
+                Err(error @ SpeechError::Unavailable { .. }) => return Some(Made::failed((&error).into())),
                 Err(error) => failure = failure.or(Some(error)),
             }
             let start_ms = length_ms(start, sample_rate);

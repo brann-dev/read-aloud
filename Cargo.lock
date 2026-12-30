@@ -1304,6 +1304,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fs4"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ef21c1191fc66f6f0b6d38ce4b22d589e42980abb4e27bb6c94e4ff4076d5a"
+dependencies = [
+ "rustix",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "futures-channel"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3556,6 +3566,7 @@ dependencies = [
  "readaloud-ingest",
  "readaloud-library",
  "readaloud-player",
+ "readaloud-voices",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3574,12 +3585,14 @@ version = "0.2.0"
 dependencies = [
  "readaloud-core",
  "readaloud-player",
+ "readaloud-voices",
 ]
 
 [[package]]
 name = "readaloud-core"
 version = "0.2.0"
 dependencies = [
+ "fs4",
  "misaki-rs",
  "ort",
  "ptts",
@@ -3669,6 +3682,7 @@ version = "0.2.0"
 dependencies = [
  "readaloud-core",
  "readaloud-helper",
+ "readaloud-word-times",
  "thiserror 2.0.27",
 ]
 
