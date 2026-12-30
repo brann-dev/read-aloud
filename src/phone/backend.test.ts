@@ -204,6 +204,21 @@ test("the place that somebody has come to elsewhere is where it carries on", asy
   expect(told).toEqual([{ state: "idle", chapter: 1, sentence: 1 }]);
 });
 
+test("after the phone has slept it goes to where somebody has come meanwhile", async () => {
+  const { backend, sources, all } = await phone();
+  await backend.open(1);
+  all["view"] = opened(1, { chapter: 1, sentence: 0 });
+  sources[0]?.tell("setup", { state: "ready" });
+  await vi.waitFor(async () =>
+    expect(await backend.playback()).toEqual({ state: "idle", chapter: 1, sentence: 0 }),
+  );
+  sources[0]?.tell("heard", { id: 1, place: null });
+  all["view"] = opened(1);
+  sources[0]?.tell("setup", { state: "ready" });
+  await settle();
+  expect((await backend.playback()).state).toBe("finished");
+});
+
 test("the lock screen has the title and the buttons, as far as the phone knows them", async () => {
   const { backend, session, buttons, sound } = await phone();
   await backend.open(1);

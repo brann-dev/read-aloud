@@ -32,7 +32,8 @@ export type SleepTimer = {
   choice: SleepChoice;
   /**
    * How many minutes are left, with the one that has begun counted whole: 1 in the last, in
-   * which the voice gets quieter. Null unless `choice` is a number.
+   * which the voice gets quieter (not on an iPhone, which does not let a page do that). Null
+   * unless `choice` is a number.
    */
   minutesLeft: number | null;
 };
@@ -373,6 +374,10 @@ export interface Backend {
  * Events: `setup` carries a `Setup`, `library` a `Library`, `reading` a `Reading` or null,
  * `playback` a `Playback`, `sample` a voice's id or null, `sleep-timer` a `SleepTimer`,
  * `phones` a `Phones`.
+ *
+ * On a phone the commands about the library go to the computer as `POST /api/COMMAND`, with
+ * the same arguments and answers. What is played there is the page's own affair:
+ * `src/phone/backend.ts` has which is which.
  */
 export const TAURI_EVENTS = {
   setup: "setup",

@@ -77,7 +77,7 @@ export function createPlayer(sound: AudioElement, computer: Computer) {
   let hearing: number | null = null;
   /** Where to carry on. */
   let place = START;
-  /** The place that the library has by now. */
+  /** The place that the library has by now. Undefined when the last one did not get there. */
   let kept: Place | null | undefined;
   /** The voice whose sample the element has. */
   let sampling: string | null = null;
@@ -107,8 +107,10 @@ export function createPlayer(sound: AudioElement, computer: Computer) {
   function keep(at: Place | null): void {
     if (open === null || same(at, kept)) return;
     kept = at;
-    // Nobody asked for it, and the next sentence is a next try.
-    computer.heard({ id: open.id, place: at }).catch(() => undefined);
+    computer.heard({ id: open.id, place: at }).catch(() => {
+      // Nobody asked for it, and the next sentence is a next try; so is `follow`.
+      if (kept === at) kept = undefined;
+    });
   }
 
   function fail(problem: Problem): void {
@@ -505,9 +507,14 @@ export function createPlayer(sound: AudioElement, computer: Computer) {
     reading.set({ ...now, title });
   }
 
-  /** Somebody has listened to the same document elsewhere. Unless it is read here, too. */
+  /**
+   * The library has another place for a document: somebody has listened to it elsewhere. If it
+   * is read here too, or was, and the computer has not heard of that yet, this one counts.
+   */
   function follow({ id, place: at }: HeardElsewhere): void {
     if (open?.id !== id || wanted || same(at, kept)) return;
+    const finished = playback.get().state === "finished";
+    if (kept === undefined) return keep(finished ? null : place);
     unload();
     kept = at;
     place = at ?? START;

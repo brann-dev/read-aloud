@@ -3,7 +3,7 @@
 The rule: open source only, MIT or Apache-2.0 where there is a choice, nothing under GPL,
 AGPL, LGPL or a non-commercial licence in what we ship as our own code.
 `node scripts/check-licences.mjs` holds every Rust and npm package to the list of allowed
-licences (651 packages on 2026-12-29), and CI runs it.
+licences (653 packages on 2026-12-29), and CI runs it.
 
 ## The model and other data
 
@@ -34,7 +34,15 @@ licences (651 packages on 2026-12-29), and CI runs it.
 | `encoding_rs` | Files and pages that are not UTF-8. | (Apache-2.0 OR MIT) AND BSD-3-Clause | all three | Guessing the encoding as well (`chardetng`): what is not marked is taken for Windows-1252, and the voices read English. |
 | `unicode-normalization`, `url`, `percent-encoding` | Accents in one piece; addresses; a file's name on its way from the page. Already here through others. | MIT OR Apache-2.0 (the first also Unicode-3.0) | all three | |
 | `tauri` 2 | The window, on the system's web view. | Apache-2.0 OR MIT | all three | The brief's choice. |
+| `hyper` 1.13 (HTTP/1, answering only), `hyper-util` 0.1 (its join to tokio), `http-body-util` 0.1, `bytes` 1 | The web server for phones: reads requests, writes answers. What is behind each address is a `match` of ours. | MIT | all three | `axum`: the same hyper with a router and extractors over it, for five addresses. `tiny_http`: small, and without the bounds on time and size that a network one does not trust asks for. |
+| `tokio` 1 (network, time) | The web server's connections, on two threads that are there only while it is on. Tauri brings it. | MIT | all three | A thread for each connection: every phone holds one open to be told of changes, and others while a sound is made. |
+| `qrcode` 0.15, without its picture formats | Which squares of the code for a phone are dark; the SVG path is drawn here. No packages of its own. | MIT OR Apache-2.0 | all three | `qrcodegen`: as good, and without a change since 2022. `fast_qr`: used by few. |
+| `getrandom` 0.4, `sha2`, `subtle` 2.6 | The secrets that let a phone in: from the system's randomness, kept as digests, compared in constant time. Already here through others. | MIT OR Apache-2.0; `subtle` BSD-3-Clause | all three | `rand`, for a few random bytes. |
 | `serde`, `serde_json`, `thiserror` | JSON, error types. | MIT OR Apache-2.0 | all three | |
+
+Not taken: `if-addrs` or `local-ip-address`, to find this computer's own address. The system
+says which address it would send from (`src-tauri/src/phones/home.rs`), and picks the right one
+where a list would have those of containers and virtual machines in it.
 
 ## The screens (npm)
 

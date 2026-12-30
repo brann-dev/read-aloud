@@ -243,7 +243,10 @@ export const words = {
     sleepLeft: (minutes: number) => `${minutes} min`,
     sleepAtChapterEnd: "End of chapter",
     noChapters: "This one has no chapters",
-    sleepNote: "The last minute fades out.",
+    get sleepNote() {
+      // Only its own buttons change how loud an iPhone is.
+      return here === "phone" ? "It pauses where a sentence ends." : "The last minute fades out.";
+    },
 
     announce: {
       ready: "Ready to play",

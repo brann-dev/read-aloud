@@ -46,6 +46,20 @@ export async function createPhoneBackend(parts: Parts): Promise<Backend> {
   const library = (): Promise<Library> => ask<Library>("library");
 
   news.onHeard(player.follow);
+  // It comes first whenever the line is there again. What was heard meanwhile was not told.
+  news.onSetup(() => {
+    const id = player.reading.get()?.id;
+    if (id === undefined) return;
+    ask<Document>("view", { id }).then(
+      ({ chapter, sentence }) => {
+        // One that has been heard to its end begins at its beginning, and is not moved there.
+        const isStart = chapter === 0 && sentence === 0;
+        if (isStart && player.playback.get().state === "finished") return;
+        player.follow({ id, place: { chapter, sentence } });
+      },
+      () => undefined,
+    );
+  });
   news.onLibrary((told) => {
     const id = player.reading.get()?.id;
     if (id === undefined) return;

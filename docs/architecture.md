@@ -3,9 +3,11 @@
 ```
 src/                  the screens (React, TypeScript, Vite, TanStack Router and Query)
   backend/types.ts    what the screens ask of the rest, and are told: the one contract
+  phone/              the contract answered on a phone: the computer's library, its own player
 src-tauri/            the window (Tauri 2): commands that pass on to a Session
+  src/phones/         the web server for phones in the house
 crates/player         playing: sentences ahead, sound out, pause, jump, change of voice, sleep timer
-crates/core           text into sentences, the speech engine, word times, voice download
+crates/core           text into sentences, the speech engine, word times, voice download, kept speech
 crates/library        what was added to listen to, and the place in it (SQLite)
 crates/g2p-fallback   pronunciations for words no dictionary has
 crates/ingest         files and web pages in, chapters of plain paragraphs out
@@ -15,8 +17,7 @@ crates/cli            `readaloud`: the core and the player without a window
 Each layer knows only the one below it. The core knows nothing of windows or sound
 devices; the player knows nothing of Tauri; the library and `ingest` know none of the
 others, and `src-tauri` brings them together; the screens know only `Backend`
-(`src/backend/types.ts`), which Tauri answers today and an HTTP server will answer for
-the phone.
+(`src/backend/types.ts`), which Tauri answers at the computer and `src/phone/` on a phone.
 
 ## From text to sound
 
@@ -73,6 +74,67 @@ otherwise.
   cannot be used, a library in memory stands in, and the window is told why.
 - `read-aloud --check` always uses a library in memory.
 
+## Listening on a phone
+
+A small web server in the app (`src-tauri/src/phones.rs`) shows a phone's browser the app's own
+screens, out of the program itself. It is off until a person turns it on under "Listen on my
+phone", and what was chosen holds for the next start.
+
+**The phone plays, the computer speaks.** The page has one `<audio>` element and plays a row of
+short whole WAV files, giving it the next one in the moment the last one ends: that is what
+phones allow with the screen off. `src/phone/player.ts` has the rules it goes by.
+
+- **Pieces** (`phones/pieces/cut.rs`) are whole paragraphs, joined until each is some eight
+  seconds long at twice the speed, because Android takes a file of five seconds for a passing
+  sound. A paragraph of more than half a minute is cut between two sentences. The cut goes by
+  guessed lengths, so it is the same for every voice and speed.
+- **A piece that is not ready is waited for, never refused:** iPhones ask over and over for a
+  sound that was refused. One that cannot be spoken is a short silence, and why is in the
+  answer about its times. Playing from the middle of a piece asks for a file that begins there.
+- **The times** of every sentence and word come with a piece, so the marks move as at the
+  computer, by the audio element's own clock.
+- **Ahead of the listener** the computer makes the next five pieces. What somebody waits for
+  comes first, whoever it is.
+- **What was spoken is kept** (`core::kept`): a file for each sentence in the app's cache folder,
+  named by a hash of the text, the voice, the speed, the engine and the app's version; 512 MB at
+  most, and what was used longest ago goes first. `kept::Keeping` is a `SpeechEngine` in front of
+  another, so the player here or an export can have it by being given that engine.
+
+**What is whose.** The library, with the place in every document, is the computer's; a phone
+asks the same commands as the window (`phones/commands.rs`) and is told of changes over one long
+answer (server-sent events). What is playing, the voice, the speed and the sleep timer are each
+device's own. Where one of them stops the other carries on: each tells the library of every
+sentence it has come to, and the other moves its place there unless it is reading that very
+document aloud.
+
+**Who gets in.** The house is taken for an unfriendly place.
+
+- Only private and link-local IPv4 addresses are answered at all; the listener has no IPv6.
+- `Host` must be the address that was connected to, so that no page on the internet can use a
+  name of its own to get here, and whatever changes something must name our page in `Origin`.
+- A phone is let in with a code from the computer's screen: 128 random bits, after the `#` of
+  the address, where no request carries them. It is good once, for ten minutes, and for no more
+  than five wrong tries. It is made only when somebody looks at that page.
+- For it the phone gets a cookie of 256 random bits (`HttpOnly`, `SameSite=Strict`). The computer
+  keeps its SHA-256 in `phones.json`, compares in constant time, and can forget each phone.
+- Without the cookie there are only the screens' own files, by the names a build gives them, and
+  the exchange of the code. With it there are the commands, the pieces by names that mean nothing
+  and end with the app, and the voices' samples. No other file has an address.
+- Bounds: 64 connections, 16 from one address, 16 KB of headers, 64 KB for a command (a text
+  40 MB, a file 256 MB, one of these at a time), and a time for everything. A connection on which
+  nobody was let in ends after a minute.
+- A link added on a phone is fetched with `Reach::Public`, for good: the library keeps which
+  device it came from, and trying it again at the computer does not open the house to it.
+- Every answer forbids the page anything but its own files and connections
+  (`Content-Security-Policy`), and answers with data are not kept by the browser.
+- There is no HTTPS inside a house without a certificate that every phone would have to be given:
+  whoever can listen in on the Wi-Fi itself can read along and take the cookie.
+
+**The address** is the one the system would send from (`phones/home.rs`), asked of it without a
+package and without sending anything. The port is 14350, or the next free one, and stays the same.
+
+For trying it, `READALOUD_PHONES_LISTEN=127.0.0.1` has it answer this computer only.
+
 ## From a file or a link to text
 
 `crates/ingest` knows nothing of the other crates. It takes a file, bytes with a name, a
@@ -93,10 +155,10 @@ says what kind of file it is, the name only tells Markdown from plain text.
   that files are read in on has the stack of a main thread, which is what the hostile files
   were tried with.
 - **The bytes of a file** come from the page as the raw body of a call
-  (`src-tauri/src/upload.rs`). The window must have `dragDropEnabled` off: otherwise Tauri
+  (`src-tauri/src/upload.rs`), and wait for their turn on disk when they are more than 1 MB. The window must have `dragDropEnabled` off: otherwise Tauri
   takes the files that are dropped on it, and the page never gets them.
 - **A link** is fetched with `Reach::Anywhere` when the person at this computer pasted it
-  and with `Reach::Public` when it came from elsewhere: that refuses this computer, the
+  and with `Reach::Public` when it came from a phone: that refuses this computer, the
   home network and link-local addresses at the moment of connecting, redirects included.
 
 What it does well and badly on real documents: [results/ingest.md](results/ingest.md).
@@ -123,6 +185,6 @@ pauses the reading, and playing stops the sample.
 | Inference in-process through ONNX Runtime | In-process, but ONNX Runtime is a library file loaded at start, not linked in | The ready-made static builds need Windows 11 and glibc 2.39. Microsoft's own library runs on older systems. |
 | GPU or NPU used when present | Processor only | The model is small: a 4-core laptop speaks three to seven times faster than it plays. Reports of CoreML and DirectML giving wrong or slower output for Kokoro were not disproved. To be measured before it is built (item 5). |
 | Windows, macOS, Linux | No Intel Macs | ONNX Runtime stopped publishing Intel Mac builds. Apple Silicon only. |
-| Audio through the web view (implied) | Played by Rust (`rodio`) | Linux's web view needs GStreamer plugins for audio that an AppImage would have to carry, and one clock for sound and highlight is simpler than two. |
+| Audio through the web view (implied) | At the computer, played by Rust (`rodio`) | Linux's web view needs GStreamer plugins for audio that an AppImage would have to carry, and one clock for sound and highlight is simpler than two. |
 
 What is not built yet is in the milestones of the README.

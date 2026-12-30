@@ -35,6 +35,22 @@ Intel Macs are not supported.
   `chmod +x`) and run it. It is three times the size of the package because it carries
   its own copy of the web view.
 
+## Listening on a phone
+
+When **Listen on my phone** is turned on for the first time, the system may ask whether Read
+Aloud may be reached by other devices. The phone cannot open the page without it.
+
+- **Windows** asks "Do you want to allow public and private networks to access this app?":
+  choose **Allow**. If the phone still finds nothing, look in Settings, Network & internet, under
+  the Wi-Fi's properties: the network should be **Private**.
+- **macOS** asks whether Read Aloud may accept incoming connections, if its firewall is on:
+  choose **Allow**.
+- **Linux** does not ask. Where a firewall is on, it has to let port 14350 in from the home
+  network; with `ufw`: `sudo ufw allow from 192.168.0.0/16 to any port 14350 proto tcp`
+
+A VPN on the computer or on the phone usually keeps the two apart: turn it off, or allow the
+local network in its settings. Guest Wi-Fi often keeps devices apart too.
+
 ## First start
 
 The app downloads its voices once (99 MB) and says how far it is. After that it needs no

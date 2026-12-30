@@ -27,8 +27,36 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
 11. **Other languages than English.** A document in another language is added like any other
     and read with English voices, which nobody can follow. `ingest` passes on the language a
     document says it is in, and the app does nothing with it; a text or a PDF seldom says.
-12. **Links from a phone** (milestone 4) must be fetched with `Reach::Public`. The library does
-    not keep how a link came: trying one again at the computer would fetch it with
-    `Reach::Anywhere`, into the home network. Keep it with the entry before a phone can add one.
-13. **Files wait in memory.** Everything that is dropped at once is held whole, up to 256 MB a
-    file, until its turn comes. Twenty scanned books would take gigabytes for some seconds.
+14. **No phone has opened it.** Listening on a phone was tried only in Chromium on the same
+    computer, muted. How phones play is from their makers' notes and sources. Somebody with an
+    iPhone and somebody with an Android phone must try:
+    - Point the camera at the picture, open the link: is it in, without a warning in between?
+      Android 17 may ask whether Chrome may reach the local network.
+    - Play, and hear three paragraphs: is there a gap or a click where one file follows another?
+    - Turn the screen off for ten minutes: does it go on? Then with another app in front.
+    - On the lock screen: the title, pause, play again after five seconds and after a minute,
+      back and forward by a paragraph. On iOS 27.3 the buttons may go ten seconds after a pause.
+    - Press Skip near the end of a long paragraph with the screen off: is the lock screen still
+      right after it?
+    - Let a call come in, and pull the headphones out: is it paused, and does Play go on?
+    - Choose another voice and another speed while it plays. On an iPhone this may ask for a tap
+      ("Tap to carry on"): once is fine, each time is not.
+    - Play a sample right after opening the page, as the very first thing that is tapped.
+    - The sleep timer at "End of chapter". On an iPhone the last minute does not get quieter.
+    - Close the app on the computer while the phone plays, open it again, press Try again.
+    - Add a file from the phone, and a link.
+    Also on Windows and on a Mac: the question about the firewall, and whether the picture has
+    the right address.
+15. **How long the first Play takes on a phone** with a slow computer. A piece is spoken whole
+    before any of it is heard: 16 to 45 seconds of sound, so 3 to 15 seconds on a computer that
+    speaks three to seven times faster than it plays. It begins when the document is opened, not
+    at Play. If that is too long, the first piece after a jump could be a shorter one.
+16. **The computer goes to sleep while a phone listens.** At the computer the sound keeps it
+    awake; a phone's does not. The page says that the computer has to stay on. Holding it awake
+    needs a call of its own on each system.
+17. **A new address for the computer.** When the router gives it another one, the page a phone
+    has kept leads nowhere, and the phone has to be let in again: to its browser it is another
+    site. A name in the house (`….local`) would stay, but not every Android phone finds one.
+    With a VPN that takes all traffic the picture has the VPN's address, which no phone reaches.
+18. **Speech that is kept outlives the document.** Removing a document leaves its sentences in the
+    cache folder until others need the room.

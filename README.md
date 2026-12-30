@@ -7,14 +7,15 @@ It is being built. What works today: paste a text and hear it, with the sentence
 word marked as they are spoken; pause, jump to any sentence, change the voice and the speed.
 The library, the text and the player are on the screen together: a library that keeps every
 text with the place you were at; files (EPUB, PDF, Word, Markdown, plain text) and links read
-into it; samples of the voices; a sleep timer. The voices (99 MB) download on first start.
+into it; samples of the voices; a sleep timer. A phone on the same Wi-Fi can be let in with a
+code, and shows the same library and plays it. The voices (99 MB) download on first start.
 
 | Milestone | |
 | --- | --- |
 | 1. Paste text, hear it, from installers built by CI | built; each installer is installed and tried by the Build workflow, and is in its run to download |
 | 2. Library, voice picker with samples, the whole first-run flow | built, with the speed of reading and the sleep timer |
 | 3. EPUB and web articles | built |
-| 4. Listening on a phone | not started |
+| 4. Listening on a phone | built, and tried with a browser on the same computer; no phone has opened it yet ([what to try](docs/open-items.md), item 14) |
 | 5. PDF and Word, auto-update, export | PDF and Word are read in like the others; auto-update and export are not started |
 
 To install a build: [docs/install.md](docs/install.md).
@@ -29,8 +30,8 @@ or newer. On Linux also what Tauri builds against (`webkit2gtk-4.1`, `libayatana
 | --- | --- |
 | `npm ci` | The packages for the screens, from the lockfile, no install scripts run. |
 | `node scripts/fetch-onnxruntime.mjs` | ONNX Runtime for this computer, once (checked against a pinned SHA-256). |
-| `npm run tauri dev` | The app from its sources, reloading as they change. |
-| `npm run dev` | The screens alone in a browser at `127.0.0.1:1420`, on a made-up backend. `?fake=` in the address forces a state: `ready`, `slow`, `offline`, `interrupted`, `no-space`, `damaged`, `other`, `no-speakers`, `library` (something of every sort in it), `desk` (the library of the wireframes), a reason why files and links cannot be read in (`src/backend/fake.ts` lists them), or several with commas. |
+| `npm run tauri dev` | The app from its sources, reloading as they change. A phone is shown the screens of the last `npm run build`. With `READALOUD_PHONES_LISTEN=127.0.0.1` in front, "Listen on my phone" answers this computer only: for trying it with a browser here. |
+| `npm run dev` | The screens alone in a browser at `127.0.0.1:1420`, on a made-up backend. `?fake=` in the address forces a state: `ready`, `slow`, `offline`, `interrupted`, `no-space`, `damaged`, `other`, `no-speakers`, `library` (something of every sort in it), `desk` (the library of the wireframes), a reason why files and links cannot be read in, `phone` (the screens as on a phone), or several with commas; `src/backend/fake.ts` lists them all. |
 | `npm run tauri build` | The installer for this system, in `target/release/bundle`. `-- --no-bundle` for the program alone. |
 | `npm run check` | Typecheck and tests of the screens. |
 | `read-aloud --check FILE` | The built app tries itself as a first run goes (its page comes up, it downloads its voices, it plays a sentence **aloud**), writes what it found to FILE and ends with 0 if all of it worked. The Build workflow does this with each installer it has just installed. |
@@ -56,9 +57,9 @@ wide as a window and as a phone, from a running `npm run dev` (its address in `A
 
 | | |
 | --- | --- |
-| `src/` | The screens: React, TypeScript, TanStack Router and Query. `src/backend/types.ts` is their contract with the rest. |
-| `src-tauri/` | The window (Tauri 2) and the commands the screens call. |
-| `crates/core` | Text into sentences, the speech engine, word times, the download of the voices, preparing sentences ahead. |
+| `src/` | The screens: React, TypeScript, TanStack Router and Query. `src/backend/types.ts` is their contract with the rest; `src/phone/` answers it on a phone, with a player of its own. |
+| `src-tauri/` | The window (Tauri 2) and the commands the screens call. `src/phones/` in it is the web server for phones. |
+| `crates/core` | Text into sentences, the speech engine, word times, the download of the voices, preparing sentences ahead, keeping what was spoken. |
 | `crates/player` | Playing: sound out, pause, jump, change of voice, sleep timer. |
 | `crates/library` | What was added to listen to, and the place in it, in one SQLite file. |
 | `crates/g2p-fallback` | Pronunciations for words no dictionary has: a small network in plain Rust. |

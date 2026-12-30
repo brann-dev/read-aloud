@@ -299,6 +299,20 @@ describe("the place in the library", () => {
     expect(here.sound.given.at(-1)).toBe("/audio/a");
   });
 
+  test("that did not get to the computer is sent again, and not given up for an older one", async () => {
+    const here = stage();
+    await here.listen();
+    here.computer.heard.mockRejectedValueOnce({ kind: "computer-gone", detail: "out of the house" });
+    here.sound.at(1100);
+    here.player.pause();
+    await settle();
+    here.player.follow({ id: 1, place: place(0) });
+    expect(short(here.player.playback.get())).toBe("paused 0.1");
+    expect(here.computer.heard.mock.calls.at(-1)).toEqual([{ id: 1, place: place(1) }]);
+    here.player.follow({ id: 1, place: place(0) });
+    expect(short(here.player.playback.get())).toBe("idle 0.0");
+  });
+
   test("is where a document opens, and what is asked for last stays open", async () => {
     const here = stage();
     here.place.current = place(4);
