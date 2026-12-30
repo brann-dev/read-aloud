@@ -75,6 +75,27 @@ fn read_format(chunk: &[u8]) -> Result<u32, WavError> {
     Ok(u32::from_le_bytes([fields[4], fields[5], fields[6], fields[7]]))
 }
 
+/// What is left of a file that [`to_bytes`] made without its first samples, as a file of its
+/// own. With more than there are taken away it holds no sound.
+pub fn without_first(file: &[u8], samples: usize) -> Vec<u8> {
+    let (head, data) = file.split_at(HEAD_BYTES.min(file.len()));
+    let data = data.get(samples.saturating_mul(2)..).unwrap_or_default();
+    let mut bytes = Vec::with_capacity(head.len() + data.len());
+    bytes.extend_from_slice(head);
+    bytes.extend_from_slice(data);
+    // It is shorter than it was, and that fitted.
+    let length = u32::try_from(data.len()).unwrap_or(u32::MAX - 36);
+    for (at, value) in [(4, length + 36), (HEAD_BYTES - 4, length)] {
+        if let Some(field) = bytes.get_mut(at..at + 4) {
+            field.copy_from_slice(&value.to_le_bytes());
+        }
+    }
+    bytes
+}
+
+/// What [`to_bytes`] writes before the samples.
+const HEAD_BYTES: usize = 44;
+
 /// What a sample of 1.0 is in 16 bits. The same both ways, so that a sound that is read and
 /// written again stays as it is.
 pub(crate) const FULL_SCALE: f32 = 32_767.0;
@@ -83,7 +104,7 @@ pub(crate) const FULL_SCALE: f32 = 32_767.0;
 pub fn to_bytes(sound: &Sound) -> Result<Vec<u8>, WavError> {
     let data = u32::try_from(sound.samples.len() * 2).map_err(|_| WavError::TooLong)?;
     let whole = data.checked_add(36).ok_or(WavError::TooLong)?;
-    let mut bytes = Vec::with_capacity(44 + sound.samples.len() * 2);
+    let mut bytes = Vec::with_capacity(HEAD_BYTES + sound.samples.len() * 2);
     bytes.extend_from_slice(b"RIFF");
     bytes.extend_from_slice(&whole.to_le_bytes());
     bytes.extend_from_slice(b"WAVEfmt ");
@@ -120,6 +141,19 @@ mod tests {
             assert!((read - written).abs() < 0.0001, "{read} for {written}");
         }
         assert_eq!(from_bytes(&to_bytes(&read).unwrap()).unwrap(), read, "and stays as it is after that");
+    }
+
+    #[test]
+    fn the_end_of_a_file_is_a_file_too() {
+        let whole = to_bytes(&sound()).unwrap();
+        assert_eq!(without_first(&whole, 0), whole);
+        let end = from_bytes(&without_first(&whole, 2)).unwrap();
+        assert_eq!(end.samples, from_bytes(&whole).unwrap().samples[2..]);
+        assert_eq!(end.sample_rate, 24_000);
+        for too_many in [5, 6, usize::MAX] {
+            assert_eq!(from_bytes(&without_first(&whole, too_many)).unwrap().samples, [0.0; 0]);
+        }
+        assert!(without_first(b"RIFF", 1).len() <= 44, "and what is no file does no harm");
     }
 
     #[test]

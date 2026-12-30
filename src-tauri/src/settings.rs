@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use readaloud_core::speech::Speed;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,27 +33,32 @@ pub struct SaveError {
 }
 
 impl Settings {
-    /// A file that is missing or cannot be read as settings gives the defaults: the app
-    /// must start either way.
     pub fn read(path: &Path) -> Self {
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        read_json(path)
     }
 
-    /// Written whole to a second file that then takes the first one's place, so that a
-    /// crash in the middle leaves the old settings.
     pub fn save(&self, path: &Path) -> Result<(), SaveError> {
-        let failed = |source| SaveError { path: path.to_path_buf(), source };
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder).map_err(failed)?;
-        }
-        let text = serde_json::to_string_pretty(self).map_err(|error| failed(error.into()))?;
-        let beside = path.with_extension("json.new");
-        std::fs::write(&beside, text).map_err(failed)?;
-        std::fs::rename(&beside, path).map_err(failed)
+        save_json(path, self)
     }
+}
+
+/// A file that is missing or cannot be read as what it should be gives the defaults: the app
+/// must start either way.
+pub fn read_json<T: Default + DeserializeOwned>(path: &Path) -> T {
+    std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+
+/// Written whole to a second file that then takes the first one's place, so that a crash in
+/// the middle leaves what was there before.
+pub fn save_json(path: &Path, value: &impl Serialize) -> Result<(), SaveError> {
+    let failed = |source| SaveError { path: path.to_path_buf(), source };
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder).map_err(failed)?;
+    }
+    let text = serde_json::to_string_pretty(value).map_err(|error| failed(error.into()))?;
+    let beside = path.with_extension("json.new");
+    std::fs::write(&beside, text).map_err(failed)?;
+    std::fs::rename(&beside, path).map_err(failed)
 }
 
 #[cfg(test)]

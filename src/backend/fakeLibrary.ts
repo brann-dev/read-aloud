@@ -1,7 +1,7 @@
 /** The library of the made-up backend: kept in memory, and read in after a moment. */
 import { deskShelf } from "./fakeDesk";
 import type { DeskState } from "./fakeDesk";
-import { observable } from "./fakeState";
+import { observable } from "./observable";
 import { splitText, titleOf } from "./fakeText";
 import type { Document, Entry, Library, Place, Problem, Progress, Sentence } from "./types";
 

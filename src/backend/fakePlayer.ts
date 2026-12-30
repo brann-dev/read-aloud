@@ -1,7 +1,7 @@
 /** The player of the made-up backend: made-up words, by the computer's clock. */
 import type { createLibrary } from "./fakeLibrary";
 import { createSleepTimer } from "./fakeSleep";
-import { observable } from "./fakeState";
+import { observable } from "./observable";
 import { sayWords } from "./fakeText";
 import type {
   Document,
@@ -16,9 +16,15 @@ import type {
 
 const SAMPLE_MS = 4000;
 
-export type PlayerOptions = { slow: boolean; noSpeakers: boolean };
+export type PlayerOptions = {
+  slow: boolean;
+  noSpeakers: boolean;
+  /** After the first sentence it goes on only when it is told to. */
+  wantsTap: boolean;
+};
 
 const NO_SPEAKERS: Problem = { kind: "no-speakers", detail: "made up: no output device" };
+const NEEDS_TAP: Problem = { kind: "needs-tap", detail: "made up: play() was refused" };
 const START: Place = { chapter: 0, sentence: 0 };
 
 /** What the player needs of the library. */
@@ -27,7 +33,8 @@ type Shelf = Pick<
   "chapters" | "document" | "noteFinished" | "noteOpened" | "notePlace"
 >;
 
-export function createPlayer({ slow, noSpeakers }: PlayerOptions, library: Shelf) {
+export function createPlayer({ slow, noSpeakers, wantsTap }: PlayerOptions, library: Shelf) {
+  let stops = wantsTap;
   const reading = observable<Reading | null>(null);
   const playback = observable<Playback>({ state: "idle", ...START });
   /** The voice whose sample sounds. */
@@ -83,6 +90,10 @@ export function createPlayer({ slow, noSpeakers }: PlayerOptions, library: Shelf
     const sleeps = sleep.isDue(atTheEnd || place.chapter !== chapter);
     if (atTheEnd) say({ state: "finished" });
     else if (sleeps) say({ state: "paused", ...notReady(place) });
+    else if (stops) {
+      stops = false;
+      say({ state: "failed", ...place, problem: NEEDS_TAP });
+    }
     else if (slow) prepare(place);
     else speak(ready(place));
     if (sleeps) sleep.set("off");

@@ -67,7 +67,7 @@ describe("problems", () => {
       ...(["offline", "interrupted", "no-space", "damaged", "no-speakers", "other"] as const),
       ...(["library-newer", "library-damaged", "unknown-file", "copy-protected"] as const),
       ...(["pictures-only", "no-article", "page-unreachable", "no-words"] as const),
-      ...(["password", "too-large"] as const),
+      ...(["password", "too-large", "computer-gone", "needs-tap"] as const),
     ];
     for (const kind of kinds) {
       const said = words.problem(kind, 99_000_000);
@@ -80,6 +80,12 @@ describe("problems", () => {
     expect(words.library.problem("no-space")).not.toContain("voices");
     expect(words.library.problem("other")).toContain("may be gone");
     expect(words.library.problem("library-newer")).toBe(words.problem("library-newer", null));
+  });
+
+  test("never say how a phone is reached in words that mean nothing to a person", () => {
+    const { phones, phone } = words;
+    const all = JSON.stringify([phones, phone, words.problem("computer-gone", null)]);
+    expect(all).not.toMatch(/server|token|port\b|\bIP\b|HTTP|browser tab|localhost|firewall/i);
   });
 
   test("a full disk names the space needed, when that is known", () => {

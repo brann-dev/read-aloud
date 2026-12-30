@@ -1,0 +1,232 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import type { Entry, Library, Playback, Setup } from "../backend/types";
+import { createLine } from "./ask";
+import { createPhoneBackend } from "./backend";
+import { createNews } from "./news";
+import { document as opened, FakeAudio, PIECES, settle, timesOf } from "./testing";
+
+beforeEach(() => localStorage.clear());
+afterEach(() => void vi.useRealTimers());
+
+const entry = (id: number, title: string): Entry => ({
+  id,
+  title,
+  kind: "pasted",
+  source: null,
+  author: null,
+  addedAt: 0,
+  state: "ready",
+  estimatedMs: 7000,
+  progress: { state: "not-started" },
+});
+const library = (...entries: Entry[]): Library => ({ entries, lastOpened: null, problem: null });
+
+/** Server-sent events, sent by the test. */
+class FakeSource extends EventTarget {
+  readonly CLOSED = 2;
+  readyState = 0;
+  tell(name: string, value: unknown): void {
+    this.dispatchEvent(new MessageEvent(name, { data: JSON.stringify(value) }));
+  }
+  close(): void {
+    this.readyState = 2;
+    this.dispatchEvent(new Event("error"));
+  }
+}
+
+/** What the lock screen was told, and its buttons. */
+function lockScreen() {
+  const buttons = new Map<string, () => void>();
+  vi.stubGlobal(
+    "MediaMetadata",
+    class {
+      readonly about: object;
+      constructor(about: object) {
+        this.about = about;
+      }
+    },
+  );
+  const session = {
+    metadata: null as { about: object } | null,
+    playbackState: "none",
+    setActionHandler: (name: string, press: () => void) => {
+      if (name === "nexttrack") throw new TypeError("an older phone");
+      buttons.set(name, press);
+    },
+    setPositionState: vi.fn(),
+  };
+  return { session, buttons };
+}
+
+async function phone(answers: Record<string, unknown> = {}) {
+  const all: Record<string, unknown> = {
+    voice: "af_heart",
+    speed: 1,
+    setup: { state: "ready" },
+    open: opened(1),
+    pieces: PIECES,
+    piece: timesOf(3),
+    library: library(entry(1, "Document 1")),
+    heard: null,
+    ...answers,
+  };
+  const asked: [string, unknown][] = [];
+  const send = vi.fn(async (...[to, init]: Parameters<typeof fetch>) => {
+    const command = String(to).replace("/api/", "");
+    const sent: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : init?.body;
+    asked.push([command, sent]);
+    const answer = all[command];
+    if (answer instanceof Response) return answer.clone();
+    if (answer instanceof Error) throw answer;
+    return Response.json(answer ?? null);
+  });
+  const sources: FakeSource[] = [];
+  const open = (): EventSource => {
+    sources.push(new FakeSource());
+    return sources.at(-1) as unknown as EventSource;
+  };
+  const onLost = vi.fn();
+  const line = createLine(onLost, send);
+  const isWelcome = vi.fn(async () => true);
+  const sound = new FakeAudio();
+  const screen = lockScreen();
+  const backend = await createPhoneBackend({
+    line,
+    news: createNews(isWelcome, open),
+    sound,
+    appName: "Read Aloud",
+    lockScreen: screen.session as unknown as MediaSession,
+  });
+  return { backend, asked, all, send, sources, onLost, isWelcome, sound, ...screen };
+}
+
+test("the library is the computer's, and each call is the command of the contract", async () => {
+  const { backend, asked } = await phone({ add_text: entry(2, "Hello"), add_link: entry(3, "L") });
+  asked.length = 0;
+  await backend.library();
+  await backend.addText("Hello.");
+  await backend.addText("Hello.", "A title");
+  await backend.addLink("https://example.org/a");
+  await backend.view(7, 0);
+  await backend.retry(7);
+  expect(asked).toEqual([
+    ["library", {}],
+    ["add_text", { text: "Hello." }],
+    ["add_text", { text: "Hello.", title: "A title" }],
+    ["add_link", { url: "https://example.org/a" }],
+    ["view", { id: 7, chapter: 0 }],
+    ["retry", { id: 7 }],
+  ]);
+  expect(backend.phones).toBeNull();
+});
+
+test("a file goes as its bytes with its name in a header, and one too large not at all", async () => {
+  const { backend, send } = await phone({ add_file: entry(2, "Café") });
+  await backend.addFile("Café.txt", new Uint8Array([1, 2]));
+  const [to, init] = send.mock.calls.at(-1) ?? [];
+  expect(to).toBe("/api/add_file");
+  expect(init?.headers).toEqual({ "Content-Type": "application/octet-stream", name: "Caf%C3%A9.txt" });
+  const calls = send.mock.calls.length;
+  const large = { length: 257 * 1024 * 1024 } as Uint8Array;
+  await expect(backend.addFile("scan.pdf", large)).rejects.toMatchObject({ kind: "too-large" });
+  expect(send.mock.calls.length).toBe(calls);
+});
+
+test("a refusal is the computer's reason, and no answer is a computer that has gone", async () => {
+  const refusal = Response.json({ kind: "no-words", detail: "none" }, { status: 422 });
+  const { backend, onLost, all } = await phone({ add_text: refusal, add_story: new TypeError("Load failed") });
+  await expect(backend.addText("?!")).rejects.toEqual({ kind: "no-words", detail: "none" });
+  await expect(backend.addStory()).rejects.toMatchObject({ kind: "computer-gone" });
+  expect(onLost).not.toHaveBeenCalled();
+  all["library"] = new Response(null, { status: 401 });
+  await expect(backend.library()).rejects.toMatchObject({ kind: "other" });
+  expect(onLost).toHaveBeenCalledOnce();
+});
+
+test("voice and speed are the computer's until one is chosen here, and are kept here", async () => {
+  const first = await phone({ voice: "bf_emma", speed: 1.5 });
+  expect([await first.backend.voice(), await first.backend.speed()]).toEqual(["bf_emma", 1.5]);
+  await first.backend.setVoice("bm_george");
+  await first.backend.setSpeed(2);
+  expect(first.asked.map(([command]) => command)).not.toContain("set_voice");
+  await first.backend.open(1);
+  await settle();
+  expect(first.asked).toContainEqual(["pieces", { id: 1, voice: "bm_george", speed: 2 }]);
+  const again = await phone({ voice: "bf_emma", speed: 1.5 });
+  expect([await again.backend.voice(), await again.backend.speed()]).toEqual(["bm_george", 2]);
+});
+
+test("what the computer tells is passed on, and begins anew when the line was cut", async () => {
+  vi.useFakeTimers();
+  const { backend, sources, isWelcome } = await phone();
+  const told: (Library | Setup)[] = [];
+  backend.onLibrary((now) => told.push(now));
+  backend.onSetup((now) => told.push(now));
+  sources[0]?.tell("setup", { state: "ready" });
+  sources[0]?.tell("library", library());
+  expect(told).toEqual([{ state: "ready" }, library()]);
+  sources[0]?.close();
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(sources.length).toBe(2);
+  isWelcome.mockResolvedValue(false);
+  sources[1]?.close();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(sources.length, "a phone that is not wanted does not go on asking").toBe(2);
+});
+
+test("a document that was removed at the computer is not read on, and an old message does no harm", async () => {
+  const { backend, sources, all, sound } = await phone();
+  await backend.open(1);
+  await settle();
+  await backend.play();
+  await settle();
+  sound.sounds();
+  // Sent before the document was added, and here after it was opened.
+  sources[0]?.tell("library", library());
+  await vi.waitFor(async () => expect((await backend.playback()).state).toBe("playing"));
+  await settle();
+  sources[0]?.tell("library", library(entry(1, "Another name")));
+  expect((await backend.reading())?.title).toBe("Another name");
+  all["library"] = library();
+  sources[0]?.tell("library", library());
+  await vi.waitFor(async () => expect(await backend.reading()).toBeNull());
+  expect(sound.paused).toBe(true);
+});
+
+test("the place that somebody has come to elsewhere is where it carries on", async () => {
+  const { backend, sources } = await phone();
+  await backend.open(1);
+  const told: Playback[] = [];
+  backend.onPlayback((now) => told.push(now));
+  sources[0]?.tell("heard", { id: 1, place: { chapter: 1, sentence: 1 } });
+  expect(told).toEqual([{ state: "idle", chapter: 1, sentence: 1 }]);
+});
+
+test("the lock screen has the title and the buttons, as far as the phone knows them", async () => {
+  const { backend, session, buttons, sound } = await phone();
+  await backend.open(1);
+  await settle();
+  expect(session.metadata?.about).toEqual({ title: "Document 1", artist: "Read Aloud" });
+  expect([...buttons.keys()]).toEqual(["play", "pause", "previoustrack"]);
+  buttons.get("play")?.();
+  await settle();
+  sound.sounds();
+  sound.at(1500);
+  expect(session.playbackState).toBe("playing");
+  expect(session.setPositionState).toHaveBeenLastCalledWith({ duration: 7, position: 1, playbackRate: 1 });
+  buttons.get("previoustrack")?.();
+  expect(sound.src).toBe("/audio/a");
+  buttons.get("pause")?.();
+  expect(session.playbackState).toBe("paused");
+  await backend.remove(1);
+  expect([session.metadata, session.playbackState]).toEqual([null, "none"]);
+});
+
+test("the first tap on the page frees the sound", async () => {
+  const { sound } = await phone();
+  document.body.click();
+  document.body.click();
+  expect(sound.loads).toBe(1);
+});

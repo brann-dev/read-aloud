@@ -30,6 +30,21 @@ thiserror.workspace = true
 # The window, on the system's own web view (Apache-2.0 OR MIT).
 tauri = { version = "2", features = [] }
 
+# Listening on a phone: the web server for the house. Tauri brings tokio and `http`; hyper is
+# the HTTP of most Rust programs, here HTTP/1 answering only, with no framework over it (MIT).
+tokio = { version = "1", default-features = false, features = ["net", "rt-multi-thread", "sync", "time"] }
+hyper = { version = "1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+http-body-util = { version = "0.1", default-features = false, features = ["channel"] }
+bytes = "1"
+# The picture that a phone is pointed at: only which squares are dark (MIT OR Apache-2.0).
+qrcode = { version = "0.15", default-features = false }
+# Secrets, from the system's source of randomness (MIT OR Apache-2.0); kept as their digests,
+# and compared in a time that says nothing about them (BSD-3-Clause).
+getrandom = "0.4"
+sha2 = "0.10"
+subtle = "2"
+
 [dev-dependencies]
 # Its stand-in for a window: calls that go the way the page's do, and nothing on the screen.
 tauri = { version = "2", features = ["test"] }

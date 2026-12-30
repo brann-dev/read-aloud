@@ -11,6 +11,8 @@ import type {
   Backend,
   Document,
   Library,
+  PhoneDoor,
+  Phones,
   Reading,
   Setup,
   SleepTimer,
@@ -29,6 +31,7 @@ export const keys = {
   voice: ["voice"],
   opened: ["opened"],
   sleepTimer: ["sleep-timer"],
+  phones: ["phones"],
 } as const;
 
 export function createQueryClient(): QueryClient {
@@ -58,12 +61,16 @@ export function connect(backend: Backend, client: QueryClient): Unsubscribe {
   const stopSleepTimer = backend.onSleepTimer((timer) =>
     client.setQueryData<SleepTimer>(keys.sleepTimer, timer),
   );
+  const stopPhones = backend.phones?.onChange((phones) =>
+    client.setQueryData<Phones>(keys.phones, phones),
+  );
   return () => {
     stopSetup();
     stopLibrary();
     stopReading();
     stopPlayback();
     stopSleepTimer();
+    stopPhones?.();
   };
 }
 
@@ -119,6 +126,13 @@ export function sleepTimerQuery(backend: Backend) {
   return queryOptions({
     queryKey: keys.sleepTimer,
     queryFn: async (context): Promise<SleepTimer> => newest(context, await backend.sleepTimer()),
+  });
+}
+
+export function phonesQuery(door: PhoneDoor) {
+  return queryOptions({
+    queryKey: keys.phones,
+    queryFn: async (context): Promise<Phones> => newest(context, await door.state()),
   });
 }
 

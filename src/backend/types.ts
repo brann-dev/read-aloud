@@ -1,8 +1,8 @@
 /**
  * What the screens ask of the part that does the work, and what it tells them.
  *
- * The desktop app answers through Tauri (`tauri.ts`); the phone will get the same answers
- * over HTTP. `fake.ts` answers from memory, for working on the screens in a browser and
+ * The desktop app answers through Tauri (`tauri.ts`); on a phone the computer answers what is
+ * about the library, and the page itself plays (`phone/`). `fake.ts` answers from memory, for working on the screens in a browser and
  * for tests. The Rust side of every type here is in `src-tauri/src/contract.rs`: change
  * both together.
  */
@@ -56,6 +56,9 @@ export type Problem = {
     | "no-article" // a page with no article on it
     | "page-unreachable" // the page could not be reached
     | "no-words" // nothing in it that could be said aloud
+    // On a phone only:
+    | "computer-gone" // the computer does not answer
+    | "needs-tap" // the phone plays only after another tap: press the button to carry on
     | "other";
   detail: string;
 };
@@ -192,6 +195,47 @@ export type Playback =
   | { state: "finished" }
   | ({ state: "failed"; problem: Problem } & Place);
 
+/**
+ * The picture that a phone's camera is pointed at: the path of an SVG that is `size` wide and
+ * high, dark on light with its margin.
+ */
+export type PhoneCode = { size: number; path: string };
+
+/** A phone, or anything else with a browser, that was let in. */
+export type Phone = {
+  id: number;
+  kind: "iphone" | "ipad" | "android" | "other";
+  /** As `Date.now()` counts. */
+  pairedAt: number;
+};
+
+export type Phones = {
+  listening:
+    | { state: "off" }
+    /**
+     * `address` is what to open on a phone, or null while this computer is in no network that a
+     * phone could be in too. `code` has the same address in it, and lets one phone in, once. It
+     * is null when it has been used or is ten minutes old: ask for another then.
+     */
+    | { state: "on"; address: string | null; code: PhoneCode | null }
+    /** It was turned on, and cannot be. */
+    | { state: "failed"; problem: Problem };
+  /** The phones that may listen. The one that was added last comes first. */
+  paired: Phone[];
+};
+
+/** Letting phones in the same house listen. */
+export interface PhoneDoor {
+  state(): Promise<Phones>;
+  onChange(listener: (phones: Phones) => void): Unsubscribe;
+  /** Turning it on asks for a code as well. Which of them it is holds for the next start too. */
+  turn(on: boolean): Promise<void>;
+  /** Another code in place of the last one. */
+  newCode(): Promise<void>;
+  /** This phone cannot listen any more, until it is let in again. */
+  forget(id: number): Promise<void>;
+}
+
 export type Unsubscribe = () => void;
 
 export interface Backend {
@@ -281,6 +325,9 @@ export interface Backend {
   setSleepTimer(choice: SleepChoice): Promise<void>;
   /** When it was set, when another minute has begun, and when it is off again. */
   onSleepTimer(listener: (timer: SleepTimer) => void): Unsubscribe;
+
+  /** Null on a phone: phones are let in at the computer. */
+  readonly phones: PhoneDoor | null;
 }
 
 /**
@@ -314,13 +361,18 @@ export interface Backend {
  * | playback      | `playback`        |                                        |
  * | sleepTimer    | `sleep_timer`     |                                        |
  * | setSleepTimer | `set_sleep_timer` | `{ choice }`                           |
+ * | phones.state  | `phones`          |                                        |
+ * | phones.turn   | `set_phones`      | `{ on }`                               |
+ * | phones.newCode| `new_phone_code`  |                                        |
+ * | phones.forget | `forget_phone`    | `{ id }`                               |
  *
  * A file is sent as the raw body of the call, since as JSON every byte would be a number
  * written out, and a body that comes as JSON is refused. Its name goes in the header,
  * percent-encoded because a header can only hold ASCII.
  *
  * Events: `setup` carries a `Setup`, `library` a `Library`, `reading` a `Reading` or null,
- * `playback` a `Playback`, `sample` a voice's id or null, `sleep-timer` a `SleepTimer`.
+ * `playback` a `Playback`, `sample` a voice's id or null, `sleep-timer` a `SleepTimer`,
+ * `phones` a `Phones`.
  */
 export const TAURI_EVENTS = {
   setup: "setup",
@@ -329,4 +381,5 @@ export const TAURI_EVENTS = {
   playback: "playback",
   sample: "sample",
   sleepTimer: "sleep-timer",
+  phones: "phones",
 } as const;

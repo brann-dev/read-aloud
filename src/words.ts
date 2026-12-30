@@ -5,8 +5,18 @@
  *
  * The app never says "model", "inference" or "GPU"; `docs/ux/flows.md` has the rules.
  */
-import type { Entry, Problem, Voice } from "./backend/types";
+import type { Entry, Phone, Problem, Voice } from "./backend/types";
 import { splitDuration } from "./duration";
+
+/**
+ * Which device shows the words. The few that speak of "this computer" are others on a phone.
+ * It is said once, before the first of them is shown.
+ */
+let here: "computer" | "phone" = "computer";
+
+export function speakOn(device: typeof here): void {
+  here = device;
+}
 
 const megabytes = (bytes: number): number => Math.round(bytes / 1_000_000);
 const twoDigits = (value: number): string => String(value).padStart(2, "0");
@@ -24,6 +34,13 @@ const madeFrom: Record<Entry["kind"], string> = {
   word: "Word",
   markdown: "Markdown",
   text: "Text",
+};
+
+const phoneNames: Record<Phone["kind"], string> = {
+  iphone: "iPhone",
+  ipad: "iPad",
+  android: "Android phone",
+  other: "Another device",
 };
 
 const timeLeft = (ms: number): string => {
@@ -48,7 +65,11 @@ export const words = {
   welcome: {
     /** One word carries the mark the text uses, so it is seen once before it is needed. */
     line: { before: "Listen to ", marked: "anything", after: " you’d rather not read." },
-    promise: "Everything stays on this computer.",
+    get promise() {
+      return here === "phone"
+        ? "Everything stays on your computer and this phone."
+        : "Everything stays on this computer.";
+    },
     start: "Get started",
     firstStep: (totalBytes: number) =>
       `Sets up the voices first: ${megabytes(totalBytes)} MB, about a minute.`,
@@ -110,7 +131,7 @@ export const words = {
         case "library-damaged":
           return words.problem(kind, null);
         case "no-space":
-          return "This computer has no free space left. What you add may be gone the next time you open Read Aloud.";
+          return `${here === "phone" ? "The" : "This"} computer has no free space left. What you add may be gone the next time you open Read Aloud.`;
         default:
           return "Your library can’t be saved just now. What you add may be gone the next time you open Read Aloud.";
       }
@@ -192,6 +213,8 @@ export const words = {
     timeDone: "finished",
     play: "Play",
     pause: "Pause",
+    /** On a phone that did not go on by itself. */
+    carryOn: "Tap to carry on",
     back: "Back a sentence",
     forward: "Skip a sentence",
     gettingReady: "Getting ready…",
@@ -235,9 +258,65 @@ export const words = {
     textSize: "Text size",
     textSizes: { small: "Small", medium: "Medium", large: "Large", largest: "Extra large" },
     appearance: "Appearance",
-    appearances: { system: "The same as this computer", light: "Light", dark: "Dark" },
+    appearances: {
+      get system() {
+        return here === "phone" ? "The same as this phone" : "The same as this computer";
+      },
+      light: "Light",
+      dark: "Dark",
+    },
     about: "About",
     version: (version: string) => `Version ${version}`,
+  },
+
+  /** At the computer: letting phones in. */
+  phones: {
+    title: "Listen on my phone",
+    lede: "Open this library in your phone’s browser, and listen there. It stays between this computer and the phone.",
+    turnOn: "Let phones listen",
+    needs:
+      "The phone has to be on the same Wi-Fi as this computer. While you listen, this computer has to stay on, with Read Aloud open.",
+    letIn: "Let a phone in",
+    steps: ["Point the phone’s camera at this picture.", "Open the link that it shows."],
+    picture: "The picture to point a phone at",
+    goodFor: "It is good for one phone, and for ten minutes.",
+    addressIs: "The link leads to",
+    addressNote: "A phone that was let in can go back there at any time.",
+    /** Some systems ask once, in a window of their own, when the first phone comes. */
+    windowsAsks: "If Windows asks whether other devices may reach Read Aloud, choose Allow.",
+    macAsks: "If the Mac asks whether Read Aloud may accept incoming connections, choose Allow.",
+    wasLetIn: (kind: Phone["kind"]) => `${phoneNames[kind]} was let in.`,
+    anotherPhone: "Let another phone in",
+    newPicture: "Show the picture",
+    noPicture: "The picture is good for ten minutes, and then there is a new one.",
+    noNetwork:
+      "This computer is on no Wi-Fi or home network just now. When it is, the picture will be here.",
+    failed: "Phones can’t be let in just now.",
+    list: "Phones that can listen",
+    names: phoneNames,
+    since: (date: string) => `Let in on ${date}`,
+    forget: "Forget",
+    forgetName: (name: string, since: string) => `Forget ${name}, ${since}`,
+    forgotten: (name: string) => `Forgotten: ${name}`,
+  },
+
+  /** On the phone, before it is let in, and when it is out again. */
+  phone: {
+    connecting: "Connecting to the computer…",
+    notLetIn: {
+      "old-code": {
+        title: "This code has been used or is too old.",
+        next: "Open Listen on my phone on the computer for a new one.",
+      },
+      unknown: {
+        title: "This phone has to be let in first.",
+        next: "Open Listen on my phone on the computer, and point this phone’s camera at the picture there.",
+      },
+      gone: {
+        title: "The computer doesn’t answer.",
+        next: "Check that Read Aloud is open on it, and that this phone is on the same Wi-Fi.",
+      },
+    },
   },
 
   /** What went wrong and what to do next. `totalBytes` is how much the voices need, if known. */
@@ -271,9 +350,15 @@ export const words = {
       case "no-article":
         return "No article was found on that page. You can copy the text there and paste it instead.";
       case "page-unreachable":
-        return "That page couldn’t be reached. Check the link and that this computer is online.";
+        return here === "phone"
+          ? "That page couldn’t be reached. Check the link and that the computer is online."
+          : "That page couldn’t be reached. Check the link and that this computer is online.";
       case "no-words":
         return "There are no words in this to read.";
+      case "computer-gone":
+        return "The computer doesn’t answer. Check that Read Aloud is open on it, and that this phone is on the same Wi-Fi.";
+      case "needs-tap":
+        return "This phone stopped here.";
       case "other":
         return "Something went wrong.";
     }

@@ -16,10 +16,12 @@ const KINDS: ReadonlySet<string> = new Set<Problem["kind"]>([
   "no-article",
   "page-unreachable",
   "no-words",
+  "computer-gone",
+  "needs-tap",
   "other",
 ]);
 
-function isProblem(value: unknown): value is Problem {
+export function isProblem(value: unknown): value is Problem {
   return (
     typeof value === "object" &&
     value !== null &&

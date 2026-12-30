@@ -1,5 +1,5 @@
 /** The sleep timer of the made-up backend: it looks once a second whether something is read. */
-import { observable } from "./fakeState";
+import { observable } from "./observable";
 import type { SleepChoice, SleepTimer } from "./types";
 
 const LOOK_EVERY_MS = 1000;

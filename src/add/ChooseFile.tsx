@@ -1,5 +1,6 @@
 import { useRef } from "react";
 
+import { useBackend } from "../backend/context";
 import { words } from "../words";
 import { useAddSheet } from "./AddProvider";
 import styles from "./ChooseFile.module.css";
@@ -11,9 +12,10 @@ const ACCEPT = ".pdf,.epub,.docx,.md,.markdown,.txt,.text";
 export function ChooseFile({ autoFocus = false }: { autoFocus?: boolean }) {
   const { add } = useAddSheet();
   const input = useRef<HTMLInputElement>(null);
+  const atComputer = useBackend().phones !== null;
   return (
     <div className={styles.zone}>
-      <p className={styles.words}>{words.add.dropHere}</p>
+      {atComputer && <p className={styles.words}>{words.add.dropHere}</p>}
       <button
         className="main-button big"
         type="button"

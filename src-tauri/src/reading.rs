@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use readaloud_library::{self as library, DocumentId};
 use readaloud_player::{Player, Status, TextId};
 
-use crate::contract::{self, Event, Place, Playback, Tell};
+use crate::contract::{self, Event, Heard, Place, Playback, Tell};
 use crate::lock;
 use crate::opened::Opened;
 use crate::shelf::Shelf;
@@ -32,6 +32,9 @@ struct Open {
     chapter: usize,
     /// The place that the library has by now.
     kept: Option<Place>,
+    /// Somebody has listened to it elsewhere since the player was at its place, and this is
+    /// the player's number for the sentence they came to.
+    moved: Option<usize>,
 }
 
 impl Open {
@@ -66,6 +69,7 @@ impl Reader {
             title: opened.title().to_string(),
             chapter: opened.place(opened.start).chapter,
             kept: None,
+            moved: None,
             opened,
         };
         self.put(&mut now, Some(open));
@@ -105,10 +109,45 @@ impl Reader {
         lock(&self.now).open.as_ref().and_then(|open| open.opened.number(place))
     }
 
+    /// Somebody has come to `place` in a document elsewhere, or to its end. If it is the one
+    /// that is open here, and nothing of it is being read aloud, it carries on from there.
+    pub fn follow(&self, Heard { id, place }: Heard) {
+        let mut now = lock(&self.now);
+        if matches!(now.playback, Playback::Playing(_) | Playback::Preparing(_)) {
+            return;
+        }
+        let Some(open) = now.open.as_mut().filter(|open| open.opened.id == id) else { return };
+        let Some(sentence) = place.map_or(Some(0), |place| open.opened.number(place)) else { return };
+        open.moved = Some(sentence);
+        open.kept = place;
+        if let Some(Place { chapter, .. }) = place
+            && chapter != open.chapter
+        {
+            open.chapter = chapter;
+            (self.tell)(Event::Reading(Some(open.reading())));
+        }
+        let playback = place.map_or(Playback::Finished, Playback::Idle);
+        if playback != now.playback {
+            now.playback = playback;
+            (self.tell)(Event::Playback(now.playback.clone()));
+        }
+    }
+
+    /// The sentence to carry on from, where that is another one than the player is at.
+    pub fn moved(&self) -> Option<usize> {
+        lock(&self.now).open.as_ref().and_then(|open| open.moved)
+    }
+
     /// Takes what the player reports, tells the window, and keeps the place.
     pub fn hear(&self, text: TextId, status: &Status) {
         let mut now = lock(&self.now);
         let Some(open) = now.open.as_mut().filter(|open| open.text == text) else { return };
+        match status {
+            Status::Preparing { .. } | Status::Playing(_) => open.moved = None,
+            // About a place that somebody has gone on from.
+            _ if open.moved.is_some() => return,
+            _ => {}
+        }
         let playback = open.opened.playback(status);
         if let Some(Place { chapter, .. }) = playback.place()
             && chapter != open.chapter
@@ -127,6 +166,7 @@ impl Reader {
                 if let Some(open) = &mut now.open {
                     open.kept = None;
                     self.shelf.finish(open.opened.id);
+                    (self.tell)(Event::Heard(Heard { id: open.opened.id, place: None }));
                 }
             }
             Status::Idle | Status::Preparing { .. } | Status::Failed { .. } => {}
@@ -148,8 +188,9 @@ impl Reader {
         let place = now.playback.place();
         let Some(open) = now.open.as_mut().filter(|open| open.kept != place) else { return };
         open.kept = place;
-        if let Some(place) = place.and_then(|place| open.opened.kept_place(place)) {
-            self.shelf.save_place(open.opened.id, &place);
+        if let Some(kept) = place.and_then(|place| open.opened.kept_place(place)) {
+            self.shelf.save_place(open.opened.id, &kept);
+            (self.tell)(Event::Heard(Heard { id: open.opened.id, place }));
         }
     }
 }

@@ -13,10 +13,9 @@ import { APPEARANCES, appearance, chooseAppearance } from "./appearance";
 import styles from "./Settings.module.css";
 import { TextSizes } from "./TextSizes";
 
-const LOOKS = APPEARANCES.map((id) => ({ id, name: words.settings.appearances[id] }));
-
 export function Settings() {
   const look = appearance.use();
+  const looks = APPEARANCES.map((id) => ({ id, name: words.settings.appearances[id] }));
   useWindowTitle(words.windowTitle(words.settings.title));
   return (
     <main className={styles.page}>
@@ -40,7 +39,7 @@ export function Settings() {
           <Part title={words.settings.appearance}>
             <Choices
               label={words.settings.appearance}
-              choices={LOOKS}
+              choices={looks}
               chosen={look}
               onChoose={chooseAppearance}
             />

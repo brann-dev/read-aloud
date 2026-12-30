@@ -19,8 +19,8 @@ use readaloud_library::{Arrival, Chapter, Contents, Device, DocumentId, Kind, Li
 use readaloud_player::{Output, OutputError, Player, Report, Speakers};
 
 use crate::contract::{
-    Document, Entry, Event, Library, Place, Playback, Problem, ProblemKind, Reading, Setup, SleepChoice,
-    SleepTimer, Tell, Voice,
+    Document, Entry, Event, Heard, Library, Place, Playback, Problem, ProblemKind, Reading, Setup,
+    SleepChoice, SleepTimer, Tell, Voice,
 };
 use crate::intake::Intake;
 use crate::lock;
@@ -63,6 +63,8 @@ pub struct Session {
     /// The player's last word on it. It is not kept for the next start.
     sleep_timer: Arc<Mutex<SleepTimer>>,
     player: Player,
+    /// The voices, once they are ready. The player has them too.
+    engine: Mutex<Option<Arc<dyn SpeechEngine>>>,
 }
 
 impl Session {
@@ -118,6 +120,7 @@ impl Session {
             reader,
             sleep_timer,
             player,
+            engine: Mutex::new(None),
         });
         if on_disk {
             session.start_setup();
@@ -194,7 +197,13 @@ impl Session {
     }
 
     pub(crate) fn set_engine(&self, engine: Arc<dyn SpeechEngine>) {
+        *lock(&self.engine) = Some(engine.clone());
         self.player.set_engine(engine);
+    }
+
+    /// What speaks, for whoever plays the sound elsewhere. `None` until the voices are ready.
+    pub fn engine(&self) -> Option<Arc<dyn SpeechEngine>> {
+        lock(&self.engine).clone()
     }
 
     fn say_setup(&self, setup: Setup) {
@@ -215,6 +224,12 @@ impl Session {
         let sound = wav::read(&file)
             .map_err(|error| Problem::other(format!("the sample at {}: {error}", file.display())))?;
         self.player.sample(voice.to_string(), sound).map_err(|problem| (&problem).into())
+    }
+
+    /// The same recording as the file it is, to be played elsewhere.
+    pub fn sample_file(&self, voice: &str) -> Result<Vec<u8>, Problem> {
+        known(voice)?;
+        std::fs::read(self.places.samples.join(format!("{voice}.wav"))).map_err(Problem::other)
     }
 
     pub fn stop_sample(&self) {
@@ -342,6 +357,32 @@ impl Session {
         opened.document(chapter, opened.start).ok_or_else(|| no_chapter(id))
     }
 
+    /// The document to be read elsewhere, on from where the listener is. It is the first in the
+    /// list then. Nothing that is read or open here changes.
+    pub fn open_elsewhere(&self, id: DocumentId) -> Result<Opened, Problem> {
+        let opened = self.opened(id)?;
+        self.shelf.change(|library| library.note_opened(id))?;
+        Ok(opened)
+    }
+
+    /// The document with its sentences.
+    pub fn opened(&self, id: DocumentId) -> Result<Opened, Problem> {
+        self.shelf.look(|library| library.document(id)).map(Opened::new)
+    }
+
+    /// Somebody who listens elsewhere has come to this place of `opened`, or to its end.
+    pub fn heard_elsewhere(&self, opened: &Opened, place: Option<Place>) -> Result<(), Problem> {
+        match place {
+            None => self.shelf.finish(opened.id),
+            Some(place) => {
+                let kept = opened.kept_place(place).ok_or_else(|| no_sentence(opened.id, place))?;
+                self.shelf.save_place(opened.id, &kept);
+            }
+        }
+        self.reader.follow(Heard { id: opened.id, place });
+        Ok(())
+    }
+
     /// The document that is read, or would be on Play.
     pub fn reading(&self) -> Option<Reading> {
         self.reader.reading()
@@ -351,7 +392,7 @@ impl Session {
     /// have is not gone to.
     pub fn play(&self, place: Option<Place>) {
         match place {
-            None => self.player.play(None),
+            None => self.player.play(self.reader.moved()),
             Some(place) => {
                 if let Some(sentence) = self.reader.number(place) {
                     self.player.play(Some(sentence));
@@ -390,8 +431,8 @@ impl Session {
     }
 }
 
-/// Whatever comes from the window is made part of a file's name only when it is a voice's id.
-fn known(voice: &str) -> Result<(), Problem> {
+/// Whatever comes from a page is made part of a file's name only when it is a voice's id.
+pub fn known(voice: &str) -> Result<(), Problem> {
     if kokoro::catalogue().any(|known| known.id == voice) {
         Ok(())
     } else {
@@ -399,6 +440,10 @@ fn known(voice: &str) -> Result<(), Problem> {
     }
 }
 
-fn no_chapter(id: DocumentId) -> Problem {
+fn no_sentence(id: DocumentId, place: Place) -> Problem {
+    Problem::other(format!("document {id} has no such sentence: {place:?}"))
+}
+
+pub fn no_chapter(id: DocumentId) -> Problem {
     Problem::other(format!("document {id} has no such chapter"))
 }

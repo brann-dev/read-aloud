@@ -12,6 +12,10 @@
  * - `?fake=copy-protected` files and links cannot be read in; so do `unknown-file`,
  *   `password`, `too-large`, `pictures-only`, `no-article`, `page-unreachable`, `no-words`,
  *   and `unreadable` for a reason that has no name
+ * - `?fake=phone`       the screens as on a phone; at the computer, `phones` has some in the
+ *   list, `used` lets another in, with `no-network` it is in none, and with `phones-fail`
+ *   none can be let in
+ * - `?fake=tap`         the voice stops after a sentence, as on a phone that wants a tap
  *
  * It follows the Rust side where the contract leaves room: a sentence paused before it was
  * ready has a length of 0 and no words.
@@ -19,14 +23,17 @@
 import { DESK_STATES } from "./fakeDesk";
 import { createLibrary, READING_FAILURES } from "./fakeLibrary";
 import type { LibraryOptions } from "./fakeLibrary";
+import { createPhoneDoor } from "./fakePhones";
+import type { PhonesOptions } from "./fakePhones";
 import { createPlayer } from "./fakePlayer";
 import type { PlayerOptions } from "./fakePlayer";
-import { observable } from "./fakeState";
+import { observable } from "./observable";
 import type { Backend, Setup, Voice } from "./types";
 
 const DOWNLOAD_FAILURES = ["offline", "interrupted", "no-space", "damaged", "other"] as const;
 
 export type FakeOptions = LibraryOptions &
+  PhonesOptions &
   PlayerOptions & {
     ready: boolean;
     downloadFails: (typeof DOWNLOAD_FAILURES)[number] | null;
@@ -64,6 +71,12 @@ export function fakeOptions(search: string): FakeOptions {
     desk,
     downloadFails: DOWNLOAD_FAILURES.find((kind) => asked.has(kind)) ?? null,
     readingFails: unread?.[1] ?? null,
+    phone: asked.has("phone"),
+    paired: asked.has("phones"),
+    noNetwork: asked.has("no-network"),
+    phonesFail: asked.has("phones-fail"),
+    used: asked.has("used"),
+    wantsTap: asked.has("tap"),
   };
 }
 
@@ -114,6 +127,8 @@ export function createFakeBackend(options: FakeOptions): Backend {
     sleepTimer: async () => player.sleep.state(),
     setSleepTimer: async (choice) => player.sleep.set(choice),
     onSleepTimer: player.sleep.onChange,
+
+    phones: options.phone ? null : createPhoneDoor(options),
   };
 }
 

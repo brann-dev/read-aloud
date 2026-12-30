@@ -4,13 +4,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use readaloud_core::speech::{SpeechEngine, SpeechError, Speed, Utterance, Voice, WordTiming};
 use readaloud_player::{Output, OutputError, Silent};
 
-use crate::contract::{Event, Place, Playback};
+use crate::contract::{Event, Place, Playback, Tell};
+use crate::phones::Phones;
 use crate::session::{Places, Session};
 use crate::shelf::LibraryPlace;
 
@@ -117,10 +118,13 @@ impl Drop for Folder {
 pub struct Stage {
     pub session: Arc<Session>,
     pub engine: Arc<Fake>,
+    pub tell: Tell,
     events: Receiver<Event>,
     clock: Arc<Mutex<Instant>>,
     /// Sounds given to the speakers, since the start.
     given: Arc<AtomicUsize>,
+    /// Who else is told of every event, as in the app.
+    pub phones: Arc<OnceLock<Weak<Phones>>>,
 }
 
 /// A session on the folder's library, with voices.
@@ -150,9 +154,16 @@ pub fn stage_without_voices(folder: &Folder) -> Stage {
         settings: folder.path().join("settings.json"),
         library: LibraryPlace::File(folder.library()),
     };
-    let tell = Arc::new(move |event| drop(tell.lock().unwrap().send(event)));
-    let session = Session::start_with(places, tell, speakers).unwrap();
-    Stage { session, engine: Arc::new(Fake::default()), events, clock, given }
+    let phones = Arc::new(OnceLock::<Weak<Phones>>::new());
+    let listening = phones.clone();
+    let tell = Arc::new(move |event| {
+        if let Some(phones) = listening.get().and_then(Weak::upgrade) {
+            phones.hear(&event);
+        }
+        drop(tell.lock().unwrap().send(event));
+    });
+    let session = Session::start_with(places, tell.clone(), speakers).unwrap();
+    Stage { session, tell, engine: Arc::new(Fake::default()), events, clock, given, phones }
 }
 
 impl Stage {

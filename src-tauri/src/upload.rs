@@ -1,4 +1,4 @@
-//! A file as the window sends it: its bytes are the body of the call, and its name is in a
+//! A file as a page sends it: its bytes are the body of the call, and its name is in a
 //! header, percent-encoded because a header can only hold ASCII.
 
 use percent_encoding::percent_decode;
@@ -16,12 +16,17 @@ pub fn file(body: &InvokeBody, headers: &HeaderMap) -> Result<(String, Vec<u8>),
     let InvokeBody::Raw(bytes) = body else {
         return Err(Problem::other("the file came as JSON and not as its bytes"));
     };
+    Ok((name(headers)?, bytes.clone()))
+}
+
+/// The file's name, also when a phone sends one.
+pub fn name(headers: &HeaderMap) -> Result<String, Problem> {
     let name = headers.get(NAME).ok_or_else(|| Problem::other("the file came without a name"))?;
     let name = percent_decode(name.as_bytes()).decode_utf8_lossy();
     if name.trim().is_empty() {
         return Err(Problem::other("the file's name is empty"));
     }
-    Ok((name.into_owned(), bytes.clone()))
+    Ok(name.into_owned())
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-//! What the window is told, as JSON. The TypeScript side of every type here is in
+//! What the window is told, and a phone's page, as JSON. The TypeScript side of every type here is in
 //! `src/backend/types.ts`: change both together.
 
 use std::sync::Arc;
@@ -20,6 +20,9 @@ pub enum Event {
     /// The voice whose sample sounds, or that none does any more.
     Sample(Option<String>),
     SleepTimer(SleepTimer),
+    /// For whoever listens elsewhere: the window has heard it as the playback.
+    Heard(Heard),
+    Phones(Phones),
 }
 
 pub type Tell = Arc<dyn Fn(Event) + Send + Sync>;
@@ -72,8 +75,9 @@ pub enum ProblemKind {
 }
 
 /// Something went wrong. The window chooses the words from `kind`; `detail` is for a report.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]
 #[serde(rename_all = "camelCase")]
+#[error("{kind:?}: {detail}")]
 pub struct Problem {
     pub kind: ProblemKind,
     pub detail: String,
@@ -261,6 +265,15 @@ pub struct Place {
     pub sentence: usize,
 }
 
+/// How far somebody has come in a document, wherever they listen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Heard {
+    pub id: DocumentId,
+    /// `None` at the end of it.
+    pub place: Option<Place>,
+}
+
 /// One word of the sentence being spoken. `start` and `end` count as JavaScript counts a
 /// string, in UTF-16 units.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -358,6 +371,57 @@ impl From<Option<readaloud_player::SleepTimer>> for SleepTimer {
         };
         Self { choice, minutes_left: timer.and_then(|timer| timer.minutes_left) }
     }
+}
+
+/// Listening on a phone, as the window shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Phones {
+    pub listening: Listening,
+    /// The one that was added last comes first.
+    pub paired: Vec<Phone>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+pub enum Listening {
+    Off,
+    On {
+        /// Where a phone finds this computer. `None` while it is in no home's network.
+        address: Option<String>,
+        code: Option<PhoneCode>,
+    },
+    Failed {
+        problem: Problem,
+    },
+}
+
+/// The picture to point a phone at: an SVG path over a square with sides of `size`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneCode {
+    pub size: usize,
+    pub path: String,
+}
+
+/// A phone that was let in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Phone {
+    pub id: u32,
+    pub kind: PhoneKind,
+    /// Milliseconds since 1970.
+    pub paired_at: i64,
+}
+
+/// What the phone says it is. It decides nothing but what it is called.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PhoneKind {
+    Iphone,
+    Ipad,
+    Android,
+    Other,
 }
 
 #[cfg(test)]
@@ -513,6 +577,29 @@ mod tests {
         assert_eq!(chapter, json!({"choice": "end-of-chapter", "minutesLeft": null}));
         let minutes = written(SleepChoice::Minutes(45).sleep(), Some(12));
         assert_eq!(minutes, json!({"choice": 45, "minutesLeft": 12}));
+    }
+
+    #[test]
+    fn phones_are_written_as_the_window_reads_them() {
+        let written = |listening| {
+            let paired = vec![Phone { id: 3, kind: PhoneKind::Iphone, paired_at: 5 }];
+            serde_json::to_value(Phones { listening, paired }).unwrap()
+        };
+        assert_eq!(
+            written(Listening::Off),
+            json!({"listening": {"state": "off"}, "paired": [{"id": 3, "kind": "iphone", "pairedAt": 5}]})
+        );
+        let code = Some(PhoneCode { size: 29, path: "M4 4h7v1h-7z".to_string() });
+        let on = Listening::On { address: Some("http://192.168.1.20:14350".to_string()), code };
+        assert_eq!(
+            written(on)["listening"],
+            json!({
+                "state": "on", "address": "http://192.168.1.20:14350",
+                "code": {"size": 29, "path": "M4 4h7v1h-7z"}
+            })
+        );
+        let failed = Listening::Failed { problem: Problem::other("taken") };
+        assert_eq!(written(failed)["listening"]["problem"]["detail"], "taken");
     }
 
     #[test]

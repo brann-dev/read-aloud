@@ -8,6 +8,7 @@ mod check;
 mod contract;
 mod intake;
 mod opened;
+mod phones;
 mod reading;
 mod session;
 mod settings;
@@ -16,8 +17,9 @@ mod shelf;
 mod testing;
 mod upload;
 
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::Speed;
@@ -29,6 +31,7 @@ use check::PageSeen;
 use contract::{
     Document, Entry, Event, Library, Place, Playback, Problem, Reading, Setup, SleepChoice, SleepTimer, Voice,
 };
+use phones::{PhoneId, Phones, Screen};
 use session::{Places, Session};
 use shelf::LibraryPlace;
 
@@ -166,6 +169,26 @@ fn set_sleep_timer(session: Held<'_>, choice: SleepChoice) -> Result<(), Problem
     session.set_sleep_timer(choice)
 }
 
+#[tauri::command(async)]
+fn phones(phones: State<'_, Arc<Phones>>) -> contract::Phones {
+    phones.state()
+}
+
+#[tauri::command(async)]
+fn set_phones(phones: State<'_, Arc<Phones>>, on: bool) -> Result<(), Problem> {
+    phones.turn(on)
+}
+
+#[tauri::command(async)]
+fn new_phone_code(phones: State<'_, Arc<Phones>>) -> Result<(), Problem> {
+    phones.new_code()
+}
+
+#[tauri::command(async)]
+fn forget_phone(phones: State<'_, Arc<Phones>>, id: PhoneId) -> Result<(), Problem> {
+    phones.forget(id)
+}
+
 /// A lock that another thread panicked while holding still holds what it held, and what is
 /// kept in the app's locks is valid at every moment: carry on with it.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -191,6 +214,32 @@ fn places(app: &AppHandle, checking: bool) -> Result<Places, tauri::Error> {
         runtime,
         samples: resources.join("samples"),
         settings: paths.app_config_dir()?.join("settings.json"),
+    })
+}
+
+/// Where a phone finds this computer, and what is kept for it.
+fn phone_places(app: &AppHandle) -> Result<phones::Places, tauri::Error> {
+    let paths = app.path();
+    // For trying it out: with READALOUD_PHONES_LISTEN=127.0.0.1 nobody but this computer is
+    // answered. One that is no address must not open the door to the whole house instead.
+    let listen = match std::env::var("READALOUD_PHONES_LISTEN") {
+        Ok(address) => address.parse().unwrap_or(Ipv4Addr::LOCALHOST),
+        Err(_) => Ipv4Addr::UNSPECIFIED,
+    };
+    Ok(phones::Places {
+        remembered: paths.app_config_dir()?.join("phones.json"),
+        speech: paths.app_cache_dir()?.join("speech"),
+        listen: IpAddr::V4(listen),
+        port: phones::PORT,
+    })
+}
+
+/// The screens as they are inside the program, for a phone to be shown too.
+fn screens(app: &AppHandle) -> phones::Screens {
+    let assets = app.asset_resolver();
+    Box::new(move |name| {
+        let asset = assets.get(name.to_string())?;
+        Some(Screen { bytes: asset.bytes, kind: asset.mime_type })
     })
 }
 
@@ -231,7 +280,11 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         pause,
         playback,
         sleep_timer,
-        set_sleep_timer
+        set_sleep_timer,
+        phones,
+        set_phones,
+        new_phone_code,
+        forget_phone
     ]
 }
 
@@ -240,7 +293,12 @@ pub fn run() -> Result<(), tauri::Error> {
     tauri::Builder::default()
         .setup(move |app| {
             let handle = app.handle().clone();
+            let listening = Arc::new(OnceLock::<Arc<Phones>>::new());
+            let phones = listening.clone();
             let tell = Arc::new(move |event: Event| {
+                if let Some(phones) = phones.get() {
+                    phones.hear(&event);
+                }
                 // Nobody to tell when the window has gone; the app is closing then.
                 let _ = match event {
                     Event::Setup(setup) => handle.emit("setup", setup),
@@ -249,9 +307,19 @@ pub fn run() -> Result<(), tauri::Error> {
                     Event::Playback(playback) => handle.emit("playback", playback),
                     Event::Sample(voice) => handle.emit("sample", voice),
                     Event::SleepTimer(timer) => handle.emit("sleep-timer", timer),
+                    Event::Phones(phones) => handle.emit("phones", phones),
+                    Event::Heard(_) => Ok(()),
                 };
             });
-            let session = Session::start(places(app.handle(), report.is_some())?, tell)?;
+            let session = Session::start(places(app.handle(), report.is_some())?, tell.clone())?;
+            // The app's check of itself lets nobody in: what phones may do is not its business.
+            if report.is_none() {
+                let (screens, places) = (screens(app.handle()), phone_places(app.handle())?);
+                let phones = Arc::new(Phones::start(session.clone(), screens, tell, places)?);
+                app.manage(phones.clone());
+                // Only now, so that nothing they are told comes before there are any.
+                let _ = listening.set(phones);
+            }
             let page = Arc::new(PageSeen::default());
             app.manage(session.clone());
             app.manage(page.clone());
@@ -266,10 +334,13 @@ pub fn run() -> Result<(), tauri::Error> {
         .invoke_handler(commands())
         .build(tauri::generate_context!())?
         .run(|app, event| {
-            if let RunEvent::Exit = event
-                && let Some(session) = app.try_state::<Arc<Session>>()
-            {
-                session.close();
+            if let RunEvent::Exit = event {
+                if let Some(phones) = app.try_state::<Arc<Phones>>() {
+                    phones.close();
+                }
+                if let Some(session) = app.try_state::<Arc<Session>>() {
+                    session.close();
+                }
             }
         });
     Ok(())

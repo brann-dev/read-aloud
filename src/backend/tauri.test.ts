@@ -40,6 +40,10 @@ test("every call is the command and the arguments of the contract", async () => 
   await backend.sleepTimer();
   await backend.setSleepTimer(15);
   await backend.setSleepTimer("end-of-chapter");
+  await backend.phones?.state();
+  await backend.phones?.turn(true);
+  await backend.phones?.newCode();
+  await backend.phones?.forget(3);
   expect(calls).toEqual([
     ["setup", {}],
     ["start_setup", {}],
@@ -69,6 +73,10 @@ test("every call is the command and the arguments of the contract", async () => 
     ["sleep_timer", {}],
     ["set_sleep_timer", { choice: 15 }],
     ["set_sleep_timer", { choice: "end-of-chapter" }],
+    ["phones", {}],
+    ["set_phones", { on: true }],
+    ["new_phone_code", {}],
+    ["forget_phone", { id: 3 }],
   ]);
 });
 

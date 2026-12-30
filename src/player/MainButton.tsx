@@ -32,7 +32,7 @@ export function MainButton({ control, saysId, onPress, ref }: Props) {
       aria-disabled={kind === "waiting"}
       onClick={onPress}
     >
-      {label === null && words.tryAgain}
+      {label === null && (needsTap(control) ? words.player.carryOn : words.tryAgain)}
       {kind === "waiting" && <Ring share={fetchedShare(control)} />}
       {kind === "preparing" && <Ring share={0.28} />}
       {(kind === "preparing" || kind === "pause") && <Icon name="pause" />}
@@ -40,6 +40,11 @@ export function MainButton({ control, saysId, onPress, ref }: Props) {
       {kind === "again" && <Icon name="again" />}
     </button>
   );
+}
+
+/** Nothing went wrong: the phone only wants to be touched before it goes on. */
+function needsTap(control: Control): boolean {
+  return control.kind === "retry-play" && control.problem.kind === "needs-tap";
 }
 
 /** The name of a button that shows only a sign; null for one that has words on it. */

@@ -7,6 +7,7 @@ import type {
   Document,
   Entry,
   Library,
+  Phones,
   Playback,
   Reading,
   Setup,
@@ -83,5 +84,13 @@ export function createTauriBackend(): Backend {
     sleepTimer: () => current<SleepTimer>("sleep_timer"),
     setSleepTimer: (choice) => invoke<void>("set_sleep_timer", { choice }),
     onSleepTimer: (listener) => subscribe<SleepTimer>(TAURI_EVENTS.sleepTimer, listener),
+
+    phones: {
+      state: () => current<Phones>("phones"),
+      onChange: (listener) => subscribe<Phones>(TAURI_EVENTS.phones, listener),
+      turn: (on) => invoke<void>("set_phones", { on }),
+      newCode: () => invoke<void>("new_phone_code"),
+      forget: (id) => invoke<void>("forget_phone", { id }),
+    },
   };
 }

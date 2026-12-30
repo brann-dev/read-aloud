@@ -1,0 +1,29 @@
+.page {
+  display: grid;
+  gap: 18px;
+  align-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 28px 20px;
+  background: var(--page);
+  font-size: var(--t-pop);
+}
+
+.kicker {
+  font-weight: 700;
+}
+
+.page h1 {
+  margin-bottom: 14px;
+  font-size: var(--t-talk);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.page button {
+  margin-top: 10px;
+}

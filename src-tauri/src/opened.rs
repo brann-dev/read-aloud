@@ -7,6 +7,7 @@
 
 use std::ops::Range;
 
+use readaloud_core::speech::WordTiming;
 use readaloud_core::text::{Passage, estimated_ms as estimated_sentence_ms, utf16_offset};
 use readaloud_library::{self as library, DocumentId};
 use readaloud_player::{Line, Status};
@@ -40,6 +41,16 @@ struct Cut {
     said: Sentence,
     pause_after_ms: u32,
     range: Range<usize>,
+}
+
+/// A sentence as a guess at a length, and where it stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Length {
+    pub chapter: usize,
+    /// Counted from 0 in its chapter.
+    pub paragraph: usize,
+    /// At normal speed, with the silence that follows it.
+    pub estimated_ms: u32,
 }
 
 fn cut(text: String) -> Vec<Cut> {
@@ -94,6 +105,17 @@ impl Opened {
 
     pub fn title(&self) -> &str {
         &self.title
+    }
+
+    /// How long each sentence is guessed to be, through all chapters.
+    pub fn lengths(&self) -> impl Iterator<Item = Length> {
+        self.chapters.iter().enumerate().flat_map(|(chapter, cut)| {
+            cut.sentences.iter().map(move |sentence| Length {
+                chapter,
+                paragraph: sentence.said.paragraph,
+                estimated_ms: sentence.said.estimated_ms,
+            })
+        })
     }
 
     /// What the player is to say.
@@ -177,7 +199,6 @@ impl Opened {
         }
     }
 
-    /// The player counts a word's place in bytes, the window in UTF-16 units.
     fn spoken(&self, heard: &readaloud_player::Spoken) -> Spoken {
         let place = self.place(heard.sentence);
         let text = (self.chapters.get(place.chapter))
@@ -187,22 +208,26 @@ impl Opened {
             place,
             position_ms: heard.position_ms,
             duration_ms: heard.duration_ms,
-            words: (heard.words.iter())
-                .map(|word| Word {
-                    start: utf16_offset(text, word.text.start),
-                    end: utf16_offset(text, word.text.end),
-                    start_ms: word.start_ms,
-                    end_ms: word.end_ms,
-                })
-                .collect(),
+            words: words(text, &heard.words),
         }
     }
+}
+
+/// The words of a sentence's text as the window is told them: it counts in UTF-16 units, and
+/// the engine in bytes.
+pub fn words(text: &str, timings: &[WordTiming]) -> Vec<Word> {
+    let word = |word: &WordTiming| Word {
+        start: utf16_offset(text, word.text.start),
+        end: utf16_offset(text, word.text.end),
+        start_ms: word.start_ms,
+        end_ms: word.end_ms,
+    };
+    timings.iter().map(word).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use readaloud_core::speech::WordTiming;
 
     fn opened(chapters: &[&str], place: Option<library::Place>) -> Opened {
         Opened::new(library::Document {
