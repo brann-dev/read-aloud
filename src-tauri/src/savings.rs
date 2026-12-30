@@ -24,9 +24,9 @@ use readaloud_export::{self as export, Export, ExportError, Go};
 use readaloud_library::{DocumentId, LibraryError, Saving, SavingFailure, SavingFailureKind, SavingState};
 
 use crate::contract::{self, Event, Folder, Problem, Replaced, SavingPlan, Tell};
-use crate::lock;
 use crate::quality::Quality;
 use crate::shelf::Shelf;
+use crate::{lock, memory};
 use book::{Book, SPEED, Speaker};
 
 /// The window hears of mere progress this often at most.
@@ -528,6 +528,8 @@ fn work(shared: &Shared) {
             Err(Ended::Failed(SavingFailure { kind: SavingFailureKind::Other, detail }))
         });
         shared.ended(job.number, result);
+        // It may have had an engine of its own.
+        memory::give_back();
     }
 }
 

@@ -250,8 +250,8 @@ downloaded:
 | No | "This computer is too slow for it. The reading would stop again and again." | "This computer is probably too slow for it. The reading would stop again and again." |
 | Not known yet | "Finding out how fast this computer is…" | |
 
-Where any of them is an estimate, a line under the list says so: "What is said of a quality that you
-do not have yet is an estimate, from how fast this computer speaks now." A quality that keeps up at
+Where any of them is an estimate, a line under the list says so: "What is said of a quality that is not
+in use is an estimate, from how fast this computer speaks now." A quality that keeps up at
 normal speed and not at 2× says that. Nothing is forbidden: whoever wants Better on a slow computer,
 to save books as MP3 over night say, can have it.
 
@@ -267,8 +267,7 @@ What can go wrong, in the row:
 | --- | --- | --- |
 | No internet, or it breaks off three times | "It couldn’t be downloaded. Check that this computer is online." | **Try again**, and **Remove** if a part of it is here |
 | The disk is full | "There isn’t enough free space for it (326 MB needed)." | The same |
-| It arrived damaged twice | "It arrived damaged twice. Try again later." | **Try again** |
-| The file was damaged later, and could not be opened | "It was damaged, and was thrown away. Standard is used until you get it again." | **Get it (326 MB)** |
+| It arrived damaged twice, or was found to be damaged later, when it was opened (Standard speaks then) | "It was damaged, so it was thrown away. Try again, or tomorrow if that keeps happening." | **Try again** |
 | Stopped, or the app was closed meanwhile | "120 of 326 MB are here." | **Carry on**, **Remove** |
 | Something is still to be saved as MP3 in it | "Something is still to be saved as MP3 in this quality. Let that finish, or take it off the list under the library. Then this can be removed." | |
 

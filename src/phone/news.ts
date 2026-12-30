@@ -9,7 +9,9 @@ export type News = {
   onSetup: (listener: (setup: Setup) => void) => Unsubscribe;
   onLibrary: (listener: (library: Library) => void) => Unsubscribe;
   onHeard: (listener: (heard: HeardElsewhere) => void) => Unsubscribe;
-  /** The id of the voice quality that the computer speaks with: at first, and when it is another. */
+  /** The id of the voice quality that the computer speaks with. Null until it has said so. */
+  quality: () => string | null;
+  /** It is said again whenever the line is there again. */
   onQuality: (listener: (quality: string) => void) => Unsubscribe;
 };
 
@@ -55,6 +57,7 @@ export function createNews(
     onSetup: told(setup),
     onLibrary: told(library),
     onHeard: told(heard),
+    quality: quality.get,
     onQuality: told(quality),
   };
 }

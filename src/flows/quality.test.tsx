@@ -135,6 +135,10 @@ test("one that is here is chosen like a voice, and gets ready", async () => {
   await told(only(here, { next: "better" }));
   expect(radio("Better").checked).toBe(true);
   expect((await section()).textContent).toContain("Getting it ready…");
+  expect(chooser.find).toHaveBeenCalledOnce();
+  // What was an estimate of it can be measured when it is in use.
+  await told(only(here, { using: "better" }));
+  expect(chooser.find).toHaveBeenCalledTimes(2);
 });
 
 test("what went wrong is said with what to do next", async () => {

@@ -250,6 +250,30 @@ const STATES = {
     await page.go("#/settings");
     await page.press("Play a sample of Michael");
   }],
+  "quality-choose": ["desk", (page) => quality(page, "Get Better")],
+  "quality-slow-computer": ["desk,slow-computer", (page) => quality(page, "Get Better")],
+  "quality-coming": ["desk,better-coming", (page) => quality(page, "Stop getting Better")],
+  "quality-stopped": ["desk,better-stopped", (page) => quality(page, "Carry on getting Better")],
+  "quality-in-use": ["desk,better", (page) => quality(page, "Remove Better")],
+  "quality-remove": ["desk,better", async (page) => {
+    await quality(page, "Remove Better");
+    await page.press("Remove Better");
+  }],
+  "quality-needed": ["desk,better-needed", async (page) => {
+    await quality(page, "Remove Better");
+    await page.press("Remove Better");
+    await page.press("Remove");
+  }],
+  "quality-offline": ["desk,better-offline", async (page) => {
+    await quality(page, "Get Better");
+    await page.press("Get Better");
+    await page.see("Try again to get Better");
+    await page.show("Try again to get Better");
+  }],
+  "quality-behind": ["desk,better-behind", async (page) => {
+    await page.press("Play");
+    await page.speaking("retired");
+  }],
   "settings-end": ["desk", async (page) => {
     await page.go("#/settings");
     await page.see(/American woman/);
@@ -295,6 +319,13 @@ async function saveMiddlemarch(page) {
   await page.see("Where");
 }
 
+/** The voice qualities, once it is known how fast the computer is. */
+async function quality(page, button) {
+  await page.go("#/settings");
+  await page.see(/This computer/);
+  await page.show(button);
+}
+
 async function about(page) {
   await page.go("#/settings");
   await page.see(/American woman/);
@@ -317,7 +348,7 @@ async function listenTo(page, address) {
 
 const SIZES = { "1280x800": [1280, 800], "390x844": [390, 844] };
 const EXTRA_SIZES = { "1100x780": [1100, 780], "800x600": [800, 600], "844x390": [844, 390] };
-const EXTRA_STATES = ["library", "player-playing", "player-sleep-chapter", "add-text", "saving-sheet", "saving-under-way", "saving-full"];
+const EXTRA_STATES = ["library", "player-playing", "player-sleep-chapter", "add-text", "saving-sheet", "saving-under-way", "saving-full", "quality-behind"];
 
 // ------------------------------------------------------------------ the browser
 
@@ -434,6 +465,8 @@ async function openPage(fake, theme, [width, height]) {
         hold();
         setInterval(hold, 50);
       }`),
+    /** With what stands above it and under it. */
+    show: (name) => run(`named(${literal(name)}).scrollIntoView({ block: "center" })`),
     scrollDown: () =>
       run(`for (const one of document.querySelectorAll("main, main *")) one.scrollTop = 1e6`),
     pause: sleep,

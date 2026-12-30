@@ -55,7 +55,11 @@ impl Session {
         }
         // What was there before goes on speaking meanwhile.
         match self.quality.engine(id) {
-            Ok(engine) if self.quality.is_next(id) => self.speak_with(id, engine),
+            Ok(engine) if self.quality.is_next(id) => {
+                let last = self.quality.using().id;
+                self.speak_with(id, engine);
+                self.quality.let_go(last);
+            }
             Ok(_) => {}
             Err(error) => self.quality.could_not_open(id, &error),
         }
@@ -87,6 +91,7 @@ impl Session {
             if self.quality.using().id == level.id && level.id != STANDARD {
                 let engine = self.quality.engine(STANDARD).map_err(Problem::other)?;
                 self.speak_with(STANDARD, engine);
+                self.quality.let_go(level.id);
             }
         }
         self.quality.remove(level.id)

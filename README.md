@@ -10,7 +10,8 @@ The library, the text and the player are on the screen together: a library that 
 text with the place you were at; files (EPUB, PDF, Word, Markdown, plain text) and links read
 into it; samples of the voices; a sleep timer. Anything in the library can be saved as MP3 files
 for a phone or a music player. A phone on the same Wi-Fi can be let in with a code, and shows the
-same library and plays it. The voices (99 MB) download on first start. The app
+same library and plays it. The voices (99 MB) download on first start; for a computer that keeps up with it there is a better
+quality of them (326 MB), under Voice quality in Settings. The app
 looks for a newer version of itself once a day, and replaces itself with it at the press of a button.
 
 | Milestone | |
@@ -35,12 +36,12 @@ or newer. On Linux also what Tauri builds against (`webkit2gtk-4.1`, `libayatana
 | `npm ci` | The packages for the screens, from the lockfile, no install scripts run. |
 | `node scripts/fetch-onnxruntime.mjs` | ONNX Runtime for this computer, once (checked against a pinned SHA-256). |
 | `npm run tauri dev` | The app from its sources, reloading as they change. A phone is shown the screens of the last `npm run build`. With `READALOUD_PHONES_LISTEN=127.0.0.1` in front, "Listen on my phone" answers this computer only: for trying it with a browser here. |
-| `npm run dev` | The screens alone in a browser at `127.0.0.1:1420`, on a made-up backend. `?fake=` in the address forces a state: `ready`, `slow`, `offline`, `interrupted`, `no-space`, `damaged`, `other`, `no-speakers`, `library` (something of every sort in it), `desk` (the library of the wireframes), `saving` (with `desk`: a book is being saved as MP3), a reason why files and links cannot be read in, `phone` (the screens as on a phone), or several with commas; `src/backend/fake.ts` lists them all. |
+| `npm run dev` | The screens alone in a browser at `127.0.0.1:1420`, on a made-up backend. `?fake=` in the address forces a state: `ready`, `slow`, `offline`, `interrupted`, `no-space`, `damaged`, `other`, `no-speakers`, `library` (something of every sort in it), `desk` (the library of the wireframes), `saving` (with `desk`: a book is being saved as MP3), a reason why files and links cannot be read in, `phone` (the screens as on a phone), `better` (with `desk`: the better voice quality is in use), or several with commas; `src/backend/fake.ts` lists them all. |
 | `npm run tauri build` | The installer for this system, in `target/release/bundle`. `-- --no-bundle` for the program alone. |
 | `npm run check` | Typecheck and tests of the screens. |
 | `read-aloud --check FILE` | The built app tries itself as a first run goes (its page comes up, it downloads its voices, it plays a sentence **aloud**), writes what it found to FILE and ends with 0 if all of it worked. The Build workflow does this with each installer it has just installed. |
 | `cargo test --workspace` | The Rust tests. They need neither the voices nor a sound device. |
-| `node scripts/make-samples.mjs` | Makes the voices' samples that come with the app again (`src-tauri/resources/samples`): after a change to how the engine speaks. Files only, nothing is played. |
+| `node scripts/make-samples.mjs` | Makes the voices' samples that come with the app again (`src-tauri/resources/samples`), in every quality or in those named behind it: after a change to how the engine speaks. Files only, nothing is played. |
 | `node scripts/notices.mjs` | Writes `src-tauri/resources/licences.txt` again, the licences that every installer carries and the app shows: **after any change of a dependency**. |
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check`, `node scripts/check-licences.mjs`, `node scripts/notices.mjs --check` | What CI also runs. |
 
@@ -69,8 +70,8 @@ The core without a window, `cargo run --release -p readaloud-cli --` and then:
 
 | | |
 | --- | --- |
-| `fetch` | Downloads the voices into `vendor/models`. |
-| `speak --out out.wav "Some text."` | Speaks to a WAV file and says how fast it was and how loud the voice is. `--voice ID`, `--speed N` (0.8, 1, 1.2, 1.5, 1.75 or 2), `--words` for the time of every word, `--loudness DB` to bring the file to a loudness, `--file` for a text file. |
+| `fetch` | Downloads the voices into `vendor/models`; `fetch better` those of the better quality too. |
+| `speak --out out.wav "Some text."` | Speaks to a WAV file and says how fast it was and how loud the voice is. `--voice ID`, `--level better` for the better quality (also with `play` and `wait`), `--speed N` (0.8, 1, 1.2, 1.5, 1.75 or 2), `--words` for the time of every word, `--loudness DB` to bring the file to a loudness, `--file` for a text file. |
 | `speak --pieces …` | The same, cut as for somebody who has just pressed Play, and says when each piece was there. |
 | `play "Some text."` | Through the speakers, as the app does. |
 | `wait --file FILE` | How long somebody would wait from Play to the first sound, for each sentence, and after three quick skips over the longest one (`scripts/long-sentences.txt` has some). Nothing is heard. |

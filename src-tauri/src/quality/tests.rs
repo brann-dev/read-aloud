@@ -165,6 +165,28 @@ fn a_paused_reading_stays_paused_at_its_sentence() {
 }
 
 #[test]
+fn an_engine_that_does_not_speak_any_more_is_let_go() {
+    let folder = Folder::new("quality-let-go");
+    put(&folder, "better/voice.bin", FILE);
+    let desk = desk(&folder);
+    let nobody_has_it = Arc::strong_count(&desk.better);
+    desk.read(&"Some words. ".repeat(20));
+    desk.until_playing(0, 0);
+    for _ in 0..2 {
+        desk.session.choose_quality(BETTER).unwrap();
+        desk.until_using(BETTER);
+        desk.until_playing(0, 0);
+        desk.session.try_quality();
+        assert!(Arc::strong_count(&desk.better) > nobody_has_it);
+        desk.session.choose_quality(STANDARD).unwrap();
+        desk.until_using(STANDARD);
+        desk.until_playing(0, 0);
+        // It is hundreds of megabytes.
+        desk.wait("it to be let go", |_| Arc::strong_count(&desk.better) == nobody_has_it);
+    }
+}
+
+#[test]
 fn what_was_stopped_is_carried_on_from_there_also_after_the_app_was_closed() {
     let folder = Folder::new("quality-stop");
     {

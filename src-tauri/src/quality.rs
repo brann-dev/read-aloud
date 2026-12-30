@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use readaloud_core::levels::{self, Given, Keeps, Level, STANDARD, Share, sensible_threads};
 use readaloud_core::models::{self, FetchError, Go};
@@ -21,9 +21,12 @@ use readaloud_core::turns::Turns;
 use readaloud_player::Status;
 
 use crate::contract::{self, Event, LevelState, Problem, ProblemKind, Tell};
-use crate::lock;
 use crate::session::{DOWNLOAD_TRIES, PROGRESS_EVERY};
+use crate::{lock, memory};
 use waits::Waits;
+
+/// So long at most until an engine is closed that nobody wants any more.
+const LEAVES_OFF: Duration = Duration::from_secs(10);
 
 pub struct Quality {
     levels: Vec<Level>,
@@ -176,6 +179,24 @@ impl Quality {
         let engine = (level.open)(&given)?;
         open.insert(level.id, Arc::downgrade(&engine));
         Ok(engine)
+    }
+
+    /// Gives back the memory of an engine that does not speak any more, once nobody has it: whoever
+    /// was in the middle of a sentence leaves off in a moment. Not where something is saved with it,
+    /// which can take hours: whoever does that sees to it then. Returns at once.
+    pub fn let_go(&self, id: &str) {
+        let Some(engine) = lock(&self.open).get(id).cloned() else { return };
+        // Without a thread for it, it stays with the program until the next time.
+        let _ = std::thread::Builder::new().name("letting go".to_string()).spawn(move || {
+            let begun = Instant::now();
+            while engine.strong_count() > 0 {
+                if begun.elapsed() > LEAVES_OFF {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            memory::give_back();
+        });
     }
 
     /// Takes this one for the engine of the level that speaks.

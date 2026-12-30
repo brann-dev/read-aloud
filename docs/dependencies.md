@@ -12,7 +12,7 @@ tools left out) for the [Licences page](architecture.md#the-licences).
 
 | What | For | Licence | Note |
 | --- | --- | --- | --- |
-| Kokoro-82M v1.0, ONNX with durations (`onnx-community/Kokoro-82M-v1.0-ONNX-timestamped`, pinned commit) | The voice. Downloaded on first run, 99 MB with 12 voices. | Apache-2.0 | Its author says the training data includes synthetic speech from commercial services ([open-items.md](open-items.md), item 9). |
+| Kokoro-82M v1.0, ONNX with durations (`onnx-community/Kokoro-82M-v1.0-ONNX-timestamped`, pinned commit) | The voice. Downloaded on first run, 99 MB with 12 voices (`model_quantized.onnx`); on request also the better quality, 326 MB (`model.onnx`, the same model with 32-bit weights). | Apache-2.0, both files | Its author says the training data includes synthetic speech from commercial services ([open-items.md](open-items.md), item 9). |
 | `PeterReid/graphemes_to_phonemes_en_us` and `_gb` | Weights of the network that guesses unknown words, 3 MB each, inside `crates/g2p-fallback`. | Apache-2.0 | Stated on the model cards only: neither repository has a licence file. |
 | misaki's pronunciation dictionaries, inside `misaki-rs` | Words to sounds. | Apache-2.0 (`misaki-rs` itself is MIT) | The "silver" dictionary was made by running espeak-ng (GPL-3.0) over a word list. Both are used (the owner, 2026-12-29: not a concern); the "gold" one alone would mean more guessed words. |
 | spaCy's rules for words and the word tagger of its `en_core_web_sm`, inside `misaki-rs` | Whether "record" is a noun or a verb. | MIT | |

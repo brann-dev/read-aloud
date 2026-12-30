@@ -7,6 +7,7 @@
 mod check;
 mod contract;
 mod intake;
+mod memory;
 mod opened;
 mod phones;
 mod quality;

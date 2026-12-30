@@ -11,7 +11,11 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
    to how good the guesses are. Two of the voices' own names, Nicole and Fenrir, are guessed
    wrong; in their samples the right sounds are given by hand.
 5. **Graphics card or NPU.** Not used. Measure CoreML (Mac) and DirectML (Windows) against
-   the processor before building it: correctness first, then speed.
+   the processor before building it: correctness first, then speed. A level of voice quality from a
+   heavier engine (item 61) would need it, and then more than a flag: each level would have to say what it
+   can run on; "keeps up" would be measured for the card and not told from Standard's speed on the
+   processor; the size of the card's memory would have to be known before a download; and a card that is
+   busy or has gone would have to lead back to a level that runs without one.
 7. **Unsigned installers.** Windows shows "Windows protected your PC" and Smart App
    Control refuses outright; macOS needs Open Anyway in System Settings
    ([install.md](install.md)). Free ways out: the Microsoft Store (MSIX) for Windows, and
@@ -133,3 +137,18 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
 42. **The computer and a phone at the same time.** They share the one engine, a sentence at a
     time. Play at the computer waits for the sentence that is being made for a phone: up to 3 s
     here, 14 s on the slowest computer that was measured.
+61. **What a level of voice quality from another engine still needs**, beside its entry in the list
+    ([architecture.md](architecture.md#levels-of-voice-quality)). Its voices: a phone that has chosen one of
+    Standard's own is refused when that level is in use, and a document that is saved in it keeps
+    the voice's id only. Its memory: nothing asks how much this computer has, which was not needed for
+    870 MB. Its speed at 2×: an engine that does not speak faster itself is measured at whatever speed
+    is listened to, and that is taken for normal speed.
+62. **Nobody has listened to Better beside Standard.** In numbers the pace and the pauses are the same, and the
+    melody and the colour of the voice differ a little ([results](results/speech-engines.md)). Whether that is
+    worth 326 MB is for an ear.
+63. **A download that stands still.** If the connection dies without a word, as when a laptop sleeps, the
+    download waits for as long as the system lets it, for the first voices too. Stop answers at once, but
+    carrying on waits behind the dead connection until the app is opened anew. It needs a limit for
+    silence on the line, which `ureq` has only for a download as a whole.
+64. **Better on Windows and on a Mac** is tried by nobody yet. How it compares there with Standard is an
+    estimate from other processors; Apple's were not measured at all.

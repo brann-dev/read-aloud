@@ -87,7 +87,8 @@ const PARTS = [
     licence: "Apache-2.0",
     says: `By hexgrad, <https://huggingface.co/hexgrad/Kokoro-82M>, in the form that onnx-community made
 of it, <https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX-timestamped>. The app fetches
-them unchanged when it is first started. Neither place has a notice of its own. The short
+them unchanged when it is first started, and the same in a better quality when somebody asks for
+it. Neither place has a notice of its own. The short
 samples that come with the app were spoken by these voices.`,
     texts: [APACHE],
   },

@@ -84,8 +84,11 @@ async function phone(answers: Record<string, unknown> = {}) {
   });
   const sources: FakeSource[] = [];
   const open = (): EventSource => {
-    sources.push(new FakeSource());
-    return sources.at(-1) as unknown as EventSource;
+    const source = new FakeSource();
+    sources.push(source);
+    // How everything stands comes at once, while the page still asks for other things.
+    queueMicrotask(() => source.tell("quality", "standard"));
+    return source as unknown as EventSource;
   };
   const onLost = vi.fn();
   const line = createLine(onLost, send);
@@ -128,11 +131,6 @@ test("another voice quality at the computer is taken up, and the same one said a
   await backend.open(1);
   await settle();
   asked.length = 0;
-  sources[0]?.tell("quality", "standard");
-  // The line was away for a moment, and begins with how it stands.
-  sources[0]?.tell("quality", "standard");
-  await settle();
-  expect(asked).toEqual([]);
   all["pieces"] = PIECES.map((piece) => ({ ...piece, id: `${piece.id}2` }));
   sources[0]?.tell("quality", "better");
   await settle();
@@ -140,6 +138,11 @@ test("another voice quality at the computer is taken up, and the same one said a
     ["pieces", { id: 1, voice: "af_heart", speed: 1 }],
     ["piece", { piece: "a2" }],
   ]);
+  asked.length = 0;
+  // The line was away for a moment, and begins with how it stands once more.
+  sources[0]?.tell("quality", "better");
+  await settle();
+  expect(asked).toEqual([]);
   // It is not chosen on a phone.
   expect(backend.quality).toBeNull();
 });

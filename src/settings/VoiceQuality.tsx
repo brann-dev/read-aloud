@@ -21,10 +21,12 @@ export function VoiceQuality({ chooser }: { chooser: QualityChooser }) {
   const { data: quality } = useSuspenseQuery(qualityQuery(chooser));
   const { data: setup } = useSuspenseQuery(setupQuery(useBackend()));
   const isReady = setup.state === "ready";
+  const using = quality?.using;
   useEffect(() => {
-    // Nothing is lost if that cannot be found out: it is said what is known.
+    // And once more with another one: what was an estimate of it can be measured now. Nothing is
+    // lost if it cannot be found out.
     if (isReady) chooser.find().catch(() => undefined);
-  }, [chooser, isReady]);
+  }, [chooser, isReady, using]);
 
   if (quality === null) return null;
   if (!isReady) return <p className={styles.later}>{words.quality.later}</p>;

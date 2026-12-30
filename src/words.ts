@@ -352,7 +352,7 @@ export const words = {
     },
     finding: "Finding out how fast this computer is…",
     estimate:
-      "What is said of a quality that you do not have yet is an estimate, from how fast this computer speaks now.",
+      "What is said of a quality that is not in use is an estimate, from how fast this computer speaks now.",
     /** On the first run, while the voices are still on their way. */
     later: "There is a better quality to be had, once the voices are here.",
 

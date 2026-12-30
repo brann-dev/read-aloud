@@ -75,9 +75,11 @@ look, by 30 dB in all. The end of a chapter comes without that: nobody knows bef
 its last minute begins.
 
 `SpeechEngine` (`core::speech`) is the trait a second engine would implement. Nothing
-above it names Kokoro except the code that loads it.
+above it names Kokoro except the list of what can speak, `core::levels`.
 
-**Who speaks first.** There is one engine, and it says one sentence at a time. `core::turns` puts two
+**Who speaks first.** One sentence is spoken at a time, whatever speaks: there can be a second engine
+open, for a document that is saved in another quality, and both take their turn at ONNX Runtime
+(`OnnxRuntime::turn`). `core::turns` puts two
 others in front of it: `First`, which the player and the phones have, and `Patient`, for what is
 saved as files. A patient sentence begins only when nothing has been wanted by the others for a
 tenth of a second. One that has begun is given up in the middle, and spoken again later, when
@@ -86,6 +88,56 @@ that nothing is heard until the next sentence is there (`Status::Preparing`): ON
 between two steps when it is asked to (`speech::Stop`). An engine in front of another (`First`,
 `Patient`, `kept::Keeping`) has to pass on every method of the trait, one with a default of its own
 too.
+
+## Levels of voice quality
+
+`core::levels` is the list of what can speak, in the order it is offered: **Standard**, which every
+install has, and **Better**, the same Kokoro voices with all 32 bits of their weights. A `Level` has the
+files that it needs, the voices it has, whether it tells the times of words, what it costs beside
+Standard, and how to open it. The rest of the app goes by that and names no engine.
+`src-tauri/src/quality.rs` knows which of them are on this computer, and fetches and removes them;
+`session/choosing.rs` has another one speak. The flow is in [ux/flows.md](ux/flows.md), section 6.
+
+- **Changing over.** What was in use speaks until the other engine is open. Then the player is given
+  that one, and says the sentence it is at once more, as it does for another voice. For a second or
+  two both are in memory. What is chosen while it is still fetched is used as soon as it is here,
+  unless something else has been chosen by then.
+- **Everything that was spoken is named by its engine's id**: the store of kept speech, the record beside
+  saved MP3 files, and the pieces for phones. So nothing of one level is ever taken for the other's.
+- **Saving as MP3** stays in the level it was begun in. The library's table `saving` has it, for a start
+  after the app was closed in between. If that is not the level in use, its engine is opened for as
+  long as the saving takes. A level cannot be removed while a document is still to be saved in it.
+- **A phone** is told over its long answer when another level speaks (the event `quality`). It lets the
+  piece it plays end and goes on with the new ones, which are cut in the same places and have other
+  names: a browser keeps a sound by its name, and its times would not fit.
+- **The samples** are recordings that come with the app, for every level: `ID.wav` for Standard,
+  `LEVEL-ID.wav` for the others. The one of the level in use is played, in Settings that of either.
+
+**Whether this computer keeps up** goes by the share that the work takes of the time that is listened
+to. `core::turns` keeps it for every engine that has spoken since the start, with all that the computer
+did beside it. Up to two thirds of the time is "well", up to all of it "just", and more than that "too
+slow". A level that has not spoken is estimated from one that has, by the costs in the list. An estimate
+is taken to be a quarter off either way: "well" is promised only if it holds then too, and "too slow"
+said only where it is that at best. If nothing has spoken for eight seconds yet, opening the settings has
+twelve seconds spoken to nobody, when nobody waits for anything.
+How good the estimate is: [results/speech-engines.md](results/speech-engines.md).
+
+**When it does not** (`quality/waits.rs`): two waits within five minutes that nobody asked for, with a
+level that has no time to spare, and another one here that would keep up. Then the window is told which.
+
+**To add a level**, from another engine too:
+
+1. An entry in `levels::all()`: an id that stays, its files with their SHA-256, its voices, its cost
+   beside Standard (measured), what a second of it costs at twice the speed, and an `Opener`. An engine
+   that does not run on ONNX Runtime has to take its turn with the others by itself.
+2. Its name and its one line in `src/words.ts` and its id in `LEVELS` (`src/backend/types.ts`): the type
+   check asks for the first, a Rust test for the second.
+3. Its samples (`scripts/make-samples.mjs`), and the licence of its files in
+   [dependencies.md](dependencies.md) and `scripts/notices.mjs`.
+
+With other voices than Standard's, its first one speaks until one of them is chosen, and the voice that was
+chosen before is there again on the way back. What such a level still needs is in
+[open-items.md](open-items.md), item 61.
 
 ## The library
 
@@ -234,7 +286,7 @@ chapter marks inside one file do not.
 **In the app** (`src-tauri/src/savings.rs`; the flow is in [ux/flows.md](ux/flows.md), section 5)
 one thread saves one document after another, in the order they were asked for.
 
-- **The voice** is the one that was chosen when it was asked for, and stays that. **The speed** is
+- **The voice and its quality** are those that were chosen when it was asked for, and stay that. **The speed** is
   always normal: a player of files has a speed of its own. The silences between paragraphs and
   chapters are those of the player.
 - **A chapter without a word in it** does not become a file, and a sentence that cannot be spoken is
@@ -322,8 +374,8 @@ has its size and SHA-256 in the source, a download resumes where it stopped, and
 that does not match is thrown away. ONNX Runtime itself comes inside the installer
 (`scripts/fetch-onnxruntime.mjs` fetches Microsoft's build, checked the same way).
 
-The voices' **samples** come inside the installer too, as twelve WAV files that
-`scripts/make-samples.mjs` made with the same engine and brought to one loudness. They need
+The voices' **samples** come inside the installer too, as twelve WAV files for each level of voice quality
+that `scripts/make-samples.mjs` made with the same engines and brought to one loudness. They need
 neither the download nor the engine, and are played through the player's own output: a sample
 pauses the reading, and playing stops the sample.
 

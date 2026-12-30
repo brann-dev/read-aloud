@@ -563,8 +563,8 @@ def quality_page():
     slow = "This computer is probably too slow for it. The reading would stop again and again."
     std_about = "Comes with Read Aloud, and suits every computer."
     better_about = "The same voices in full detail. Standard is a smaller copy of them."
-    estimate = ("What is said of a quality that you do not have yet is an estimate, from how fast this computer "
-                "speaks now.")
+    estimate = ("What is said of a quality that is not in use is an estimate, from how fast this computer speaks "
+                "now.")
 
     def standard(on=True, fits=well):
         return level("Standard", std_about, fits, on=on)
