@@ -33,6 +33,8 @@ are the same four threads held to 200% and 130% of a core, to stand in for a slo
   sentences of 11, 35, 64 and 117 words: 0.4, 1.5, 1.5 and 1.5 s; slow, 1.7, 2.1, 3.0 and 2.5 s.
   Made whole, the longest takes 5.5 s, and 20 s slow. After three quick skips over it the next
   one, of 32 words, is heard as soon as after Play: 1.3 s, and 2.4 s slow.
+  In the app's own window, out of sight, the one of 117 words was heard 1.4 s after Play, and
+  its 34.8 s had no silence over 0.51 s.
 - **Told to stop, the model ends** within 0.04 s, wherever it is. Beside another sentence on the
   same four cores one takes 2.3 times as long. (2026-12-29)
 - **A few words alone are said in another way** than in their sentence (596 pieces, three
