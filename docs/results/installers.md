@@ -1,22 +1,23 @@
 # Installers: what was measured
 
-Built by the Build workflow on GitHub's machines, 2026-12-29, version 0.1.0 at commit
-`77a6550` (the desk layout, the library, files and web pages, listening on a phone). Each
+Built by the Build workflow on GitHub's machines, 2026-12-30, version 0.1.0 at commit
+`0a80c01` (all five milestones: with saving as MP3, updates and the licences). Each
 was then installed there as a person would and the app it left tried itself
 (`read-aloud --check`, [src-tauri/src/check.rs](../../src-tauri/src/check.rs)).
 
 | System | Installer | Size | The installed app's own check |
 | --- | --- | --- | --- |
-| Windows x64 | NSIS `-setup.exe`, run silently | 26.7 MiB | page after 0.2 s; voices downloaded and open after 4.4 s; no sound device there, and the app said so |
-| macOS, Apple silicon | `.dmg`, the app copied out of it | 37.9 MiB | page after 1.4 s; voices after 14.3 s; a sentence played to its end in 2.6 s |
-| Linux x64 | `.deb`, installed with apt | 39.1 MiB | page after 0.8 s; voices after 4.4 s; no sound device there, and the app said so |
-| Linux x64 | `.AppImage` | 110.9 MiB | the same, with the voices already there |
+| Windows x64 | NSIS `-setup.exe`, run silently | 27.6 MiB | page after 0.2 s; voices downloaded and open after 7.7 s; no sound device there, and the app said so |
+| macOS, Apple silicon | `.dmg`, the app copied out of it | 39.4 MiB | page after 1.4 s; voices after 10.4 s; a sentence played to its end in 2.6 s |
+| Linux x64 | `.deb`, installed with apt | 40.8 MiB | page after 0.7 s; voices after 7.8 s; no sound device there, and the app said so |
+| Linux x64 | `.AppImage` | 112.3 MiB | the same, with the voices already there |
 
 - **The AppImage built on Ubuntu 22.04 ran on Arch Linux.** The owner ran the first one
   (milestone 1) there by hand and listened. This one was started out of sight
-  (`scripts/dev/hidden-app.sh`) on a folder as the first one leaves it, the voices there
-  and a voice chosen: no welcome again, the chosen voice kept, the story read with the
-  words marked. Nobody has listened to it.
+  (`scripts/dev/hidden-app.sh`): it saved a text as an MP3 file that ffmpeg reads without a
+  complaint, and a sentence of 117 words was heard 1.7 s after Play. The one before it
+  (`77a6550`) was started on a folder as the first one leaves it, the voices there and a
+  voice chosen: no welcome again, and the chosen voice kept. Nobody has listened to either.
 - **macOS**: the app and the ONNX Runtime library in it are signed ad hoc, and `codesign
   --verify --deep --strict` accepts the bundle.
 - **Nobody has installed one by hand yet** on Windows or macOS, and nobody has heard one
@@ -44,6 +45,6 @@ server on the same computer.
 What the server was sent is in [privacy.md](../privacy.md), header by header.
 
 The Build workflow signed the file for each system with the real key (run 52659948943,
-2026-12-29): the AppImage, the Windows installer and the Mac's `.app.tar.gz` (40.1 MiB).
+2026-12-29): the AppImage, the Windows installer and the Mac's `.app.tar.gz` (40.5 MiB).
 `scripts/latest-json.mjs`, run by hand on what it built, held all three against the key in
 `tauri.conf.json` and wrote a `latest.json` for 0.1.0. No release was made.
