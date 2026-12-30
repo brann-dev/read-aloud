@@ -143,8 +143,9 @@ impl Near<'_> {
         if !of.starts_with(|first: char| first.is_ascii_digit()) {
             return None;
         }
-        // The number of a page, which old books on the web have in their text: "0023m".
-        if of.len() > 1 && of.starts_with('0') && of.bytes().all(|digit| digit.is_ascii_digit()) {
+        // The number of a page, which old books on the web have in their text: "0023m", "20009m".
+        let is_page = (of.len() > 1 && of.starts_with('0')) || (of.len() > 4 && !is_apart);
+        if is_page && of.bytes().all(|digit| digit.is_ascii_digit()) {
             return None;
         }
         // "$5 m" is money.
@@ -477,7 +478,7 @@ pub(super) mod tests {
         "Love from Anna XXX",
         "I met Jan. She sang.",
         "He raised $5 m in a year.",
-        "It ends here. 0023m Another page.",
+        "It ends here. 0023m Another page. 20009m And another.",
         "Vitamin C and Malcolm X.",
         "She had a Co in her hand.",
     ];
