@@ -7,10 +7,13 @@
 //! - **One run is made at a time**, whoever asks: the player, a phone, a document that is being saved. A
 //!   sentence that is in none of the last runs begins another, and what is still being made is left off, but
 //!   not while somebody is in the middle of a sentence of it.
+//! - **Words that were left out**, which happens to Ming, are noticed: there is no time for them in the sound. If
+//!   nothing of the sentence was heard yet, it is said again in another way.
 //! - **The helper** has the card's memory only while it is needed. It is started for the first sentence, and
 //!   ends when nothing has been made for a while. That takes seconds, and is told ([`News`]).
 
 use std::collections::VecDeque;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
@@ -26,7 +29,7 @@ use readaloud_core::speech::{
 use readaloud_core::text::estimated_ms;
 use readaloud_word_times::{Said, WordTimes};
 
-use crate::run::{Broken, InOneGo, LOOK_AGAIN, Look, Run, Sentence};
+use crate::run::{Broken, InOneGo, LOOK_AGAIN, Look, Run, Sentence, left_out};
 use crate::{
     Card, CardKind, EngineKind, Failure, Patience, Program, SAMPLE_RATE, Speaker, Voice, VoiceFile,
     VoicesError, cards, feeding,
@@ -66,6 +69,9 @@ const LEAST: Duration = Duration::from_millis(1200);
 const SPEAKING: f64 = 0.85;
 /// The helper is asked so many times for the same before the voices are given up.
 const TRIES: u32 = 2;
+/// A sentence in which words seem to be left out is said again so many times, each time in another way. The
+/// one with the fewest left out is taken.
+const TAKES: u32 = 3;
 /// How long to wait for another set of ours to have ended its run, when both want the card's memory.
 const OTHERS_END: Duration = Duration::from_secs(20);
 
@@ -190,7 +196,19 @@ impl OnCard {
     ) -> Taking<'a> {
         let finish = Finish::new(SAMPLE_RATE, speed, voice.gain, sentence.words.clone());
         let next = next.iter().filter(|next| has_words(next)).map(ToString::to_string).collect();
-        Taking { engine: self, sentence, next, voice, speed, finish, joined: None, tries: 0, over: false }
+        Taking {
+            engine: self,
+            sentence,
+            next,
+            voice,
+            speed,
+            finish,
+            joined: None,
+            tries: 0,
+            take: 0,
+            best: None,
+            over: false,
+        }
     }
 }
 
@@ -344,11 +362,12 @@ impl Shared {
         drop(runs);
         let (shared, making) = (self.clone(), run.clone());
         let begun = std::thread::Builder::new().name("voices".to_string()).spawn(move || {
-            let how = {
+            let how = catch_unwind(AssertUnwindSafe(|| {
                 let _making = lock(&shared.making);
                 shared.make(&making)
-            };
-            making.end(how);
+            }));
+            // However it ended, nobody is to wait for more of it.
+            making.end(how.unwrap_or_else(|_| Err(Broken::Failed("it was given up".to_string()))));
             shared.changed.notify_all();
         });
         if let Err(error) = begun {
@@ -554,7 +573,18 @@ struct Taking<'a> {
     finish: Finish,
     joined: Option<(Arc<Run>, usize)>,
     tries: u32,
+    /// In which way it is being said.
+    take: u32,
+    /// How it was said before, with how many words left out.
+    best: Option<AsSaid>,
     over: bool,
+}
+
+/// A sentence that has been said.
+struct AsSaid {
+    sound: Vec<f32>,
+    said: Vec<Said>,
+    left_out: usize,
 }
 
 impl Speaking for Taking<'_> {
@@ -577,11 +607,12 @@ impl Speaking for Taking<'_> {
             let made = run.samples();
             match run.look(at, &shared.times) {
                 Look::Whole(sound) => {
-                    let sounds: Vec<&str> = self.sentence.sounds.iter().map(String::as_str).collect();
-                    let said = shared.times.of(&sound, SAMPLE_RATE, &sounds);
                     self.leave(false);
-                    self.over = true;
-                    return Ok(Some(self.finish.end(&sound, &said)));
+                    if let Some(AsSaid { sound, said, .. }) = self.judge(sound) {
+                        self.over = true;
+                        return Ok(Some(self.finish.end(&sound, &said)));
+                    }
+                    continue;
                 }
                 Look::Part { sound, said } => {
                     if self.is_time(patience, begun, &run, &said)
@@ -593,6 +624,11 @@ impl Speaking for Taking<'_> {
                 Look::NoMore => {}
                 Look::Broken(broken) => {
                     self.leave(false);
+                    // It was only asked for once more.
+                    if let Some(AsSaid { sound, said, .. }) = self.best.take() {
+                        self.over = true;
+                        return Ok(Some(self.finish.end(&sound, &said)));
+                    }
                     let goes_on = matches!(broken, Broken::Failed(_) | Broken::LeftOff);
                     // Half of a sentence cannot be gone on with: another run would say it in another way.
                     if !goes_on || self.finish.given() > 0 || self.tries >= TRIES {
@@ -618,13 +654,32 @@ impl Taking<'_> {
             return Ok(joined.clone());
         }
         let (shared, voice) = (&self.engine.shared, self.voice.voice.id.as_str());
-        let found = shared.find(&mut lock(&shared.runs), &self.sentence, voice);
+        let is_new = self.take > 0;
+        let found = if is_new { None } else { shared.find(&mut lock(&shared.runs), &self.sentence, voice) };
         let joined = match found {
             Some(found) => found,
-            None => shared.begin(Run::new(voice, 0, self.together()?), true, stop)?,
+            None => shared.begin(Run::new(voice, self.take, self.together()?), !is_new, stop)?,
         };
         self.joined = Some(joined.clone());
         Ok(joined)
+    }
+
+    /// Takes a sentence that has been said to its end, or nothing where it is to be said once more: some of its
+    /// words were left out, and nobody has heard any of it.
+    fn judge(&mut self, sound: Vec<f32>) -> Option<AsSaid> {
+        let sounds: Vec<&str> = self.sentence.sounds.iter().map(String::as_str).collect();
+        let said = self.engine.shared.times.of(&sound, SAMPLE_RATE, &sounds);
+        let now = AsSaid { left_out: left_out(&said, &sounds), sound, said };
+        let best = match self.best.take() {
+            Some(before) if before.left_out <= now.left_out => before,
+            _ => now,
+        };
+        if best.left_out == 0 || self.finish.given() > 0 || self.take + 1 >= TAKES {
+            return Some(best);
+        }
+        self.best = Some(best);
+        self.take += 1;
+        None
     }
 
     /// This sentence and as many after it as are said in one go.

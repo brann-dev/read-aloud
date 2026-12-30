@@ -175,7 +175,9 @@ impl Run {
         let mut made = self.made();
         let new = made.sound.len() - made.looked;
         let is_long_ago = made.looked_at.is_none_or(|looked| looked.elapsed() >= LOOK_AGAIN);
-        let is_more = made.over.is_some() || new >= LOOK_EVERY || (new > 0 && is_long_ago);
+        // In a long sentence less often: each look goes over all of it.
+        let is_enough = new >= LOOK_EVERY.max(made.looked / 16);
+        let is_more = made.over.is_some() || is_enough || (new > 0 && is_long_ago);
         if made.ends.len() <= at && !is_more {
             return Look::NoMore;
         }
@@ -220,11 +222,8 @@ impl Run {
             let left = &self.sentences[first..];
             let sounds: Vec<&str> =
                 left.iter().flat_map(|sentence| &sentence.sounds).map(String::as_str).collect();
-            let said = if is_whole {
-                times.of(sound, SAMPLE_RATE, &sounds)
-            } else {
-                times.so_far(sound, SAMPLE_RATE, &sounds)
-            };
+            let said =
+                if is_whole { times.of(sound, SAMPLE_RATE, &sounds) } else { certain(sound, &sounds, times) };
             let count = left[0].sounds.len();
             // The next sentence has begun, and its first word is over.
             let (Some(last), Some(next)) =
@@ -232,7 +231,14 @@ impl Run {
             else {
                 return Some(said);
             };
-            made.ends.push(begins + cut::between(sound, SAMPLE_RATE, *last, *next));
+            let cut = cut::between(sound, SAMPLE_RATE, *last, *next);
+            // Nearly always there is a pause. Where there seems to be none, the first word of the next sentence was
+            // found in the last sound of this one, as "I" is in "reply", because it has not been said yet.
+            let more = left[1].sounds.len().min(WORDS_WITHOUT_A_PAUSE);
+            if !is_whole && !cut.is_pause && said.len() < count + more {
+                return Some(said);
+            }
+            made.ends.push(begins + cut.at);
         }
         None
     }
@@ -260,6 +266,62 @@ impl Run {
         let texts = self.sentences.iter().map(|sentence| sentence.text.clone());
         InOneGo { sound: made.sound.clone(), sentences: texts.zip(made.ends.iter().copied()).collect() }
     }
+}
+
+/// Nobody says more sounds than this in a second, and most say half as many. Where there are more words to
+/// choose from than can have been said, some of them are found in anything.
+const SOUNDS_A_SECOND: f64 = 20.0;
+/// Two looks have to agree on a word, one of them with so much less of the sound; and so exactly.
+const LESS: usize = SAMPLE_RATE as usize / 5;
+const AGREE_MS: u32 = 60;
+/// So many words of the next sentence have to be certain where there is no pause before them.
+const WORDS_WITHOUT_A_PAUSE: usize = 3;
+/// Two words in a row take no less than this for each of their sounds, whoever speaks. Of 482 sentences that
+/// had all of their words one had two that seemed to take less, and of 33 in which some were left out 30 did
+/// (docs/results/helper.md).
+const SHORTEST_MS: usize = 22;
+
+/// The words that have been said by now, and when, as far as that is certain.
+fn certain(sound: &[f32], sounds: &[&str], times: &WordTimes) -> Vec<Said> {
+    let look = |sound: &[f32]| {
+        let most = (sound.len() as f64 / f64::from(SAMPLE_RATE) * SOUNDS_A_SECOND) as usize;
+        let mut said = 0;
+        let can_be = |word: &&&str| {
+            said += count_sounds(word);
+            said <= most
+        };
+        let count = sounds.iter().take_while(can_be).count();
+        times.so_far(sound, SAMPLE_RATE, &sounds[..count])
+    };
+    let (more, less) = (look(sound), look(&sound[..sound.len().saturating_sub(LESS)]));
+    let agree = |(one, other): &(&Said, &Said)| {
+        one.start_ms.abs_diff(other.start_ms) <= AGREE_MS && one.end_ms.abs_diff(other.end_ms) <= AGREE_MS
+    };
+    let count = more.iter().zip(&less).take_while(agree).count();
+    // Words that have not been said yet can be found at the end of the last one, in no time at all.
+    let count = hurried(&more[..count], sounds).next().unwrap_or(count);
+    more[..count].to_vec()
+}
+
+/// How many words of a sentence seem to be left out: the sound has no time for them.
+pub(crate) fn left_out(said: &[Said], sounds: &[&str]) -> usize {
+    hurried(said, sounds).count()
+}
+
+/// The first of each two words in a row for which there is less time than anybody needs to say them: they were
+/// not said, or not yet.
+fn hurried<'a>(said: &'a [Said], sounds: &'a [&str]) -> impl Iterator<Item = usize> + 'a {
+    (0..said.len()).filter(|at| {
+        let two = *at..(at + 2).min(said.len());
+        let sounds: usize = sounds[two.clone()].iter().map(|word| count_sounds(word)).sum();
+        let took: u32 = said[two].iter().map(|word| word.end_ms - word.start_ms).sum();
+        (took as usize) < sounds * SHORTEST_MS
+    })
+}
+
+/// Marks of stress and length are no sounds.
+fn count_sounds(word: &str) -> usize {
+    word.chars().filter(|sound| !matches!(sound, 'ˈ' | 'ˌ' | 'ː')).count()
 }
 
 /// Where a sound is cut out of another it begins and ends without a click, also when it is not quiet there.

@@ -1,5 +1,6 @@
 //! The voices as the app has them, one sentence at a time, against the stand-in for the helper. It says two
-//! sentences for real, and hums everything else, half a second for a word.
+//! sentences for real, and hums everything else, half a second for a word. In a hum no word is found, so
+//! what is hummed is asked for three times.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -157,27 +158,28 @@ fn the_sentences_of_a_paragraph_are_said_in_one_go_and_each_is_had_by_itself() {
 #[test]
 fn a_jump_begins_with_the_sentence_that_was_jumped_to_and_what_was_said_is_there_for_another_speed() {
     let trial = trial("well");
-    let after = trial.say(THIS, &[HELLO, "And so on."]);
-    assert_eq!(trial.asked(), [format!("0 {AS_WRITTEN} {HELLO} And so on.")]);
+    let after = trial.say(THIS, &[HELLO, HELLO]);
+    assert_eq!(trial.asked(), [format!("0 {AS_WRITTEN} {HELLO} {HELLO}")]);
     let twice = trial.say_as(THIS, &[HELLO], "george", 2.0).unwrap();
     assert_eq!(trial.asked().len(), 1, "it is there already");
     assert!(twice.duration_ms().abs_diff(after.duration_ms() / 2) <= 15);
     assert!(twice.words[3].start_ms.abs_diff(after.words[3].start_ms / 2) <= 20);
-    // One that comes before it is in no run.
-    trial.say("It was late.", &[THIS]);
-    assert_eq!(trial.asked().len(), 2);
+    // Of the same words said twice the next is the one after the last.
+    trial.say(HELLO, &[HELLO]);
+    trial.say(HELLO, &[]);
+    assert_eq!(trial.asked().len(), 1);
 }
 
 #[test]
 fn no_more_is_said_in_one_go_than_the_engine_reads_well() {
     let trial = trial("well");
-    let long = "word ".repeat(18) + "end.";
-    trial.say("One.", &[&long, &long, "Two."]);
-    assert_eq!(trial.asked(), [format!("0 One. {long}")], "the next one would be over 130 letters");
+    trial.say(HELLO, &[THIS, THIS, HELLO, THIS, HELLO]);
+    let first = format!("0 {HELLO} {AS_WRITTEN} {AS_WRITTEN} {HELLO}");
+    assert_eq!(trial.asked(), [first], "the next one would be over 130 letters");
     // What nothing is said in takes no part, and is no sound by itself.
-    trial.say("Three.", &["* * *", "Four."]);
-    assert_eq!(trial.asked()[1], "0 Three. Four.");
-    assert!(trial.say("* * *", &["Four."]).samples.is_empty());
+    trial.say_as(HELLO, &["* * *", THIS], "emma", 1.0).unwrap();
+    assert_eq!(trial.asked()[1], format!("0 {HELLO} {AS_WRITTEN}"));
+    assert!(trial.say("* * *", &[HELLO]).samples.is_empty());
     assert_eq!(trial.asked().len(), 2);
 }
 
@@ -186,13 +188,14 @@ fn numbers_and_the_persons_own_words_are_in_words() {
     let trial = trial("well");
     trial.own.set(vec![OwnWord::new("Nguyen", "win").unwrap()]);
     trial.say("Nguyen has 183 of them.", &[]);
-    assert_eq!(trial.asked(), ["0 win has one hundred eighty three of them."]);
+    assert_eq!(trial.asked()[0], "0 win has one hundred eighty three of them.");
+    let before = trial.asked().len();
     assert!(!trial.engine.manner("Nguyen has 183 of them.").is_empty());
     trial.own.set(Vec::new());
     trial.say("Nguyen has 183 of them.", &[]);
-    assert_eq!(trial.asked().len(), 2, "it is said otherwise now");
+    assert!(trial.asked().len() > before, "it is said otherwise now");
     trial.engine.speak_spelled("nih-KOHL", "george").unwrap();
-    assert_eq!(trial.asked()[2], "0 nihkohl");
+    assert_eq!(trial.asked().last().map(String::as_str), Some("0 nihkohl"));
 }
 
 #[test]
@@ -233,18 +236,18 @@ fn whoever_stops_leaves_off_at_once_and_what_nobody_wants_is_not_made() {
 #[test]
 fn of_two_who_listen_each_has_the_whole_of_a_sentence() {
     let trial = trial("takes-its-time");
-    let say = |text: &'static str, next: &'static [&'static str]| {
+    let say = |text: &'static str, next: &'static [&'static str], voice: &'static str| {
         let engine = trial.engine.clone();
         std::thread::spawn(move || {
-            speak_among_unless_stopped(&*engine, text, next, "george", Speed::NORMAL, &Stop::default())
+            speak_among_unless_stopped(&*engine, text, next, voice, Speed::NORMAL, &Stop::default())
         })
     };
-    let one = say(HELLO, &[THIS]);
+    let one = say(HELLO, &[THIS], "george");
     trial.wait("the first to be begun", |trial| trial.asked().len() == 1);
-    let other = say("Somebody else has a word.", &[]);
+    let other = say(HELLO, &[], "emma");
     let one = one.join().unwrap().expect("it is not taken from whoever is at it");
     assert_eq!(words(HELLO, &one).len(), 3);
-    assert_eq!(other.join().unwrap().unwrap().duration_ms() / 100, 25 + 3);
+    assert_eq!(words(HELLO, &other.join().unwrap().unwrap()).len(), 3);
     // What came after the first was left off, and is said when it is asked for.
     trial.say(THIS, &[]);
     assert_eq!(trial.asked().len(), 3);
@@ -258,6 +261,32 @@ fn when_the_helper_dies_in_a_sentence_it_is_said_again_and_nobody_notices() {
     assert_eq!(trial.asked().len(), 2);
     let ready = |first| [News::GettingReady { first }, News::Ready];
     assert_eq!(trial.news(), [ready(true), ready(false)].concat());
+}
+
+#[test]
+fn a_sentence_with_words_left_out_is_said_again_if_nobody_has_heard_it() {
+    let whole = trial("well").say(THIS, &[]);
+    let trial = trial("skips");
+    let hello = trial.say(HELLO, &[THIS]);
+    assert_eq!(words(HELLO, &hello).len(), 3);
+    let this = trial.say(THIS, &[HELLO]);
+    assert!(this.duration_ms().abs_diff(whole.duration_ms()) <= 30, "{} ms", this.duration_ms());
+    let again = format!("1 {AS_WRITTEN} {HELLO}");
+    assert_eq!(trial.asked(), [format!("0 {HELLO} {AS_WRITTEN}"), again]);
+    // What was said well is had from there from now on.
+    trial.say(THIS, &[]);
+    trial.say(HELLO, &[]);
+    assert_eq!(trial.asked().len(), 2);
+}
+
+#[test]
+fn one_that_never_has_all_of_its_words_is_taken_as_it_is_after_the_third_time() {
+    let trial = trial("always-skips");
+    let text = format!("{HELLO} {THIS}");
+    let said = trial.say(&text, &[]);
+    assert_eq!(words(&text, &said).len(), 13);
+    let takes: Vec<String> = trial.asked().iter().map(|line| line[..1].to_string()).collect();
+    assert_eq!(takes, ["0", "1", "2"]);
 }
 
 #[test]

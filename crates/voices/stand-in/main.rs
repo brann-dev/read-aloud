@@ -128,15 +128,20 @@ impl Engine for Hum {
         if self.wrong == "always-dies" && in_earnest {
             abort();
         }
-        if let Some(sound) = really_said(text) {
+        if let Some(mut sound) = really_said(text) {
+            // The middle of the second sentence is not said, in the first take, or in none.
+            let skips = self.wrong == "always-skips" || (self.wrong == "skips" && take == 0);
+            if skips && let Some((hello, _)) = spoken().filter(|_| text.starts_with(HELLO)) {
+                sound.drain(hello.len() + RATE as usize..hello.len() + 2 * RATE as usize);
+            }
             for (n, stretch) in sound.chunks(RATE as usize / 10).enumerate() {
                 match self.wrong.as_str() {
                     // In the middle of a sentence, and only once.
                     "dies" if n == 12 && self.first_time() => abort(),
                     // A tenth of a second in a fiftieth.
                     "takes-its-time" => sleep(Duration::from_millis(20)),
-                    // It is held after two seconds until the test lets it go on.
-                    "held" if n >= 20 => {
+                    // It is held after 2.4 seconds until the test lets it go on.
+                    "held" if n >= 24 => {
                         for _ in 0..1000 {
                             if self.voices.join("go-on").exists() || !heard(&[], RATE) {
                                 break;
