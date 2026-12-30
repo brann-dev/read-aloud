@@ -25,9 +25,13 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
    programme is 99 dollars a year.
 9. **Kokoro's training data** includes synthetic speech from commercial text-to-speech
    services, by its author's account. The weights are Apache-2.0; the owner should know.
-10. **Other engines worth a listen.** Kokoro-Turbo is three times faster with the same
-    voices (few downloads, lower scores in its own card). Nobody has listened to it. The
-    owner on Kokoro's voices, 2026-12-30: good enough for a release, and they could use work.
+10. **Two more sets of voices, for a computer with a graphics card.** The owner heard one passage
+    from four engines (2026-12-30): Kokoro "the most robotic", Phonon "a great storyteller" (it
+    is in since 0.2.0, as Storyteller), Ming-3.0-tts "very good" though the room changes where
+    its pieces join, Qwen3-TTS good and "slightly more like AI"; and all of them are to be on
+    offer. Ming and Qwen need a graphics card and about 2 GB each, and a helper program beside
+    the app: being built. Ming is fed its own voices as they are (a cleaned voice prompt cured
+    the joins by measurement and sounded "like a tin can" to the owner).
 11. **Other languages than English.** A document in another language is added like any other
     and read with English voices, which nobody can follow. `ingest` passes on the language a
     document says it is in, and the app does nothing with it; a text or a PDF seldom says.
