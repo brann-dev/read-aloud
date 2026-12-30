@@ -56,9 +56,29 @@ pub fn pieces(engine: EngineKind, text: &str) -> Vec<Range<usize>> {
     pieces
 }
 
-/// What is said of a piece: its words with one space between them.
-pub fn said(piece: &str) -> String {
-    piece.split_whitespace().collect::<Vec<_>>().join(" ")
+/// What the engine is handed for a piece: its words with one space between them. Ming gets the quotation marks
+/// that books are printed with: a straight one behind a short word is said with it now and then, and `"Well,"`
+/// was "Melon" in all of its voices.
+pub fn said(engine: EngineKind, piece: &str) -> String {
+    let line = piece.split_whitespace().collect::<Vec<_>>().join(" ");
+    match engine {
+        EngineKind::Ming => as_printed(&line),
+        EngineKind::Qwen => line,
+    }
+}
+
+fn as_printed(line: &str) -> String {
+    let mut before = ' ';
+    let mark = |mark: char| {
+        let opens = before.is_whitespace() || matches!(before, '(' | '[' | '—' | '–');
+        before = mark;
+        match mark {
+            '"' if opens => '“',
+            '"' => '”',
+            other => other,
+        }
+    };
+    line.chars().map(mark).collect()
 }
 
 /// A sentence that is too long by itself, cut after the last comma or the like that leaves a piece of the
@@ -159,6 +179,17 @@ mod tests {
 
     #[test]
     fn it_is_said_in_one_line() {
-        assert_eq!(said(" one\n  two\tthree "), "one two three");
+        assert_eq!(said(EngineKind::Qwen, " one\n  \"two\"\tthree "), "one \"two\" three");
+    }
+
+    #[test]
+    fn ming_is_handed_quotation_marks_as_in_print() {
+        let said = |text| said(EngineKind::Ming, text);
+        assert_eq!(said("\"Well,\" she said, \"it's late.\""), "“Well,” she said, “it's late.”");
+        assert_eq!(
+            said("He left (\"for good\")—\"or so,\" they say."),
+            "He left (“for good”)—“or so,” they say."
+        );
+        assert_eq!(said("“Well,” she said."), "“Well,” she said.");
     }
 }

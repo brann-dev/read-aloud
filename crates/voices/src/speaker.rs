@@ -259,7 +259,8 @@ impl Speaker {
         };
         // A place that is not one of this text has nothing in it to say.
         pieces.retain(|piece| text.get(piece.clone()).is_some_and(|said| !said.trim().is_empty()));
-        let said = pieces.iter().map(|piece| feeding::said(&text[piece.clone()])).collect();
+        let said =
+            pieces.iter().map(|piece| feeding::said(opened.file.engine, &text[piece.clone()])).collect();
         Ok(Reading {
             speaker: self,
             state,
