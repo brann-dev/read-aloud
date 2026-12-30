@@ -21,10 +21,11 @@ use std::time::Duration;
 use bytes::Bytes;
 use http_body_util::combinators::UnsyncBoxBody;
 use http_body_util::{BodyExt, Full, Limited};
-use hyper::body::Incoming;
+use hyper::body::{Body as _, Incoming};
 use hyper::header::{
-    ACCEPT_RANGES, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
-    HeaderMap, HeaderName, HeaderValue, IF_RANGE, RANGE, REFERRER_POLICY, SET_COOKIE, X_CONTENT_TYPE_OPTIONS,
+    ACCEPT_RANGES, CACHE_CONTROL, CONNECTION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_SECURITY_POLICY,
+    CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, IF_RANGE, RANGE, REFERRER_POLICY, SET_COOKIE,
+    X_CONTENT_TYPE_OPTIONS,
 };
 use hyper::http::request::Parts;
 use hyper::{Method, Request, Response, StatusCode};
@@ -40,9 +41,9 @@ pub type Body = UnsyncBoxBody<Bytes, Infallible>;
 const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
     media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-/// As much as a text may have (`readaloud-ingest`), written as JSON.
+/// As much as a text may have (`readaloud-ingest`), written as JSON. The page knows both of these
+/// (`src/phone/ask.ts`), and sends nothing larger.
 const TEXT_BYTES: usize = 40 * 1024 * 1024;
-/// As much as a file may have. The page says so before it sends a larger one.
 const FILE_BYTES: usize = 256 * 1024 * 1024;
 const SMALL_BYTES: usize = 64 * 1024;
 const SMALL_WITHIN: Duration = Duration::from_secs(20);
@@ -55,6 +56,7 @@ pub async fn answer(
     known: &AtomicBool,
 ) -> Response<Body> {
     let (request, body) = request.into_parts();
+    let has_body = !body.is_end_stream();
     let mut answer = if !matches!(request.method, Method::GET | Method::HEAD | Method::POST) {
         empty(StatusCode::METHOD_NOT_ALLOWED)
     } else if door::is_from_our_page(&request, own) {
@@ -62,6 +64,11 @@ pub async fn answer(
     } else {
         empty(StatusCode::FORBIDDEN)
     };
+    // Most of these are refused before their body has been read. Whether it was there already is
+    // chance, so what follows does not depend on it: the connection ends here (`linger`).
+    if has_body && answer.status().is_client_error() && answer.status() != StatusCode::UNPROCESSABLE_ENTITY {
+        answer.headers_mut().insert(CONNECTION, HeaderValue::from_static("close"));
+    }
     let headers = answer.headers_mut();
     for (name, value) in [
         (X_CONTENT_TYPE_OPTIONS, "nosniff"),
@@ -326,6 +333,15 @@ mod tests {
             assert_eq!(part(odd), Part::Whole, "{odd}");
         }
         assert_eq!(part_of(&HeaderValue::from_static("bytes=0-1"), 0), Part::None);
+    }
+
+    #[test]
+    fn the_page_knows_how_much_may_be_sent() {
+        let page = include_str!("../../../src/phone/ask.ts");
+        for (name, bytes) in [("LARGEST_TEXT_BYTES", TEXT_BYTES), ("LARGEST_FILE_BYTES", FILE_BYTES)] {
+            let known = format!("{name} = {} * 1024 * 1024;", bytes / 1024 / 1024);
+            assert!(page.contains(&known), "{known}");
+        }
     }
 
     #[test]

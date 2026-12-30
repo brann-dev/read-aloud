@@ -11,6 +11,7 @@ mod code;
 mod commands;
 mod door;
 mod home;
+mod linger;
 mod news;
 mod pieces;
 mod remembered;

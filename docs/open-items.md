@@ -45,6 +45,9 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     - The sleep timer at "End of chapter". On an iPhone the last minute does not get quieter.
     - Close the app on the computer while the phone plays, open it again, press Try again.
     - Add a file from the phone, and a link.
+    - Forget the phone at the computer while it adds a file of some 50 MB: does the page say that
+      it has to be let in? Then add a film: is it refused as a kind of file that cannot be opened
+      (up to 256 MB) or as too large?
     Also on Windows and on a Mac: the question about the firewall, and whether the picture has
     the right address.
 15. **How long the first Play takes on a phone** with a slow computer. A piece is spoken whole

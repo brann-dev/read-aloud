@@ -123,6 +123,10 @@ document aloud.
 - Bounds: 64 connections, 16 from one address, 16 KB of headers, 64 KB for a command (a text
   40 MB, a file 256 MB, one of these at a time), and a time for everything. A connection on which
   nobody was let in ends after a minute.
+- **A refusal arrives whole** (`phones/linger.rs`). Most requests are refused by their headers,
+  while the body is still being sent. A connection closed with something unread in it is cut off,
+  and on some systems that takes the answer with it. So only the computer's side is closed at
+  first, and what still comes is thrown away: for ten seconds and 16 MB at most.
 - A link added on a phone is fetched with `Reach::Public`, for good: the library keeps which
   device it came from, and trying it again at the computer does not open the house to it.
 - Every answer forbids the page anything but its own files and connections

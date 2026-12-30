@@ -20,6 +20,7 @@ use tokio::time::timeout;
 use super::Inner;
 use super::answers;
 use super::door;
+use super::linger::{self, Lingering};
 use crate::lock;
 
 /// A browser opens six connections to one address. Two phones behind one address do not
@@ -165,7 +166,7 @@ async fn serve(stream: TcpStream, own: SocketAddr, inner: Arc<Inner>) {
         .header_read_timeout(HEADERS_WITHIN)
         .max_header_size(HEADER_BYTES)
         .max_headers(HEADERS)
-        .serve_connection(TokioIo::new(stream), service);
+        .serve_connection(TokioIo::new(Lingering::new(stream, linger::BOUNDS)), service);
     // An error is a phone that has gone, or somebody who does not speak HTTP.
     let mut connection = pin!(connection);
     if timeout(STRANGERS_LEAVE_AFTER, connection.as_mut()).await.is_ok() || !known.load(Ordering::Relaxed) {

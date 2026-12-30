@@ -114,8 +114,8 @@ impl Browser {
             head += &format!("Content-Length: {}\r\n", body.len());
         }
         stream.write_all((head + "\r\n").as_bytes()).unwrap();
-        // It may have been refused before all of it was sent.
-        let _ = stream.write_all(body);
+        // All of it, before anything is read, as browsers do.
+        stream.write_all(body).expect("a request is taken whole, also one that is refused");
         BufReader::new(stream)
     }
 
@@ -176,9 +176,18 @@ fn read_head(reader: &mut BufReader<TcpStream>) -> Reply {
     Reply { status, headers, body: Vec::new() }
 }
 
+/// The answer to a request that said `Connection: close`: as long as it says it is, and then
+/// the end of the connection. A reset in place of the end is what loses answers on some systems.
 fn read_reply(mut reader: BufReader<TcpStream>) -> Reply {
     let mut reply = read_head(&mut reader);
-    reader.read_to_end(&mut reply.body).unwrap();
+    let length = match reply.header("content-length") {
+        "" => 0,
+        length => length.parse().unwrap(),
+    };
+    reply.body = vec![0; length];
+    reader.read_exact(&mut reply.body).unwrap();
+    let after = reader.read(&mut [0; 1]).expect("the connection ends, and is not cut off");
+    assert_eq!(after, 0, "nothing comes after the answer");
     reply
 }
 
@@ -532,14 +541,111 @@ fn what_is_too_large_or_not_what_it_should_be_is_refused() {
         phone.address
     )
     .unwrap();
-    // As much as there may be, and one byte more. Nothing after that: what a server leaves
-    // unread when it closes can take its last answer with it.
+    // As much as there may be, and one byte more.
     let most = format!("4000\r\n{}\r\n", " ".repeat(0x4000)).repeat(4);
     chunked.write_all(most.as_bytes()).unwrap();
     chunked.write_all(b"1\r\n \r\n").unwrap();
-    assert_eq!(read_head(&mut BufReader::new(chunked)).status, 413);
+    assert_eq!(read_reply(BufReader::new(chunked)).status, 413);
     let header = "x".repeat(16 * 1024);
     assert_eq!(phone.get("/", &[("X-Large", &header)]).status, 431);
+}
+
+/// Requests that are refused before their body has been read, with one that is larger than what
+/// the systems of both sides hold for a connection. The phone reads nothing until it has sent
+/// everything.
+#[test]
+fn a_refused_upload_is_taken_and_its_answer_arrives_whole() {
+    let folder = Folder::new("phones-refused");
+    let house = house(&folder);
+    house.phones.turn(true).unwrap();
+    let (phone, stranger) = (house.phone(), house.stranger());
+    let bytes = vec![b' '; 12 * 1024 * 1024];
+    let file = "application/octet-stream";
+    let name = [("name", "scan.pdf")];
+    let from_elsewhere = |method: &str| {
+        let headers = phone.with_cookie(&[("Origin", "http://evil.example"), ("Content-Type", file)]);
+        read_reply(phone.send(method, "/api/add_file", &headers, &bytes)).status
+    };
+    assert_eq!(stranger.post("/api/add_file", file, &name, &bytes).status, 401, "it was never let in");
+    assert_eq!(stranger.post("/nowhere", file, &[], &bytes).status, 401);
+    assert_eq!(phone.post("/nowhere", file, &[], &bytes).status, 404);
+    assert_eq!(from_elsewhere("POST"), 403);
+    assert_eq!(from_elsewhere("PUT"), 405);
+    assert_eq!(phone.post("/api/add_file", "text/plain", &name, &bytes).status, 415);
+    assert_eq!(
+        phone.post("/api/rename", "application/json", &[], &bytes).status,
+        413,
+        "it says it is too large"
+    );
+    assert_eq!(stranger.post("/pair", "application/json", &[], &bytes).status, 413);
+
+    // One that does not say how large it is, and one whose headers are too large.
+    let mut chunk = format!("{:x}\r\n", bytes.len()).into_bytes();
+    chunk.extend_from_slice(&bytes);
+    chunk.extend_from_slice(b"\r\n0\r\n\r\n");
+    let origin = format!("http://{}", phone.address);
+    let headers =
+        [("Origin", &*origin), ("Content-Type", "application/json"), ("Transfer-Encoding", "chunked")];
+    let mut sent = phone.send("POST", "/api/rename", &phone.with_cookie(&headers), b"");
+    sent.get_mut().write_all(&chunk).expect("it is taken whole");
+    assert_eq!(read_reply(sent).status, 413);
+    let header = "x".repeat(4 * 1024 * 1024);
+    assert_eq!(stranger.get("/", &[("X-Large", &header)]).status, 431);
+
+    // After all that a file that is welcome is still taken.
+    assert_eq!(phone.post("/api/add_file", file, &[("name", "a.txt")], b"Dear Ruth.").status, 200);
+}
+
+/// The head and the body of a request are two packets as often as not, and a request that is
+/// refused is refused by its head. Here the body always comes after the answer.
+#[test]
+fn a_small_body_that_comes_after_the_refusal_does_not_cut_the_answer_off() {
+    let folder = Folder::new("phones-late");
+    let house = house(&folder);
+    house.phones.turn(true).unwrap();
+    let (phone, stranger) = (house.phone(), house.stranger());
+    let ours = format!("http://{}", phone.address);
+    let late = |browser: &Browser, path: &str, origin: &str, kind: &str, length: usize| {
+        let length_said = length.to_string();
+        let headers = [("Origin", origin), ("Content-Type", kind), ("Content-Length", &*length_said)];
+        let mut sent = browser.send("POST", path, &browser.with_cookie(&headers), b"");
+        assert_eq!(sent.get_ref().peek(&mut [0; 1]).unwrap(), 1, "the answer does not wait for the body");
+        for part in vec![b' '; length].chunks(1000) {
+            sent.get_mut().write_all(part).expect("it is taken all the same");
+        }
+        read_reply(sent).status
+    };
+    let json = "application/json";
+    for length in [2, 60_000] {
+        assert_eq!(late(&stranger, "/api/setup", &ours, json, length), 401);
+        assert_eq!(late(&phone, "/api/setup", "http://evil.example", json, length), 403);
+        assert_eq!(late(&phone, "/api/setup", &ours, "text/plain", length), 415);
+        assert_eq!(late(&phone, "/nowhere", &ours, json, length), 404);
+    }
+    assert_eq!(late(&phone, "/api/setup", &ours, json, 70_000), 413);
+}
+
+/// Nobody is read from without end: the answer is there from the start, and after some time or
+/// some megabytes the connection is closed.
+#[test]
+fn whoever_never_stops_sending_is_answered_and_then_cut_off() {
+    let folder = Folder::new("phones-endless");
+    let house = house(&folder);
+    house.phones.turn(true).unwrap();
+    let stranger = house.stranger();
+    let origin = format!("http://{}", stranger.address);
+    let headers =
+        [("Origin", &*origin), ("Content-Type", "application/octet-stream"), ("Content-Length", "268435456")];
+    let mut reader = stranger.send("POST", "/api/add_file", &stranger.with_cookie(&headers), b"");
+    let mut writer = reader.get_ref().try_clone().unwrap();
+    let sending = std::thread::spawn(move || {
+        let part = vec![0; 64 * 1024];
+        (0..4096).take_while(|_| writer.write_all(&part).is_ok()).count() * part.len()
+    });
+    let reply = read_head(&mut reader);
+    assert_eq!((reply.status, reply.header("content-length")), (401, "0"));
+    let sent = sending.join().unwrap();
+    assert!((1024 * 1024..128 * 1024 * 1024).contains(&sent), "{sent} bytes were taken");
 }
 
 #[test]
@@ -558,6 +664,7 @@ fn one_guest_cannot_take_every_seat() {
     }
     let mut refused = stranger.connect();
     let _ = write!(refused, "GET / HTTP/1.1\r\nHost: {}\r\n\r\n", stranger.address);
+    // Closed at the door with what it said unread: an end or a reset, as the system likes it.
     assert!(refused.read(&mut [0; 1]).map_or(true, |count| count == 0), "there is no answer");
     drop(idle);
     house.stage.wait("a free seat", |_| {
