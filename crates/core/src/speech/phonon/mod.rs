@@ -17,7 +17,7 @@ mod tokens;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, Once, PoisonError};
 use std::time::{Duration, Instant};
 
 use readaloud_word_times::WordTimes;
@@ -102,11 +102,20 @@ pub struct Phonon {
     own: Arc<OwnWords>,
 }
 
+/// Says how many processor threads a sentence may use, for every engine of this kind that is opened; what
+/// is said first counts. **To be called before the program has a second thread**: the runtime under it
+/// puts the number into the environment, where a system's library may be reading on another thread, and
+/// on Linux that can end the program.
+pub fn use_threads(threads: usize) {
+    static SAID: Once = Once::new();
+    SAID.call_once(|| xn::set_num_threads(threads.max(1)));
+}
+
 impl Phonon {
     /// Opens the model; the voices are listened to when they are first asked for. `threads` is how many
-    /// processor threads one sentence may use. The first engine that is opened decides that for all.
+    /// processor threads one sentence may use, unless [`use_threads`] has said so before.
     pub fn load(files: &PhononFiles, fallbacks: Fallbacks, threads: usize) -> Result<Self, SpeechError> {
-        xn::set_num_threads(threads.max(1));
+        use_threads(threads);
         let failed = |reason: String| SpeechError::ModelFile { path: files.model.clone(), reason };
         let model = Model::open(&files.config, &files.tokenizer, &files.model).map_err(failed)?;
         let has_file = |voice: &Voice| voice_file(&files.voices, &voice.id).is_file();

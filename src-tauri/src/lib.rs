@@ -26,8 +26,9 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
+use readaloud_core::levels::sensible_threads;
 use readaloud_core::runtime::OnnxRuntime;
-use readaloud_core::speech::Speed;
+use readaloud_core::speech::{Speed, phonon};
 use readaloud_library::{Device, DocumentId};
 use tauri::ipc::{Invoke, Request};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, State, WebviewWindow};
@@ -520,6 +521,8 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
 }
 
 pub fn run() -> Result<(), tauri::Error> {
+    // First of all, while there is no other thread.
+    phonon::use_threads(sensible_threads());
     let report = check::report_file(std::env::args_os());
     tauri::Builder::default()
         // Only this side opens its windows. The page is not let to: src-tauri/capabilities has no

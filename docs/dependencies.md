@@ -4,15 +4,17 @@ The rule: open source only, MIT or Apache-2.0 where there is a choice, nothing u
 AGPL, LGPL or a non-commercial licence in what we ship as our own code. There is one exception,
 [LAME, which is under the LGPL](#lame-and-the-lgpl) ([open-items.md](open-items.md), item 20).
 `node scripts/check-licences.mjs` holds every Rust and npm package to the list of allowed
-licences (697 packages on 2026-12-29) and lets LAME's two through by name; CI runs it.
-`node scripts/notices.mjs` collects the texts of those that end up in the app (457, tests and build
+licences (741 packages on 2026-12-30) and lets LAME's two through by name; CI runs it.
+`node scripts/notices.mjs` collects the texts of those that end up in the app (502, tests and build
 tools left out) for the [Licences page](architecture.md#the-licences).
 
 ## The model and other data
 
 | What | For | Licence | Note |
 | --- | --- | --- | --- |
-| Kokoro-82M v1.0, ONNX with durations (`onnx-community/Kokoro-82M-v1.0-ONNX-timestamped`, pinned commit) | The voice. Downloaded on first run, 99 MB with 12 voices (`model_quantized.onnx`); on request also the better quality, 326 MB (`model.onnx`, the same model with 32-bit weights). | Apache-2.0, both files | Its author says the training data includes synthetic speech from commercial services ([open-items.md](open-items.md), item 9). |
+| Kokoro-82M v1.0, ONNX with durations (`onnx-community/Kokoro-82M-v1.0-ONNX-timestamped`, pinned commit) | The voice. Downloaded on first run, 99 MB with 12 voices (`model_quantized.onnx`); on request also in full detail, 326 MB (`model.onnx`, the same model with 32-bit weights). | Apache-2.0, both files | Its author says the training data includes synthetic speech from commercial services ([open-items.md](open-items.md), item 9). |
+| Phonon 31M English (`gradium/phonon-31m-en`, pinned commit), `model.q8.gguf`, and twelve of the voices in `gradium/phonon-voices` (pinned commit) | The set Storyteller. Downloaded when somebody asks for it, 68 MB. | Apache-2.0, both | The first has the text of the licence, the second says it on its page. Out of 32 voices for English the twelve are the makers' own first ones, less those that a recogniser of speech understood less well, or that said a word twice. |
+| The network that finds the words in the sound, inside `crates/word-times`, 149 KB | When each word is said, for an engine that does not tell. | ours, Apache-2.0 | Taught here with speech by Kokoro, reading texts that are free to use (`crates/word-times/data/NOTICE.md`). |
 | `PeterReid/graphemes_to_phonemes_en_us` and `_gb` | Weights of the network that guesses unknown words, 3 MB each, inside `crates/g2p-fallback`. | Apache-2.0 | Stated on the model cards only: neither repository has a licence file. |
 | misaki's pronunciation dictionaries, inside `misaki-rs` | Words to sounds. | Apache-2.0 (`misaki-rs` itself is MIT) | The "silver" dictionary was made by running espeak-ng (GPL-3.0) over a word list. Both are used (the owner, 2026-12-29: not a concern); the "gold" one alone would mean more guessed words. |
 | spaCy's rules for words and the word tagger of its `en_core_web_sm`, inside `misaki-rs` | Whether "record" is a noun or a verb. | MIT | |
@@ -23,6 +25,7 @@ tools left out) for the [Licences page](architecture.md#the-licences).
 | Package | For | Licence | Runs on | Decided against |
 | --- | --- | --- | --- | --- |
 | `ort` =2.0.0-rc.15 | Calls ONNX Runtime. A release candidate: there is no stable 2.0. | MIT OR Apache-2.0 | all three | sherpa-onnx: leaves out unknown words silently, no durations, slower Kokoro ([results](results/speech-engines.md)). |
+| `ptts` =0.10.2 and `xn` =0.2.16, both without their extras | Run Phonon: `ptts` is its makers' own runtime in Rust, `xn` the arithmetic under it. With what they need, 45 packages, none of which was here before, and none of the others moved. No library to ship, nothing linked, no C compiled; no build script fetches anything (each was read). | MIT OR Apache-2.0 | Linux x64: run here. Windows x64, macOS arm64: [nobody has yet](#phonon-on-other-systems). | An ONNX export of Phonon for the runtime that is here already: there is none by its makers. Their C++ one for the browser: a second language in the build. `ptts`' own setting for the pace, `duration_delta`: 1.2 times at best. Its 8-bit arithmetic: fast only when compiled for processors with AVX, which not all have ([architecture](architecture.md#the-second-engine)). |
 | `misaki-rs` =0.12.0, without its `espeak` feature | Text to Kokoro's phonemes: dictionaries, numbers, abbreviations, which reading of a word. | MIT | all three | espeak-ng (GPL-3.0), which Kokoro's own tools use. |
 | `sentencex` | Where sentences end ("Dr." is not an end). | MIT | all three | Cutting at full stops by hand. |
 | `ureq` 3 with rustls | The download of the voices, and the page behind a link. Blocking: one thread, no async runtime. | MIT OR Apache-2.0 | all three | reqwest, which brings tokio for one download. |
@@ -55,6 +58,13 @@ Exactly 2.14.1 of the updater, because three things were read in its source and 
 it does on a system where it was not installed. It brings `reqwest` with `rustls` on `ring`, and
 the system's list of certificate authorities (`rustls-platform-verifier`).
 
+Not taken, for the second engine: `tokenizers`, which `ptts` can use to cut a text into its pieces: 23
+packages more, for a table and a search that are 160 lines of ours with their tests
+(`speech/phonon/tokens.rs`; the two agreed on 2,716 lines of text). Sonic, SoundTouch, Rubber Band and their
+wrappers, to speak faster: C or C++, and the last two under the LGPL and the GPL; `speech/stretch.rs` is
+230 lines with its tests. `wav2vec2` and other recognisers, to find the words: 95 MB more to download for the same exactness
+([results](results/word-times.md)).
+
 Not taken: `cargo-about` (MIT OR Apache-2.0), to collect the licences. It knows Rust packages only, so
 the screens' packages, the voices, ONNX Runtime and LAME's notice would need a script beside it; where a
 package leaves its licence out it prints the standard text with nobody's name in it, where ours stops and
@@ -63,6 +73,14 @@ wants the right one; and CI would compile or fetch one more tool.
 Not taken: `if-addrs` or `local-ip-address`, to find this computer's own address. The system
 says which address it would send from (`src-tauri/src/phones/home.rs`), and picks the right one
 where a list would have those of containers and virtual machines in it.
+
+### Phonon on other systems
+
+`ptts` and `xn` are published by their makers for Python as well, built for Windows x64, macOS on Apple's
+processors and Linux, and CI here compiles them for all three. That is a good sign and no trial. Open until
+somebody has run Storyteller there ([open-items.md](open-items.md), items 71 and 72): whether it sounds the same,
+and whether it is fast. The arithmetic looks at the processor while it runs (AVX2 and AVX-512, or NEON);
+one without AVX2 gets plain code, whose speed was not measured.
 
 ## The screens (npm)
 

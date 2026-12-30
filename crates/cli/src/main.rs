@@ -31,12 +31,19 @@ use readaloud_core::models::{self, Go};
 use readaloud_core::narrate::{Ahead, Narration, Next};
 use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{Fallbacks, Sounds};
-use readaloud_core::speech::{Accent, OwnWord, SpeechEngine, Speed, Utterance};
+use readaloud_core::speech::{Accent, OwnWord, SpeechEngine, Speed, Utterance, phonon};
 use readaloud_core::text::Passage;
 use readaloud_core::wav::{self, Sound};
 use readaloud_player::{Line, Output, Player, Report, Silent, Speakers, Status};
 
+fn threads() -> usize {
+    let asked = std::env::var("READALOUD_THREADS").ok().and_then(|threads| threads.parse().ok());
+    asked.unwrap_or_else(sensible_threads)
+}
+
 fn main() -> ExitCode {
+    // First of all, while there is no other thread.
+    phonon::use_threads(threads());
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let result = match arguments.first().map(String::as_str) {
         Some("fetch") => fetch(arguments.get(1).map(String::as_str)),
@@ -114,12 +121,14 @@ fn engine(level: &Level) -> Result<Arc<dyn SpeechEngine>, String> {
     );
     OnnxRuntime::load(&library)
         .map_err(|error| format!("{error}\nRun: node scripts/fetch-onnxruntime.mjs"))?;
-    let threads = std::env::var("READALOUD_THREADS")
-        .ok()
-        .and_then(|threads| threads.parse().ok())
-        .unwrap_or_else(sensible_threads);
-    (level.open)(&Given { files: &models_folder(), library: &library, threads, own_words: &Arc::default() })
-        .map_err(|error| format!("{error}\nRun: readaloud fetch {}", level.id))
+    let own_words = Arc::default();
+    (level.open)(&Given {
+        files: &models_folder(),
+        library: &library,
+        threads: threads(),
+        own_words: &own_words,
+    })
+    .map_err(|error| format!("{error}\nRun: readaloud fetch {}", level.id))
 }
 
 fn voices(arguments: &[String]) -> Result<(), String> {

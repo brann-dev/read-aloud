@@ -27,6 +27,8 @@ use waits::Waits;
 
 /// So long at most until an engine is closed that nobody wants any more.
 const LEAVES_OFF: Duration = Duration::from_secs(10);
+/// And so long after that until it has been taken apart: an engine is some hundred megabytes.
+const TAKEN_APART: Duration = Duration::from_millis(500);
 
 pub struct Quality {
     levels: Vec<Level>,
@@ -237,6 +239,8 @@ impl Quality {
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }
+            // Nobody has it now, but whoever had it last may still be at taking it apart.
+            std::thread::sleep(TAKEN_APART);
             memory::give_back();
         });
     }
