@@ -50,8 +50,8 @@ less than 22 ms for each of their sounds count as left out. By what a recogniser
 in which something was missing, and is wrong about 1 of 482.
 
 Said again up to twice where that is found, the harder text lost 31 words of 2,709 in place of 54, and 8 sentences of
-139 lacked something in place of 13. Of those 8, four lacked it in all three takes, always at the same place; in the
-others it was a single word, or the check did not see it.
+139 lacked something in place of 13. Of those 8, four still lacked it after the third time; in the others it
+was a single word, or the check did not see it.
 
 ### The voices of Characters
 
@@ -85,7 +85,7 @@ against it on the same sentences: the two new sets are as near to it as Kokoro i
 | Characters, the same words | 24 ms | 80 ms | 204 ms |
 | Audiobook, the harder text (1,699 words) | 26 ms | 92 ms | 574 ms |
 
-The last figure is mostly words that Ming left out: they have no place in the sound.
+Of the 42 words of Audiobook that are more than 0.2 s off, 41 stand in sentences in which Ming left something out.
 
 ## How long Ming's pieces are
 

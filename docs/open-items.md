@@ -191,7 +191,8 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     Apple's are untried, and so is how long a first start takes there. What Settings says of such a card before the
     voices have spoken is a guess: "Should run well" goes by its memory alone. Without the app:
     `cargo run --release -p readaloud-voices --example speak`.
-85. **Ming leaves out words**, a phrase in about one sentence of ten. It is noticed by the words' times and said again
+85. **Audiobook leaves out words**: Ming skips a phrase in about one sentence of ten. It is noticed by the words' times and
+    said again, and one in seventeen of a hard text still lacks something
     ([results/helper.md](results/helper.md#words-that-are-left-out)). What stays: a sentence whose beginning is heard
     already, as the first after Play, is not said again; a single short word is not noticed; and one that lacks words
     three times is read as it is.
