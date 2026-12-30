@@ -127,8 +127,9 @@ plain Rust. It is handed text and no sounds, speaks frame by frame, and tells no
   person's own words by the letters they were spelled with; and some words that are said two ways in other
   letters ("She red the letter"), since Phonon chooses wrong for one in three of them
   (`kokoro/respelled.rs`). `corrections.txt` is in sounds, which it cannot be given: the names there that it
-  says wrong are written in other letters where some were found that it says right ("Neev" for Niamh). Last, quotation marks and the like get the form that it was taught with
-  (`ptts::preprocess`), and a dash becomes a comma, which it would otherwise read over.
+  says wrong are written in other letters where some were found that it says right ("Neev" for Niamh). Last,
+  quotation marks and the like get the form that it was taught with (`ptts::preprocess`), and a dash becomes a
+  comma, which it would otherwise read over.
 - **How it runs** (`phonon/model.rs`). Of `ptts` the single steps are used, and not its interface that
   speaks a whole text on threads of its own: so a sentence can be left off between two frames (80 ms of
   speech), nothing is made that was not asked for, and it takes its turn. The weights are read from the
@@ -168,8 +169,9 @@ In `crates/core/src/speech/kokoro/`, in this order; what comes later wins:
   more) go by rules for each word, over the kinds of word that the tagger finds. No model.
 - **The person's own words** (`speech::own_words`), a word and how it sounds in plain spelling
   ("SUR-sha"). `spelled.rs` turns that into sounds: parts that are words are said as words, others
-  by their letters, and capitals are the loud part. Phonon gets it as one word in small letters. A word in small letters counts however it is
-  written, one with a capital only where the text has one: "Bill" is not every bill.
+  by their letters, and capitals are the loud part. Phonon gets it as one word in small letters. A word in
+  small letters counts however it is written, one with a capital only where the text has one: "Bill" is not
+  every bill.
 
 How often it is right: [results/pronunciation.md](results/pronunciation.md).
 
