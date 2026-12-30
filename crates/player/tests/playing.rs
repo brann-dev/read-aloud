@@ -1,5 +1,6 @@
 //! The player, heard through an output that plays nothing, with an engine that "speaks" a
-//! second for every letter, at normal speed.
+//! second for every letter, at normal speed. A sentence with bars in it, such as "aaa|bb", it
+//! hands over in that many pieces.
 //!
 //! Nothing here depends on how quick the computer is. A test that lets a text play to its
 //! end uses an output twenty times faster than speakers, and asks only for what must have
@@ -11,19 +12,24 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use readaloud_core::speech::{SpeechEngine, SpeechError, Speed, Utterance, Voice, WordTiming};
+use readaloud_core::speech::{
+    Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, WordTiming,
+};
 use readaloud_core::wav::Sound;
 use readaloud_player::{
-    Line, Output, OutputError, Player, Problem, Report, Silent, Sleep, SleepTimer, Status, TextId,
+    Line, Output, OutputError, Player, Problem, Report, Silent, Sleep, SleepTimer, Spoken, Status, TextId,
 };
 
 #[derive(Default)]
 struct Fake {
-    /// Every sentence it was asked for, with the voice.
+    /// Every sentence it was asked for, or piece of one, with the voice.
     asked: Mutex<Vec<(String, String)>>,
-    /// While this is true it is still thinking, and answers nobody but who asks for "quick".
+    /// How long each of them might take.
+    patience: Mutex<Vec<Duration>>,
+    /// While this is true it is still thinking, and answers nobody but who asks for "quick". It
+    /// stops when it is told to, but for "stubborn".
     thinking: Mutex<bool>,
-    answered: Condvar,
+    answered: Arc<Condvar>,
 }
 
 impl Fake {
@@ -43,20 +49,69 @@ impl SpeechEngine for Fake {
     fn voices(&self) -> &[Voice] {
         &[]
     }
-    fn speak(&self, text: &str, voice: &str, speed: Speed) -> Result<Utterance, SpeechError> {
-        self.asked.lock().unwrap().push((text.to_string(), voice.to_string()));
-        let waits = |thinking: &mut bool| *thinking && text != "quick";
-        drop(self.answered.wait_while(self.thinking.lock().unwrap(), waits).unwrap());
+    fn speak(&self, _text: &str, _voice: &str, _speed: Speed) -> Result<Utterance, SpeechError> {
+        panic!("the player takes sentences as they are made")
+    }
+    fn begin<'a>(
+        &'a self,
+        text: &str,
+        voice: &str,
+        speed: Speed,
+    ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
+        let (text, voice) = (text.to_string(), voice.to_string());
+        Ok(Box::new(Sentence { fake: self, text, voice, speed, said: 0 }))
+    }
+}
+
+struct Sentence<'a> {
+    fake: &'a Fake,
+    text: String,
+    voice: String,
+    speed: Speed,
+    /// How much of the text has been said, with the bar after it.
+    said: usize,
+}
+
+impl Speaking for Sentence<'_> {
+    fn next(&mut self, patience: Duration, stop: &Stop) -> Result<Option<Piece>, SpeechError> {
+        let start = self.said;
+        let Some(rest) = self.text.get(start..) else { return Ok(None) };
+        self.fake.patience.lock().unwrap().push(patience);
+        let (text, rest) = rest.split_once('|').map_or((rest, None), |(text, rest)| (text, Some(rest)));
+        self.said += text.len() + 1;
+        self.fake.asked.lock().unwrap().push((text.to_string(), self.voice.clone()));
+        let answered = self.fake.answered.clone();
+        stop.during(
+            move || answered.notify_all(),
+            || {
+                let mut thinking = self.fake.thinking.lock().unwrap();
+                while *thinking && text != "quick" && (text == "stubborn" || !stop.is_asked()) {
+                    // Not for ever: it may be told to stop just before it waits.
+                    thinking = self.fake.answered.wait_timeout(thinking, Duration::from_millis(5)).unwrap().0;
+                }
+            },
+        );
+        if stop.is_asked() {
+            return Err(SpeechError::Stopped);
+        }
         if text.starts_with("fail") {
             return Err(SpeechError::Model("it would not speak".to_string()));
         }
-        let length = speed.shorten(u32::try_from(text.len()).unwrap() * 1000);
-        Ok(Utterance {
-            samples: vec![0.1; length as usize],
-            sample_rate: 1000,
-            words: vec![WordTiming { text: 0..text.len(), start_ms: 0, end_ms: length }],
-            skipped: Vec::new(),
-        })
+        let length = |text: &str| self.speed.shorten(u32::try_from(text.len()).unwrap() * 1000);
+        Ok(Some(Piece {
+            utterance: Utterance {
+                samples: vec![0.1; length(text) as usize],
+                sample_rate: 1000,
+                words: vec![WordTiming {
+                    text: start..start + text.len(),
+                    start_ms: 0,
+                    end_ms: length(text),
+                }],
+                skipped: Vec::new(),
+            },
+            // One that guesses everything to take a second.
+            rest_ms: rest.map(|_| 1000),
+        }))
     }
 }
 
@@ -236,7 +291,7 @@ impl Stage {
     }
 
     /// Pauses, and says where that was.
-    fn pause(&self) -> readaloud_player::Spoken {
+    fn pause(&self) -> Spoken {
         self.player.pause();
         let seen = self.until("the pause", |status| matches!(status, Status::Paused(_)));
         let Some(Status::Paused(paused)) = seen.last() else { unreachable!() };
@@ -684,6 +739,255 @@ fn without_voices_it_says_they_are_not_ready() {
         }
     }
     assert_eq!(seen.last(), Some(&Status::Failed { sentence: 0, problem: Problem::NotReady }));
+}
+
+/// What was said while a sentence was heard: the sentence, how far into it the voice was, how
+/// long it was said to be, and when the last word of it ends that is known.
+fn told(statuses: &[Status]) -> Vec<(usize, u32, u32, u32)> {
+    let told = |status: &Status| match status {
+        Status::Playing(Spoken { sentence, position_ms, duration_ms, words }) => {
+            Some((*sentence, *position_ms, *duration_ms, words.last().map_or(0, |word| word.end_ms)))
+        }
+        _ => None,
+    };
+    statuses.iter().filter_map(told).collect()
+}
+
+#[test]
+fn the_words_of_a_sentence_in_pieces_run_on_and_are_told_before_they_are_heard() {
+    let stage = held_stage(&["aaa|bb|c", "dd"]);
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    stage.forward(3500);
+    stage.wait_for_sounds(3);
+    stage.forward(2000);
+    stage.wait_for_sounds(4);
+    stage.forward(500);
+    let seen = stage.until_playing(1);
+    assert_eq!(
+        told(&seen),
+        [
+            // As much as there is, and a second for the rest.
+            (0, 0, 3000 + 1000, 3000),
+            (0, 0, 5000 + 1000, 5000),
+            (0, 3500, 6000, 6000),
+            (1, 0, 2000, 2000)
+        ]
+    );
+    let Status::Playing(whole) = &seen[seen.len() - 2] else { panic!("{seen:?}") };
+    let word = |text, start_ms, end_ms| WordTiming { text, start_ms, end_ms };
+    assert_eq!(whole.words, [word(0..3, 0, 3000), word(4..6, 3000, 5000), word(7..8, 5000, 6000)]);
+    assert!(!seen[1..].iter().any(|status| matches!(status, Status::Preparing { .. })), "{seen:?}");
+}
+
+#[test]
+fn the_beginning_of_a_sentence_is_heard_while_the_rest_is_made() {
+    let stage = held_stage(&["quick|bb|c"]);
+    stage.engine.think(true);
+    stage.player.play(None);
+    assert_eq!(told(&stage.until_playing(0)), [(0, 0, 5000 + 1000, 5000)]);
+    stage.forward(1000);
+    stage.engine.think(false);
+    let seen = stage.until("more of it", |status| matches!(status, Status::Playing(_)));
+    assert_eq!(told(&seen), [(0, 1000, 7000 + 1000, 7000)]);
+    stage.forward(5000);
+    let seen = stage.until("all of it", |status| matches!(status, Status::Playing(_)));
+    assert_eq!(told(&seen), [(0, 6000, 8000, 8000)]);
+}
+
+#[test]
+fn when_the_rest_of_a_sentence_is_late_it_is_waited_for_and_goes_on_where_it_was() {
+    let stage = held_stage(&["quick|bb", "c"]);
+    stage.engine.think(true);
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(60_000);
+    let waiting = Status::Preparing { sentence: 0 };
+    stage.until("it to wait", |status| *status == waiting);
+    // A pause in the middle of that keeps the place too.
+    let paused = stage.pause();
+    assert_eq!((paused.sentence, paused.position_ms), (0, 5000));
+    stage.player.play(None);
+    stage.until("it to wait again", |status| *status == waiting);
+    stage.engine.think(false);
+    let seen = stage.until_playing(0);
+    assert_eq!(told(&seen), [(0, 5000, 7000, 7000)]);
+    stage.wait_for_sounds(3);
+    stage.forward(2000);
+    assert_eq!(told(&stage.until_playing(1)), [(1, 0, 1000, 1000)]);
+}
+
+#[test]
+fn pieces_and_sentences_that_ended_between_two_looks_are_reported_in_order() {
+    let stage = held_stage(&["a|b", "c", "d|e|f", "g"]);
+    stage.player.play(None);
+    for sounds in [2, 4, 6, 7] {
+        stage.wait_for_sounds(sounds);
+        stage.forward(60_000);
+    }
+    let mut heard = played(&stage.until_finished());
+    heard.dedup();
+    assert_eq!(heard, [0, 1, 2, 3]);
+}
+
+#[test]
+fn the_silence_after_a_sentence_comes_after_its_last_piece() {
+    let stage = held_stage(&[]);
+    let mut current = stage.current.lock().unwrap();
+    *current = Some(stage.player.load(vec![Line { pause_after_ms: 300, ..line("ab|c") }], 0));
+    drop(current);
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    let seen =
+        stage.until("all of it", |status| matches!(status, Status::Playing(all) if all.words.len() == 2));
+    assert_eq!(told(&seen), [(0, 0, 2000 + 1000 + 300, 2000), (0, 0, 3300, 3000)]);
+}
+
+#[test]
+fn nobody_waits_for_a_sentence_that_was_left() {
+    // It thinks about the second piece for ever, and then about the other sentences.
+    let stage = held_stage(&["quick|bb", "cc", "quick", "quick"]);
+    stage.engine.think(true);
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.wait("the second piece to be begun", |stage| stage.asked().len() == 2);
+    stage.player.play(Some(1));
+    stage.wait("the other sentence to be begun", |stage| stage.asked().len() == 3);
+    stage.player.play(Some(2));
+    let seen = stage.until_playing(2);
+    assert_eq!(played(&seen), [2], "{seen:?}");
+    stage.wait_for_sounds(3);
+    let asked: Vec<String> = stage.asked().into_iter().map(|(text, _)| text).collect();
+    assert_eq!(asked, ["quick", "bb", "cc", "quick", "quick"], "and nothing else was made meanwhile");
+}
+
+#[test]
+fn nor_for_an_engine_that_does_not_stop_at_once() {
+    // As when it is in the middle of a sentence for a phone, and does not come to this one.
+    let stage = held_stage(&["stubborn", "quick"]);
+    stage.engine.think(true);
+    stage.player.play(None);
+    stage.wait("the engine to be asked", |stage| stage.asked().len() == 1);
+    stage.player.play(Some(1));
+    stage.until_playing(1);
+    stage.sample("heart").unwrap();
+    assert_eq!(stage.next_sample(), sampled("heart"));
+    stage.engine.think(false);
+}
+
+#[test]
+fn a_piece_may_take_less_time_the_less_there_is_to_hear() {
+    let stage = held_stage(&["quick|b|c"]);
+    stage.engine.think(true);
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.wait("the second piece to be begun", |stage| stage.asked().len() == 2);
+    // Of the first one a second is left when the second is there, which is one second too.
+    stage.forward(4000);
+    // Between the two pauses the player has looked how much is left.
+    stage.pause();
+    stage.player.play(None);
+    assert_eq!(stage.pause().position_ms, 4000);
+    stage.engine.think(false);
+    stage.wait("the third piece to be begun", |stage| stage.asked().len() == 3);
+    let given = stage.engine.patience.lock().unwrap().clone();
+    assert!(
+        given[1] > 2 * given[0] && given[1] < Duration::from_secs(5),
+        "five seconds are ready: {given:?}"
+    );
+    assert_eq!(given[2], given[0], "there is no more time than for somebody who waits");
+}
+
+#[test]
+fn a_new_voice_says_all_of_a_sentence_again_that_was_heard_in_pieces() {
+    let stage = held_stage(&["aa|bb|cc"]);
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    stage.forward(3000);
+    stage.wait_for_sounds(3);
+    stage.until("all of it", |status| matches!(status, Status::Playing(all) if all.words.len() == 3));
+    stage.player.set_voice("second".to_string());
+    assert_eq!(told(&stage.until_playing(0)), [(0, 0, 3000, 2000)]);
+    let said_by_second = |stage: &Stage| stage.asked().iter().filter(|(_, voice)| voice == "second").count();
+    stage.wait("the new voice", |stage| said_by_second(stage) == 3);
+}
+
+#[test]
+fn a_piece_that_cannot_be_spoken_ends_its_sentence_and_the_next_one_follows() {
+    let stage = held_stage(&["aaa|fail|bb", "c"]);
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    stage.forward(3000);
+    let seen = stage.until_playing(1);
+    assert_eq!(told(&seen), [(0, 0, 4000, 3000), (0, 0, 3000, 3000), (1, 0, 1000, 1000)]);
+    let asked: Vec<String> = stage.asked().into_iter().map(|(text, _)| text).collect();
+    assert_eq!(asked, ["aaa", "fail", "c"]);
+}
+
+#[test]
+fn a_piece_that_fails_after_all_before_it_was_heard_does_not_hold_up_the_rest() {
+    let stage = held_stage(&["quick|fail", "c"]);
+    stage.engine.think(true);
+    stage.player.play(None);
+    stage.until_playing(0);
+    stage.forward(5000);
+    stage.until("it to wait", |status| *status == Status::Preparing { sentence: 0 });
+    stage.engine.think(false);
+    assert_eq!(played(&stage.until_playing(1)), [1]);
+}
+
+#[test]
+fn a_sentence_with_nothing_to_say_at_its_end_is_over_all_the_same() {
+    let stage = held_stage(&["aa|", "b"]);
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    stage.forward(2000);
+    assert_eq!(told(&stage.until_playing(1)).last(), Some(&(1, 0, 1000, 1000)));
+}
+
+#[test]
+fn three_sentences_in_a_row_that_break_off_stop_it() {
+    let stage = stage(&["a|fail", "b|fail", "c|fail", "d"]);
+    stage.player.play(None);
+    let seen = stage.until("it to give up", |status| matches!(status, Status::Failed { .. }));
+    assert!(
+        matches!(seen.last(), Some(Status::Failed { sentence: 2, problem: Problem::Speech(_) })),
+        "{seen:?}"
+    );
+}
+
+#[test]
+fn it_does_not_go_to_sleep_in_the_middle_of_a_sentence_in_pieces() {
+    let stage = held_stage(&["aaaa|bbbb|cccc", "dddd", "ee"]);
+    stage.player.set_sleep(after(3));
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    stage.forward(4500);
+    // The time was over in the first piece. All of the sentence is said, and nothing after it.
+    stage.assert_given(3);
+    assert!(matches!(stage.player.status(), Status::Playing(_)));
+    stage.forward(7500);
+    let (seen, sentence) = stage.until_asleep();
+    assert_eq!((played(&seen).iter().all(|sentence| *sentence == 0), sentence), (true, 1), "{seen:?}");
+}
+
+#[test]
+fn the_timer_counts_a_sentence_in_pieces_as_long_as_it_was() {
+    let stage = held_stage(&["aaaa|bbbb|cccc", "dddd", "ee"]);
+    stage.player.set_sleep(after(14));
+    stage.player.play(None);
+    stage.wait_for_sounds(2);
+    stage.forward(4500);
+    stage.wait_for_sounds(3);
+    stage.forward(4000);
+    stage.wait_for_sounds(4);
+    // Twelve seconds of it, and four of the next: the time is over two seconds into that.
+    stage.forward(3500);
+    stage.until_playing(1);
+    stage.forward(3999);
+    stage.assert_given(4);
+    stage.forward(1);
+    assert_eq!(stage.until_asleep(), (vec![], 2));
 }
 
 fn sampled(name: &str) -> Option<String> {

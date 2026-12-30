@@ -44,7 +44,7 @@ export function createPlayer({ slow, noSpeakers, wantsTap }: PlayerOptions, libr
   let chapters: readonly { sentences: readonly Sentence[] }[] = [];
   let voice = "af_heart";
   let speed: Speed = 1;
-  /** The one thing that happens next: a sentence is ready, or it has been said. */
+  /** The one thing that happens next: a sentence is ready, or the rest of it, or it has been said. */
   let next: ReturnType<typeof setTimeout> | undefined;
   /** When the sentence being said started, as if it had never been paused. */
   let startedAt = 0;
@@ -67,7 +67,7 @@ export function createPlayer({ slow, noSpeakers, wantsTap }: PlayerOptions, libr
   function prepare(place: Place): void {
     clearTimeout(next);
     say({ state: "preparing", ...only(place) });
-    next = setTimeout(() => speak(ready(place)), slow ? 2500 : 700);
+    next = setTimeout(() => (slow ? speakByHalves(ready(place)) : speak(ready(place))), slow ? 2500 : 700);
   }
 
   function ready(place: Place): Spoken {
@@ -79,6 +79,15 @@ export function createPlayer({ slow, noSpeakers, wantsTap }: PlayerOptions, libr
     startedAt = performance.now() - spoken.positionMs;
     say({ state: "playing", ...spoken });
     next = setTimeout(() => goOnAfter(spoken), spoken.durationMs - spoken.positionMs);
+  }
+
+  /** Its first half, and the whole of it before that has been said. */
+  function speakByHalves(whole: Spoken): void {
+    const words = whole.words.slice(0, Math.ceil(whole.words.length / 2));
+    const halfMs = words.at(-1)?.endMs ?? 0;
+    speak({ ...whole, words, durationMs: 2 * halfMs });
+    clearTimeout(next);
+    next = setTimeout(() => speak({ ...whole, positionMs: performance.now() - startedAt }), halfMs / 2);
   }
 
   function goOnAfter({ chapter, sentence }: Place): void {
@@ -108,8 +117,7 @@ export function createPlayer({ slow, noSpeakers, wantsTap }: PlayerOptions, libr
     if (noSpeakers) {
       say({ state: "failed", ...only(from), problem: NO_SPEAKERS });
     } else if (place === undefined && now.state === "paused" && now.durationMs > 0) {
-      const { state: _, ...spoken } = now;
-      speak(spoken);
+      speak({ ...ready(now), positionMs: now.positionMs });
     } else {
       prepare(from);
     }

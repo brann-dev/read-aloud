@@ -64,7 +64,9 @@ The core without a window, `cargo run --release -p readaloud-cli --` and then:
 | --- | --- |
 | `fetch` | Downloads the voices into `vendor/models`. |
 | `speak --out out.wav "Some text."` | Speaks to a WAV file and says how fast it was and how loud the voice is. `--voice ID`, `--speed N` (0.8, 1, 1.2, 1.5, 1.75 or 2), `--words` for the time of every word, `--loudness DB` to bring the file to a loudness, `--file` for a text file. |
+| `speak --pieces …` | The same, cut as for somebody who has just pressed Play, and says when each piece was there. |
 | `play "Some text."` | Through the speakers, as the app does. |
+| `wait --file FILE` | How long somebody would wait from Play to the first sound, for each sentence, and after three quick skips over the longest one (`scripts/long-sentences.txt` has some). Nothing is heard. |
 | `voices` | Lists them. |
 
 On Linux with PipeWire, `scripts/dev/hidden-app.sh` runs the built app in a display of

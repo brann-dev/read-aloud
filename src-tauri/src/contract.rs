@@ -292,6 +292,8 @@ pub struct Spoken {
     #[serde(flatten)]
     pub place: Place,
     pub position_ms: u32,
+    /// A guess while the end of the sentence is still being made, and `words` has then only
+    /// those that have been. It is sent again with every piece that is ready.
     pub duration_ms: u32,
     pub words: Vec<Word>,
 }

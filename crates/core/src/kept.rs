@@ -15,12 +15,14 @@ use std::fs::{self, File};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::speech::{SpeechEngine, SpeechError, Speed, Utterance, Voice, WordTiming};
+use crate::speech::{
+    Piece, Speaking, SpeechEngine, SpeechError, Speed, Stop, Utterance, Voice, Whole, WordTiming,
+};
 use crate::wav::FULL_SCALE;
 
 /// What a sentence's file is found by.
@@ -277,6 +279,51 @@ impl SpeechEngine for Keeping {
         let _ = self.kept.put(key, &utterance);
         Ok(utterance)
     }
+
+    fn begin<'a>(
+        &'a self,
+        text: &str,
+        voice: &str,
+        speed: Speed,
+    ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
+        let key = Key::new(self.engine.id(), voice, speed, text);
+        if let Some(utterance) = self.kept.get(key) {
+            return Ok(Box::new(Whole(Some(utterance))));
+        }
+        let speaking = self.engine.begin(text, voice, speed)?;
+        let said = Some(Utterance::nothing(self.engine.sample_rate()));
+        Ok(Box::new(Noted { speaking, kept: &self.kept, key, said }))
+    }
+}
+
+/// A sentence that is kept when all of it has been said, if it is then what
+/// [`SpeechEngine::speak`] would have given. One that was cut because somebody waited for it is
+/// not: whoever hears it the next time may have no hurry.
+struct Noted<'a> {
+    speaking: Box<dyn Speaking + 'a>,
+    kept: &'a Kept,
+    key: Key,
+    /// What was said so far. `None` once it is not to be kept.
+    said: Option<Utterance>,
+}
+
+impl Speaking for Noted<'_> {
+    fn next(&mut self, patience: Duration, stop: &Stop) -> Result<Option<Piece>, SpeechError> {
+        let piece = self.speaking.next(patience, stop)?;
+        if let (Some(piece), Some(mut said)) = (&piece, self.said.take()) {
+            let is_first = said.samples.is_empty();
+            said.append(piece.utterance.clone());
+            let is_last = piece.rest_ms.is_none();
+            let was_cut_in_a_hurry = patience < Duration::MAX && !(is_first && is_last);
+            if is_last && !was_cut_in_a_hurry {
+                // A full disk is no reason not to say it.
+                let _ = self.kept.put(self.key, &said);
+            } else if !was_cut_in_a_hurry {
+                self.said = Some(said);
+            }
+        }
+        Ok(piece)
+    }
 }
 
 #[cfg(test)]
@@ -448,6 +495,45 @@ mod tests {
             self.spoken.fetch_add(1, Ordering::SeqCst);
             if text == "fail" { Err(SpeechError::UnknownVoice(voice.to_string())) } else { Ok(utterance()) }
         }
+        fn begin<'a>(
+            &'a self,
+            text: &str,
+            _voice: &str,
+            _speed: Speed,
+        ) -> Result<Box<dyn Speaking + 'a>, SpeechError> {
+            self.spoken.fetch_add(1, Ordering::SeqCst);
+            Ok(Box::new(ThreeTimes { left: 3, breaks: text == "break" }))
+        }
+    }
+
+    const ENOUGH: Duration = Duration::from_secs(60);
+
+    /// Says the same three times over, in one piece when there is just time enough. A text that
+    /// breaks fails in the last piece.
+    struct ThreeTimes {
+        left: u32,
+        breaks: bool,
+    }
+
+    impl Speaking for ThreeTimes {
+        fn next(&mut self, patience: Duration, stop: &Stop) -> Result<Option<Piece>, SpeechError> {
+            if stop.is_asked() {
+                return Err(SpeechError::Stopped);
+            }
+            if self.breaks && self.left == 1 {
+                return Err(SpeechError::Model("made to".to_string()));
+            }
+            let now = match patience {
+                ENOUGH => self.left,
+                // It is too long to be said at once, as an endless sentence is.
+                Duration::MAX => self.left.min(2),
+                _ => self.left.min(1),
+            };
+            self.left -= now;
+            let mut said = Utterance::nothing(24_000);
+            (0..now).for_each(|_| said.append(utterance()));
+            Ok((now > 0).then(|| Piece { utterance: said, rest_ms: (self.left > 0).then_some(1000) }))
+        }
     }
 
     #[test]
@@ -466,6 +552,40 @@ mod tests {
             assert!(engine.speak("fail", "a", Speed::NORMAL).is_err());
         }
         assert_eq!(fake.spoken.load(Ordering::SeqCst), 5, "a failure is not kept");
+    }
+
+    /// Says "One." in pieces of which each may take so long, and stops after so many.
+    fn hear(engine: &Keeping, text: &str, patience: Duration, pieces: usize) -> Vec<usize> {
+        let mut speaking = engine.begin(text, "a", Speed::NORMAL).unwrap();
+        let mut next = || speaking.next(patience, &Stop::default()).ok().flatten();
+        (0..pieces).map_while(|_| next()).map(|piece| piece.utterance.samples.len()).collect()
+    }
+
+    #[test]
+    fn a_sentence_that_came_in_pieces_is_kept_only_whole_and_as_it_is_without_a_hurry() {
+        let folder = Folder::new("pieces");
+        let kept = Arc::new(Kept::open(&folder.0, LARGE));
+        let engine = Keeping::new(Arc::new(Fake::default()), kept.clone());
+        let short = Duration::from_secs(1);
+
+        assert_eq!(hear(&engine, "One.", short, 9), [1000, 1000, 1000]);
+        assert!(!kept.has(key_of("One.")), "it was cut because somebody waited");
+        assert_eq!(hear(&engine, "One.", Duration::MAX, 1), [2000]);
+        assert!(!kept.has(key_of("One.")), "and nobody heard the end of it");
+        assert_eq!(hear(&engine, "break", Duration::MAX, 9), [2000]);
+        assert!(!kept.has(key_of("break")), "nor of this one");
+
+        assert_eq!(hear(&engine, "One.", Duration::MAX, 9), [2000, 1000]);
+        let whole = kept.get(key_of("One.")).expect("all of it was said");
+        assert_eq!((whole.samples.len(), whole.words.len()), (3000, 3));
+        assert_eq!(hear(&engine, "One.", short, 9), [3000], "now it is there at once");
+
+        assert_eq!(hear(&engine, "Two.", ENOUGH, 9), [3000]);
+        assert!(kept.has(key_of("Two.")), "there was time for all of it");
+    }
+
+    fn key_of(text: &str) -> Key {
+        Key::new("fake", "a", Speed::NORMAL, text)
     }
 
     #[test]

@@ -3,7 +3,8 @@
  * tests. The address bar forces a state, and states can be combined with a comma:
  *
  * - `?fake=ready`       the voices are there already
- * - `?fake=slow`        a slow download, and sentences that take longer to prepare than to say
+ * - `?fake=slow`        a slow download, and sentences that take longer to prepare than to say:
+ *   the first half of one is heard while the second is made
  * - `?fake=offline`     the download fails; so do `no-space`, `damaged`, `interrupted`, `other`
  * - `?fake=no-speakers` the voices are there, and nothing to play them through
  * - `?fake=library`     the voices are there, and in the library is something of every sort

@@ -80,6 +80,12 @@ describe("real durations", () => {
     ]);
   });
 
+  test("are guesses until all of a sentence is there, and then what it really took", () => {
+    const heard = after(IDLE, playing(0, 5000), playing(0, 4600, 1900));
+    expect([...heard.durations]).toEqual([[0, 4600]]);
+    expect(positionAt(heard, 1000)).toBe(2900);
+  });
+
   test("are not taken from a sentence paused before it was ready", () => {
     const heard = after(IDLE, { state: "paused", ...spoken(2, 0) });
     expect(heard.durations.size).toBe(0);

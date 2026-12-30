@@ -178,18 +178,26 @@ export type Word = {
 /**
  * A sentence that has audio: which one, how far into it, and its words. These times are
  * measured in that audio, at the speed it is spoken with: nothing is to be divided.
+ *
+ * A long sentence begins to be heard before its end has been made. It is then sent again
+ * each time there is more of it, always before the voice comes to that.
  */
 export type Spoken = Place & {
   /** How far into the sentence the voice was when this was sent. */
   positionMs: number;
+  /** While the end of the sentence is still being made, a guess at the length of the whole. */
   durationMs: number;
+  /** Those that have been made: all of them in the end. */
   words: Word[];
 };
 
 export type Playback =
   /** Nothing has been heard since the document was opened. Play begins at the place. */
   | ({ state: "idle" } & Place)
-  /** The sentence is being made ready: at the start, after a jump, or when listening has caught up. */
+  /**
+   * The sentence is being made ready: at the start, after a jump, or when listening has caught
+   * up. That can be in the middle of one, which is then `playing` again from where it was.
+   */
   | ({ state: "preparing" } & Place)
   | ({ state: "playing" } & Spoken)
   | ({ state: "paused" } & Spoken)
