@@ -28,20 +28,24 @@ export function OwnWordsPart({ ownWords }: { ownWords: OwnWords }) {
     onSuccess: (_nothing, { word }) => announce(words.ownWords.removed(word)),
   });
   const part = useRef<HTMLDivElement>(null);
-  /** What gets the focus once the page has been drawn again: a word's button, or that for a new one. */
-  const next = useRef<{ to: string | null } | null>(null);
+  /**
+   * What gets the focus once the page has been drawn again: a word's button, or that for a new
+   * one. And the word that was just kept: where the form went, the page has moved under it.
+   */
+  const next = useRef<{ to: string | null; kept: string | null } | null>(null);
 
   useEffect(() => {
     if (next.current === null) return;
-    const { to } = next.current;
+    const { to, kept } = next.current;
     next.current = null;
     const buttons = [...(part.current?.querySelectorAll<HTMLElement>("[data-of]") ?? [])];
-    const named = buttons.find((button) => button.dataset["of"] === to);
-    (named ?? buttons.at(-1))?.focus();
+    const of = (word: string | null) => buttons.find((button) => button.dataset["of"] === word);
+    (of(to) ?? buttons.at(-1))?.focus();
+    of(kept)?.closest("li")?.scrollIntoView({ block: "nearest" });
   });
 
-  function close(to: string | null): void {
-    next.current = { to };
+  function close(to: string | null, kept: string | null = null): void {
+    next.current = { to, kept };
     setWriting(null);
   }
 
@@ -60,7 +64,7 @@ export function OwnWordsPart({ ownWords }: { ownWords: OwnWords }) {
       hearing={hearing}
       onSaved={(saved) => {
         announce(words.ownWords.kept(saved.word, saved.said));
-        close(own === null ? null : saved.word);
+        close(own === null ? null : saved.word, saved.word);
       }}
       onCancel={() => close(own?.word ?? null)}
     />

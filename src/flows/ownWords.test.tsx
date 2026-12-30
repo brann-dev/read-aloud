@@ -60,6 +60,17 @@ test("a word is written down as it sounds, heard, and kept", async () => {
   expect(said()).toContain("Nguyen is said “win” from now on.");
 });
 
+test("the word that was kept is on the page, wherever the form had moved it", async () => {
+  await settings();
+  await press("Add a word");
+  await type("Word or name", "Nguyen");
+  await type("Said like", "win");
+  const shown = vi.spyOn(Element.prototype, "scrollIntoView");
+  await press("Save");
+  const [row] = shown.mock.contexts as Element[];
+  expect(row?.textContent).toContain("Nguyen “win”");
+});
+
 test("Enter keeps it, and Escape leaves the form and not the settings", async () => {
   const app = await settings();
   await press("Add a word");
