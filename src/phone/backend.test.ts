@@ -145,6 +145,55 @@ test("a refusal is the computer's reason, and no answer is a computer that has g
   expect(onLost).toHaveBeenCalledOnce();
 });
 
+test("a file that was broken off on the way says why, where a small question can tell", async () => {
+  const cut = new TypeError("Load failed");
+  const file = new Uint8Array(3);
+  // What the phone sees is always the same. The small question makes the difference.
+  const out = await phone({ add_file: cut, setup: new Response(null, { status: 401 }) });
+  await expect(out.backend.addFile("a.pdf", file)).rejects.toMatchObject({ kind: "other" });
+  expect(out.onLost).toHaveBeenCalledOnce();
+
+  const gone = await phone({ add_file: cut, setup: cut });
+  await expect(gone.backend.addFile("a.pdf", file)).rejects.toMatchObject({ kind: "computer-gone" });
+  expect(gone.onLost).not.toHaveBeenCalled();
+
+  const there = await phone({ add_file: cut, add_text: cut });
+  await expect(there.backend.addFile("a.pdf", file)).rejects.toMatchObject({
+    kind: "other",
+    detail: "add_file was broken off (Load failed), and the computer is there (200)",
+  });
+  await expect(there.backend.addText("Hello.")).rejects.toMatchObject({ kind: "other" });
+
+  // Nothing small is asked about a second time.
+  const small = await phone({ library: cut });
+  small.asked.length = 0;
+  await expect(small.backend.library()).rejects.toMatchObject({ kind: "computer-gone" });
+  expect(small.asked.map(([command]) => command)).toEqual(["library"]);
+});
+
+test("a refusal that has no reason with it is still told apart", async () => {
+  const empty = (status: number) => new Response(null, { status });
+  const { backend, onLost, all } = await phone({ add_file: empty(413) });
+  const add = () => backend.addFile("a.pdf", new Uint8Array(3));
+  await expect(add()).rejects.toMatchObject({ kind: "too-large" });
+  all["add_file"] = empty(403);
+  await expect(add()).rejects.toMatchObject({ kind: "other", detail: "add_file was answered with 403" });
+  expect(onLost).not.toHaveBeenCalled();
+  all["add_file"] = empty(401);
+  await expect(add()).rejects.toMatchObject({ kind: "other" });
+  expect(onLost).toHaveBeenCalledOnce();
+});
+
+test("a text that is too large is not sent, counted as it would be sent", async () => {
+  const { backend, send } = await phone({ add_text: entry(2, "Long") });
+  const calls = send.mock.calls.length;
+  // Three bytes each, and in a string one character.
+  await expect(backend.addText("\u20ac".repeat(14_000_000))).rejects.toMatchObject({ kind: "too-large" });
+  expect(send.mock.calls.length).toBe(calls);
+  await backend.addText("a".repeat(14_000_000));
+  expect(send.mock.calls.length).toBe(calls + 1);
+});
+
 test("voice and speed are the computer's until one is chosen here, and are kept here", async () => {
   const first = await phone({ voice: "bf_emma", speed: 1.5 });
   expect([await first.backend.voice(), await first.backend.speed()]).toEqual(["bf_emma", 1.5]);

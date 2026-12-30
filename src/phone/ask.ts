@@ -2,8 +2,15 @@
 import { isProblem } from "../backend/problem";
 import type { Problem } from "../backend/types";
 
-/** As much as the computer takes in one file. A larger one is refused before it is sent. */
+/**
+ * As much as the computer takes in one file, and in a text as it is sent
+ * (`src-tauri/src/phones/answers.rs`). More than that is refused here, before it is sent: the
+ * computer closes the line on it, and what a browser then says is not always why.
+ */
 export const LARGEST_FILE_BYTES = 256 * 1024 * 1024;
+export const LARGEST_TEXT_BYTES = 40 * 1024 * 1024;
+
+const JSON_HEADERS = { "Content-Type": "application/json" };
 
 /** Sends a command and gives its answer. One that is refused rejects with a `Problem`. */
 export type Ask = <Answer>(command: string, sent?: object) => Promise<Answer>;
@@ -21,7 +28,8 @@ export function createLine(onLost: () => void, send: typeof fetch = (...what) =>
       answer = await send(`/api/${command}`, { method: "POST", ...init });
       if (answer.ok) return (await answer.json()) as Answer;
     } catch (error) {
-      throw problem("computer-gone", error instanceof Error ? error.message : String(error));
+      const why = error instanceof Error ? error.message : String(error);
+      throw LARGE.has(command) ? await whyBrokenOff(command, why) : problem("computer-gone", why);
     }
     if (answer.status === 401) onLost();
     const said: unknown = await answer.json().catch(() => null);
@@ -30,16 +38,31 @@ export function createLine(onLost: () => void, send: typeof fetch = (...what) =>
     throw problem("other", `${command} was answered with ${answer.status}`);
   }
 
+  /**
+   * Something large was not sent to its end. The computer may have refused it and closed the
+   * line, and a browser that is still sending then may look for no answer. A small question
+   * gets one: that this phone is not let in, or that the computer is there all the same.
+   */
+  async function whyBrokenOff(command: string, why: string): Promise<Problem> {
+    let answer: Response;
+    try {
+      answer = await send("/api/setup", { method: "POST", headers: JSON_HEADERS, body: "{}" });
+    } catch {
+      return problem("computer-gone", why);
+    }
+    if (answer.status === 401) onLost();
+    return problem("other", `${command} was broken off (${why}), and the computer is there (${answer.status})`);
+  }
+
   return {
-    ask: (command, sent = {}) =>
-      call(command, {
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(sent),
-      }),
+    ask: async (command, sent = {}) => {
+      const body = JSON.stringify(sent);
+      // No character is more than three bytes: most need not be counted.
+      if (body.length * 3 > LARGEST_TEXT_BYTES) refuseLarger(new Blob([body]).size, LARGEST_TEXT_BYTES);
+      return call(command, { headers: JSON_HEADERS, body });
+    },
     sendFile: async (name, bytes) => {
-      if (bytes.length > LARGEST_FILE_BYTES) {
-        throw problem("too-large", `${bytes.length} bytes are more than the computer takes`);
-      }
+      refuseLarger(bytes.length, LARGEST_FILE_BYTES);
       return call("add_file", {
         // A header can only hold ASCII.
         headers: { "Content-Type": "application/octet-stream", name: encodeURIComponent(name) },
@@ -48,6 +71,13 @@ export function createLine(onLost: () => void, send: typeof fetch = (...what) =>
       });
     },
   };
+}
+
+/** The commands that can take long to send. */
+const LARGE: ReadonlySet<string> = new Set(["add_file", "add_text"]);
+
+function refuseLarger(bytes: number, most: number): void {
+  if (bytes > most) throw problem("too-large", `${bytes} bytes are more than the computer takes`);
 }
 
 export function problem(kind: Problem["kind"], detail: string): Problem {
