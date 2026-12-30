@@ -1,0 +1,246 @@
+/* The page is laid out as the settings are (src/settings/Settings.module.css). */
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.close {
+  margin-left: auto;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  mask-image: linear-gradient(#000 calc(100% - 34px), transparent calc(100% - 8px));
+  scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
+}
+
+.inner {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 0 32px 56px;
+}
+
+.inner h1 {
+  font-size: var(--t-talk);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+
+.lede {
+  margin-top: 12px;
+  font-size: var(--t-lede);
+}
+
+/* ---------------------------------------------------------------- the switch */
+
+.turn {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  margin: 18px 0 10px;
+  border-block: 1px solid var(--hair);
+  font-size: var(--t-pop);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.turn input {
+  position: absolute;
+  opacity: 0;
+}
+
+.turn i {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 54px;
+  height: 32px;
+  padding: 0 5px;
+  border: 1.5px solid var(--edge);
+  border-radius: 16px;
+}
+
+.turn i::before {
+  content: "";
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--edge);
+  transition: transform 0.15s;
+}
+
+.turn input:checked + i {
+  border-color: var(--solid);
+  background: var(--solid);
+}
+
+.turn input:checked + i::before {
+  background: var(--on-solid);
+  transform: translateX(22px);
+}
+
+.turn input:focus-visible + i {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------------- the way in */
+
+.part {
+  display: grid;
+  gap: 14px;
+  margin-top: 34px;
+}
+
+.part h2 {
+  font-size: var(--t-pop);
+  font-weight: 700;
+}
+
+.way {
+  display: grid;
+  grid-template-columns: 232px 1fr;
+  gap: 14px 28px;
+}
+
+.picture {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-control);
+  background: #ffffff;
+  fill: #000000;
+}
+
+.steps {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+  counter-reset: step;
+  font-size: var(--t-lede);
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 1.6em 1fr;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step) ".";
+  font-weight: 700;
+}
+
+.steps ~ p + p {
+  margin-top: 8px;
+}
+
+.address {
+  grid-column: 1 / -1;
+}
+
+.address b {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.address span {
+  display: block;
+  margin-top: 2px;
+}
+
+.again {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ---------------------------------------------------------------- the phones */
+
+.list {
+  border-top: 1px solid var(--hair);
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 16px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.list button {
+  grid-row: 1 / 3;
+  grid-column: 2;
+}
+
+.name {
+  font-size: var(--t-control);
+  font-weight: 600;
+}
+
+.failed {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-top: 20px;
+}
+
+.failed > svg {
+  margin-top: 1px;
+  font-size: 1.375rem;
+}
+
+.failed > div {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .inner {
+    padding: 12px 20px 40px;
+  }
+
+  .part {
+    margin-top: 28px;
+  }
+
+  .way {
+    grid-template-columns: 1fr;
+  }
+
+  .picture {
+    max-width: 260px;
+  }
+
+  /* The way back to the library is at the other end of the same line. */
+  .page .close {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .turn i::before {
+    background: ButtonText;
+  }
+
+  .turn input:checked + i {
+    background: Highlight;
+  }
+
+  .picture {
+    forced-color-adjust: none;
+  }
+}

@@ -11,8 +11,10 @@ import {
 import type { RouterHistory } from "@tanstack/react-router";
 
 import { openIfSilent } from "./backend/actions";
+import { useBackend } from "./backend/context";
 import {
   libraryQuery,
+  phonesQuery,
   playbackQuery,
   readingQuery,
   setupQuery,
@@ -25,6 +27,7 @@ import { LibraryPage } from "./desk/LibraryPage";
 import { startingDocument } from "./desk/start";
 import { PickVoice } from "./first-run/PickVoice";
 import { Welcome } from "./first-run/Welcome";
+import { ListenOnPhone } from "./phones/ListenOnPhone";
 import { Settings } from "./settings/Settings";
 import { TextPage } from "./text/TextPage";
 import { Announcer } from "./ui/announcer";
@@ -116,8 +119,30 @@ const settingsRoute = createRoute({
   component: Settings,
 });
 
+const phonesRoute = createRoute({
+  getParentRoute: () => deskRoute,
+  path: "/phones",
+  // A phone has no phones to let in.
+  beforeLoad: async ({ context: { backend, queryClient } }) => {
+    if (backend.phones === null) throw redirect({ to: "/", replace: true });
+    await queryClient.ensureQueryData(phonesQuery(backend.phones));
+  },
+  component: function PhonesPage() {
+    const { phones } = useBackend();
+    return phones === null ? null : <ListenOnPhone door={phones} />;
+  },
+});
+
 const routeTree = rootRoute.addChildren([
-  deskRoute.addChildren([startRoute, welcomeRoute, voiceRoute, libraryRoute, readRoute, settingsRoute]),
+  deskRoute.addChildren([
+    startRoute,
+    welcomeRoute,
+    voiceRoute,
+    libraryRoute,
+    readRoute,
+    phonesRoute,
+    settingsRoute,
+  ]),
 ]);
 
 /** The address is kept after a #, so that any server, and Tauri's own protocol, will do. */

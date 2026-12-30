@@ -90,7 +90,7 @@
   border-top: 1px solid var(--hair);
 }
 
-.settings {
+.foot {
   display: flex;
   flex: none;
   align-items: center;
@@ -100,16 +100,16 @@
   border-top: 1px solid var(--hair);
 }
 
-.settings:hover {
+.foot:hover {
   text-decoration: underline 1px;
   text-underline-offset: 3px;
 }
 
-.settings:focus-visible {
+.foot:focus-visible {
   outline-offset: -4px;
 }
 
-.settings[aria-current] {
+.foot[aria-current] {
   background: var(--page);
   font-weight: 600;
 }
@@ -143,7 +143,7 @@
     visibility: hidden;
   }
 
-  .settings {
+  .foot {
     margin-right: 0;
   }
 }

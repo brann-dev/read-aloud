@@ -30,7 +30,9 @@ type Props = {
 
 /** The column on the left: everything that was added, and the way to add more. */
 export function Library({ now, shown, asking, settings, ref }: Props) {
-  const { data: library } = useSuspenseQuery(libraryQuery(useBackend()));
+  const backend = useBackend();
+  const { data: library } = useSuspenseQuery(libraryQuery(backend));
+  const atComputer = backend.phones !== null;
   const sheet = useAddSheet();
   useFailureNews(library.entries);
   const { entries, problem } = library;
@@ -59,7 +61,7 @@ export function Library({ now, shown, asking, settings, ref }: Props) {
               <Icon name="plus" />
               {words.add.add}
             </button>
-            <p className={styles.hint}>{words.library.dropHint}</p>
+            {atComputer && <p className={styles.hint}>{words.library.dropHint}</p>}
           </>
         )}
       </header>
@@ -91,8 +93,13 @@ export function Library({ now, shown, asking, settings, ref }: Props) {
           </ul>
         )}
       </div>
+      {settings && atComputer && (
+        <Link className={styles.foot} to="/phones">
+          {words.phones.title}
+        </Link>
+      )}
       {settings && (
-        <Link className={styles.settings} to="/settings">
+        <Link className={styles.foot} to="/settings">
           {words.settings.title}
         </Link>
       )}

@@ -200,6 +200,27 @@ const STATES = {
     await page.press(/^Chapter 4 of 86$/);
   }],
   "text-largest": ["desk", (page) => page.press("Extra large")],
+  "phones-off": ["desk", (page) => page.go("#/phones")],
+  "phones-code": ["desk,phones", async (page) => {
+    await page.go("#/phones");
+    await page.see("Open the link that it shows.");
+  }],
+  "phones-let-in": ["desk,phones,used", async (page) => {
+    await page.go("#/phones");
+    await page.see("iPad was let in.");
+  }],
+  "phones-no-network": ["desk,no-network", async (page) => {
+    await page.go("#/phones");
+    await page.press("Let phones listen");
+  }],
+  "phones-fail": ["desk,phones-fail", async (page) => {
+    await page.go("#/phones");
+    await page.press("Let phones listen");
+  }],
+  "phone-tap": ["desk,phone,tap", async (page) => {
+    await page.press("Play");
+    await page.see("Tap to carry on");
+  }],
   settings: ["desk", async (page) => {
     await page.go("#/settings");
     await page.press("Play a sample of Michael");
