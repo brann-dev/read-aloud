@@ -21,8 +21,12 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FILE = join(ROOT, "src-tauri", "resources", "licences.txt");
 const SOURCE = "https://github.com/brann-dev/read-aloud";
 
-/** Our packages that end up in the program. The MP3 files are written by `readaloud-export`. */
-const OURS = ["readaloud-app", "readaloud-export"];
+/**
+ * Our packages that end up in the installers. The MP3 files are written by `readaloud-export`, and
+ * `readaloud-helper` is the program beside the app that speaks on a graphics card.
+ */
+const OURS = ["readaloud-app", "readaloud-export", "readaloud-helper"];
+const FEATURES = "readaloud-helper/engine";
 const TARGETS = [
   "x86_64-pc-windows-msvc",
   "aarch64-pc-windows-msvc",
@@ -104,6 +108,31 @@ learned from to find the words in a sound (crates/word-times).`,
 for that set. The first place has the text of the licence and names nobody in it, the second says
 the licence alone. The samples of that set were spoken by these voices.`,
     texts: [APACHE],
+  },
+  {
+    name: "The voices of Audiobook: Ming 3.0 TTS 0.5B",
+    licence: "MIT",
+    says: `By inclusionAI, <https://huggingface.co/inclusionAI/Ming-3.0-tts-0.5B>, in the form that audio.cpp's
+makers gave it, <https://huggingface.co/audio-cpp/Ming-3.0-TTS-0.5B-GGUF>. The app fetches it unchanged
+when somebody asks for that set. The samples of the set were spoken by these voices.`,
+    texts: [kept("ming")],
+  },
+  {
+    name: "The voices of Characters: Qwen3-TTS 1.7B",
+    licence: "Apache-2.0",
+    says: `By Alibaba Cloud's Qwen team, <https://github.com/QwenLM/Qwen3-TTS>, in the form that audio.cpp's
+makers gave it, <https://huggingface.co/audio-cpp/audio.cpp-gguf>. The app fetches it unchanged when
+somebody asks for that set. Its voices are nobody's: each speaks like a short recording that comes with
+the app, and that was made from a description by the same team's Qwen3-TTS VoiceDesign, which is under the
+same licence. The samples of the set were spoken by these voices.`,
+    texts: [APACHE],
+  },
+  {
+    name: "What speaks on a graphics card: audio.cpp",
+    licence: "Apache-2.0, MIT, BSD-3-Clause and Unicode",
+    says: `By ShugoAI, <https://github.com/0xShug0/audio.cpp>, as files of its own beside the program, built
+from its source with a file of ours in it. What it is made of itself is named below.`,
+    texts: [APACHE, kept("audiocpp")],
   },
   {
     name: "How words are said: Misaki's dictionaries",
@@ -308,6 +337,7 @@ function rustPackages() {
   const tree = cargo(
     ...["tree", "--locked", "--edges", "normal", "--prefix", "none", "--no-dedupe", "--format", "{p}"],
     ...OURS.flatMap((name) => ["--package", name]),
+    ...["--features", FEATURES],
     ...TARGETS.flatMap((target) => ["--target", target]),
   );
   const wanted = new Set(tree.split("\n").map((line) => line.split(" ").slice(0, 2).join(" ")));
