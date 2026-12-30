@@ -90,9 +90,9 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     - Both: is the question about incoming connections asked again, for listening on a phone?
     - Linux, `.deb` on Debian or Ubuntu: does the line say that a version is out, and does **Get it**
       open the browser?
-32. **The Build workflow has not run with the key.** Only a run shows that `tauri bundle` signs on
-    Windows and macOS, that `Read Aloud.app.tar.gz` is where the step looks for it, and that a tag
-    ends in a draft with `latest.json`. After the first release is published, open
+32. **No release has been made yet.** The Build workflow signs on all three systems, and the
+    release's own check accepts the files (run by hand on a build of 2026-12-29). Only a tag shows
+    that it ends in a draft with `latest.json`. After the first release is published, open
     `https://github.com/brann-dev/read-aloud/releases/latest/download/latest.json` in a browser.
 33. **Updates are fetched whole**: 33 to 110 MB each time, also over a phone's connection. The system
     does not tell the app that a connection is paid for by the megabyte.

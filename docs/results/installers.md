@@ -42,3 +42,8 @@ server on the same computer.
 | No server | Nothing on the screen; only Settings say that nobody was reached. |
 
 What the server was sent is in [privacy.md](../privacy.md), header by header.
+
+The Build workflow signed the file for each system with the real key (run 52659948943,
+2026-12-29): the AppImage, the Windows installer and the Mac's `.app.tar.gz` (40.1 MiB).
+`scripts/latest-json.mjs`, run by hand on what it built, held all three against the key in
+`tauri.conf.json` and wrote a `latest.json` for 0.1.0. No release was made.
