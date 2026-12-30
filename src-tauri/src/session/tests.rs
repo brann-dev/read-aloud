@@ -1,5 +1,5 @@
 use super::*;
-use crate::contract::{EntryState, Progress};
+use crate::contract::{EntryState, Progress, Spoken};
 use crate::testing::{Folder, Stage, stage, stage_without_voices};
 use readaloud_core::loudness::{loudness, peak};
 use readaloud_core::speech::LOUDEST;
@@ -14,6 +14,7 @@ fn add_book(stage: &Stage, title: &str, chapters: &[&str]) -> DocumentId {
         .map(|text| Chapter {
             title: None,
             text: (*text).to_string(),
+            headings: Vec::new(),
             estimated_ms: opened::estimated_ms(text),
         })
         .collect();
@@ -71,6 +72,9 @@ fn the_story_takes_two_to_three_minutes_and_has_a_title() {
     assert_eq!(entry.title, STORY.lines().next().unwrap());
     let EntryState::Ready { estimated_ms, .. } = entry.state else { panic!("it is ready") };
     assert!((120_000..=180_000).contains(&estimated_ms), "{estimated_ms} ms");
+    let document = stage.session.open(entry.id).unwrap();
+    assert_eq!((document.headings, document.sentences[0].paragraph), (vec![0], 0), "its title is one");
+    assert_eq!(document.sentences[0].text, entry.title);
 }
 
 #[test]
@@ -372,17 +376,12 @@ fn every_voice_has_a_sample_of_about_four_seconds() {
 
 #[test]
 fn the_samples_are_equally_loud_and_none_is_cut_off_at_full_scale() {
-    let loud: Vec<(String, f64)> = kokoro::catalogue()
-        .map(|voice| {
-            let sound = shipped(&voice.id);
-            assert!(peak(&sound.samples) <= LOUDEST + 0.0001, "{}", voice.id);
-            (voice.id, loudness(&sound.samples, sound.sample_rate).expect("it speaks"))
-        })
-        .collect();
-    let mean = loud.iter().map(|(_, loudness)| loudness).sum::<f64>() / loud.len() as f64;
-    // The gains were found on a page of prose, and one short line is not quite like it.
-    for (voice, loudness) in &loud {
-        assert!((loudness - mean).abs() < 2.0, "{voice} is at {loudness:.1}, and the mean {mean:.1}");
+    for voice in kokoro::catalogue() {
+        let sound = shipped(&voice.id);
+        assert!(peak(&sound.samples) <= LOUDEST + 0.0001, "{}", voice.id);
+        let loudness = loudness(&sound.samples, sound.sample_rate).expect("it speaks");
+        // As loud as a page that is read (docs/results/speech-engines.md).
+        assert!((loudness + 21.0).abs() < 0.1, "{} is at {loudness:.2}", voice.id);
     }
 }
 
@@ -394,6 +393,16 @@ fn the_samples_are_in_the_installers_of_all_three_systems() {
             serde_json::from_str::<serde_json::Value>(file).unwrap()["bundle"]["resources"].clone();
         assert!(resources.to_string().contains(r#""resources/samples/*""#), "{resources}");
     }
+}
+
+#[test]
+fn files_that_are_dropped_on_the_window_reach_the_page() {
+    // With this on, Tauri takes them for itself and the page is given no files.
+    let conf = |file| serde_json::from_str::<serde_json::Value>(file).unwrap();
+    let windows = &conf(include_str!("../../tauri.conf.json"))["app"]["windows"];
+    assert_eq!(windows[0]["dragDropEnabled"], false);
+    // The Windows file changes only what it names, and a list of windows it had would replace this.
+    assert!(conf(include_str!("../../tauri.windows.conf.json")).get("app").is_none());
 }
 
 #[test]
@@ -445,4 +454,81 @@ fn a_voice_that_there_is_not_has_no_sample_and_cannot_be_chosen() {
         assert!(stage.session.set_voice(voice).is_err(), "{voice}");
     }
     assert_eq!(stage.session.voice(), "af_heart");
+}
+
+/// Waits until the window is told how the sleep timer stands, and says what came before.
+fn until_timer(stage: &Stage, choice: SleepChoice, minutes_left: Option<u32>) -> Vec<Event> {
+    let timer = SleepTimer { choice, minutes_left };
+    let seen = stage.until(&format!("{timer:?}"), |event| *event == Event::SleepTimer(timer));
+    assert_eq!(stage.session.sleep_timer(), timer);
+    seen
+}
+
+#[test]
+fn the_reading_pauses_when_the_time_is_over_and_the_place_is_the_next_sentence() {
+    let folder = Folder::new("sleep-minutes");
+    let id = {
+        let stage = stage(&folder);
+        // A letter takes a second: 13 minutes 20, and then sentences of five seconds.
+        let long = format!("{}. Abcd. Efgh. Ijkl.", "a".repeat(799));
+        let id = add_book(&stage, "Book", &[&long]);
+        stage.session.open(id).unwrap();
+        assert_eq!(stage.session.sleep_timer(), SleepTimer { choice: SleepChoice::Off, minutes_left: None });
+        stage.session.set_sleep_timer(SleepChoice::Minutes(15)).unwrap();
+        until_timer(&stage, SleepChoice::Minutes(15), Some(15));
+
+        stage.session.play(None);
+        stage.until_playing(0, 0);
+        stage.forward(120_000);
+        until_timer(&stage, SleepChoice::Minutes(15), Some(13));
+        stage.session.pause();
+        stage.forward(3_600_000);
+        stage.session.play(Some(place(0, 0)));
+        // With two minutes gone, the 13:20 of it are over 20 seconds after the timer is.
+        stage.until_playing(0, 0);
+        stage.forward(800_000);
+        let seen = until_timer(&stage, SleepChoice::Off, None);
+        let paused = seen.iter().rev().find_map(|event| match event {
+            Event::Playback(playback) => Some(playback.clone()),
+            _ => None,
+        });
+        let spoken = Spoken { place: place(0, 1), position_ms: 0, duration_ms: 0, words: Vec::new() };
+        assert_eq!(paused, Some(Playback::Paused(spoken)));
+        id
+    };
+    let stage = stage(&folder);
+    assert_eq!(stage.session.view(id, None).unwrap().sentence, 1);
+    assert_eq!(stage.session.sleep_timer().choice, SleepChoice::Off, "it is not for the next evening");
+}
+
+#[test]
+fn the_reading_pauses_at_the_end_of_the_chapter_and_goes_on_from_there_in_the_morning() {
+    let folder = Folder::new("sleep-chapter");
+    let stage = stage(&folder);
+    let id = add_book(&stage, "Book", &["One. Two.", "", "Three. Four."]);
+    stage.session.open(id).unwrap();
+    stage.session.set_sleep_timer(SleepChoice::EndOfChapter).unwrap();
+    stage.session.play(None);
+    until_timer(&stage, SleepChoice::EndOfChapter, None);
+    stage.until_playing(0, 0);
+    stage.end_sentence(2);
+    stage.until_playing(0, 1);
+    stage.end_sentence(2);
+    let seen = until_timer(&stage, SleepChoice::Off, None);
+    assert!(!seen.iter().any(|event| matches!(event, Event::Playback(Playback::Playing(_)))), "{seen:?}");
+    assert!(matches!(stage.session.playback(), Playback::Paused(_)));
+    assert_eq!(stage.session.view(id, None).unwrap().chapter, 2);
+
+    stage.session.play(None);
+    stage.until_playing(2, 0);
+}
+
+#[test]
+fn the_sleep_timer_takes_only_what_the_window_offers() {
+    let folder = Folder::new("sleep-refused");
+    let stage = stage(&folder);
+    for minutes in [0, 7, u32::MAX] {
+        assert!(stage.session.set_sleep_timer(SleepChoice::Minutes(minutes)).is_err());
+    }
+    assert_eq!(stage.session.sleep_timer().choice, SleepChoice::Off);
 }

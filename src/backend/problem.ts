@@ -10,6 +10,8 @@ const KINDS: ReadonlySet<string> = new Set<Problem["kind"]>([
   "library-damaged",
   "unknown-file",
   "copy-protected",
+  "password",
+  "too-large",
   "pictures-only",
   "no-article",
   "page-unreachable",

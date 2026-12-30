@@ -138,10 +138,12 @@ describe("by a link", () => {
     expect(field("Link").value).toBe("https://example.org/kettles");
     await settled(() => fireEvent.click(sheet().getByRole("button", { name: "Add" })));
     expect(app.backend.addLink).toHaveBeenCalledExactlyOnceWith("https://example.org/kettles");
-    expect(status()).toBe("Added: example.org");
+    expect(status()).toBe("Added: https://example.org/kettles");
     // It is shown while it is read in, and becomes the text by itself.
-    expect(screen.getByRole("heading", { name: "example.org" })).toBeTruthy();
-    expect(row("example.org").textContent).toContain("Reading it in…");
+    // By its text: the places where an address may be broken come out as spaces in a name.
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title.textContent).toBe("https://example.org/kettles");
+    expect(row(/^https:/).textContent).toContain("Reading it in…");
     expect(app.backend.open).toHaveBeenCalledTimes(1);
     await wait();
     expect(screen.getByRole("heading", { name: "The Kettle" })).toBeTruthy();
@@ -190,7 +192,7 @@ describe("by a file", () => {
     await hand("drop", held(file("boat.epub")));
     expect(screen.queryByText("Drop to add")).toBeNull();
     expect(app.backend.addFile).toHaveBeenCalledOnce();
-    expect(screen.getByRole("heading", { name: "boat.epub" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "boat" })).toBeTruthy();
   });
 
   test("carried away again, the window goes back to what it was", async () => {
@@ -208,10 +210,30 @@ describe("by a file", () => {
     startApp({ fake: "desk" });
     await screen.findByRole("button", { name: "Play" });
     await hand("drop", held(file("one.txt"), file("two.txt")));
-    expect(status()).toBe("Added: one.txt, two.txt");
+    expect(status()).toBe("Added: one, two");
     expect(screen.getByRole("heading", { name: /Lighthouse/ })).toBeTruthy();
-    expect(row("one.txt")).toBeTruthy();
-    expect(row("two.txt")).toBeTruthy();
+    expect(row("one")).toBeTruthy();
+    expect(row("two")).toBeTruthy();
+  });
+
+  test("each waits for the answer to the one before, which keeps them in order", async () => {
+    const asked: string[] = [];
+    const answers: (() => void)[] = [];
+    const app = startApp({
+      fake: "desk",
+      addFile: async (name) => {
+        asked.push(name);
+        await new Promise<void>((resolve) => answers.push(resolve));
+        return app.backend.addText(name);
+      },
+    });
+    await screen.findByRole("button", { name: "Play" });
+    await hand("drop", held(file("one.txt"), file("two.txt")));
+    expect(asked).toEqual(["one.txt"]);
+    await settled(() => answers[0]?.());
+    expect(asked).toEqual(["one.txt", "two.txt"]);
+    await settled(() => answers[1]?.());
+    expect(status()).toMatch(/^Added: one/);
   });
 
   test("one that is refused stops no other, and is named where the next try is made", async () => {
@@ -235,6 +257,8 @@ describe("what could not be read in", () => {
   test.each([
     ["unknown-file", /^This kind of file can’t be opened here/, ["Remove"]],
     ["copy-protected", /^This book is copy-protected/, ["Remove"]],
+    ["password", /^This file asks for a password/, ["Remove"]],
+    ["too-large", /^This is too large to be opened here/, ["Remove"]],
     ["pictures-only", /^This PDF is made of pictures of pages/, ["Remove"]],
     ["no-article", /^No article was found on that page/, ["Paste text", "Remove"]],
     ["page-unreachable", /^That page couldn’t be reached/, ["Try again", "Remove"]],
@@ -252,7 +276,17 @@ describe("what could not be read in", () => {
       const offered = within(region).getAllByRole("button").map((button) => button.textContent);
       expect(offered).toEqual(buttons);
     }
-    expect(status()).toMatch(/^example\.org: /);
+    expect(status()).toMatch(/^https:\/\/example\.org\/a: /);
+  });
+
+  test("a file cannot be tried again: it would have to be added once more", async () => {
+    startApp({ fake: "ready,unreadable" });
+    await screen.findByRole("heading", { name: "What would you like to hear?" });
+    await hand("drop", held(file("notes.txt")));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    const entry = within(screen.getByRole("listitem"));
+    expect(entry.getByText(/^Something went wrong/)).toBeTruthy();
+    expect(entry.getAllByRole("button").map((button) => button.textContent)).toEqual(["Remove"]);
   });
 
   test("a page that was not reached is tried again; a page without an article is pasted", async () => {
@@ -260,7 +294,7 @@ describe("what could not be read in", () => {
     const failed = (await screen.findByText(/^That page couldn’t be reached/)).closest("li");
     if (failed === null) throw new Error("it is not in the list");
     await settled(() => fireEvent.click(within(failed).getByRole("button", { name: "Try again" })));
-    expect(row("example.org").textContent).toContain("Reading it in…");
+    expect(row(/^https:/).textContent).toContain("Reading it in…");
   });
 
   test("Paste text opens the sheet on its field, and the entry stays until it is removed", async () => {

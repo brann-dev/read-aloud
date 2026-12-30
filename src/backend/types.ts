@@ -20,6 +20,23 @@ export type Voice = {
 export const SPEEDS = [0.8, 1, 1.2, 1.5, 1.75, 2] as const;
 export type Speed = (typeof SPEEDS)[number];
 
+/**
+ * What the sleep timer can be set to: minutes of listening, or the end of the chapter that is
+ * being read.
+ */
+export const SLEEP_CHOICES = ["off", 15, 30, 45, 60, "end-of-chapter"] as const;
+export type SleepChoice = (typeof SLEEP_CHOICES)[number];
+
+export type SleepTimer = {
+  /** What it was set to, and "off" again once the reading has paused because of it. */
+  choice: SleepChoice;
+  /**
+   * How many minutes are left, with the one that has begun counted whole: 1 in the last, in
+   * which the voice gets quieter. Null unless `choice` is a number.
+   */
+  minutesLeft: number | null;
+};
+
 /** Something went wrong. The screens choose the words from `kind`; `detail` is for a report. */
 export type Problem = {
   kind:
@@ -33,6 +50,8 @@ export type Problem = {
     // Why something that was added cannot be read (docs/ux/flows.md, section 2):
     | "unknown-file" // a kind of file the app cannot read
     | "copy-protected" // an e-book that only opens in its shop's own programs
+    | "password" // a file that asks for a password before it can be read
+    | "too-large" // a file or a page larger than the app takes on
     | "pictures-only" // a PDF made of pictures of pages
     | "no-article" // a page with no article on it
     | "page-unreachable" // the page could not be reached
@@ -51,8 +70,13 @@ export type Setup =
 /** Something in the library. Its text is not here: `open` and `view` give that. */
 export type Entry = {
   id: number;
+  /** Until a file or a link has been read in: the file's name without its ending, or the link. */
   title: string;
-  /** What it was made from. */
+  /**
+   * What it was made from. Until a file has been read in, this is a guess by its name, and
+   * never "web": of what is `reading` or has `failed`, "web" is said of links and of nothing
+   * else, whatever they lead to.
+   */
   kind: "pasted" | "web" | "epub" | "pdf" | "word" | "markdown" | "text";
   /** Where it is from, to be shown: a site or a file name. */
   source: string | null;
@@ -116,6 +140,12 @@ export type Document = {
   /** Which chapter the sentences are of, from 0. */
   chapter: number;
   sentences: Sentence[];
+  /**
+   * The paragraphs of this chapter that are headings, by the number that `Sentence.paragraph`
+   * gives them, in their order. They are read aloud like the others. Empty for a text that was
+   * pasted: nothing in it says what is one.
+   */
+  headings: number[];
   /** Where to carry on in this chapter: where the listener was, or else the first sentence. */
   sentence: number;
 };
@@ -202,10 +232,16 @@ export interface Backend {
   /**
    * Adds a file that was dropped or chosen. This and `addLink` return at once with an entry
    * that is still `reading`; that it is `ready` or has `failed` comes through `onLibrary`.
+   * Several are read in one after another, in the order they were added: wait for each answer
+   * before adding the next one to keep that order.
    */
   addFile(name: string, bytes: Uint8Array): Promise<Entry>;
+  /** `url` with its `https://` or `http://`. One without any is a page that cannot be reached. */
   addLink(url: string): Promise<Entry>;
-  /** Tries a link that has failed once more. It is `reading` again. */
+  /**
+   * Tries a link that has failed once more. It is `reading` again. A file is refused, and its
+   * entry stays as it is: what was in it is not kept, and the person has to add it again.
+   */
   retry(id: number): Promise<Entry>;
   /** A title with nothing but white space changes nothing. */
   rename(id: number, title: string): Promise<void>;
@@ -232,45 +268,59 @@ export interface Backend {
   pause(): Promise<void>;
   playback(): Promise<Playback>;
   onPlayback(listener: (playback: Playback) => void): Unsubscribe;
+
+  /** It is off at every start. */
+  sleepTimer(): Promise<SleepTimer>;
+  /**
+   * When the minutes are over the reading pauses at the end of the sentence that is being said,
+   * and with "end-of-chapter" where the chapter ends. It is then `paused` at the sentence that
+   * comes next, and the timer is off. Only listening counts: it stays as it is through a pause,
+   * a sample and a change of document. Choosing the same minutes again begins them anew. What
+   * it was set to comes through `onSleepTimer`.
+   */
+  setSleepTimer(choice: SleepChoice): Promise<void>;
+  /** When it was set, when another minute has begun, and when it is off again. */
+  onSleepTimer(listener: (timer: SleepTimer) => void): Unsubscribe;
 }
 
 /**
  * How the Tauri backend is reached. Commands take and return the types above as JSON. One
  * that is refused rejects with a `Problem`.
  *
- * | Backend     | Command       | Arguments                              |
- * | ----------- | ------------- | -------------------------------------- |
- * | setup       | `setup`       |                                        |
- * | startSetup  | `start_setup` |                                        |
- * | voices      | `voices`      |                                        |
- * | voice       | `voice`       |                                        |
- * | setVoice    | `set_voice`   | `{ id }`                               |
- * | sample      | `sample`      | `{ id }`                               |
- * | stopSample  | `stop_sample` |                                        |
- * | speed       | `speed`       |                                        |
- * | setSpeed    | `set_speed`   | `{ speed }`                            |
- * | library     | `library`     |                                        |
- * | addText     | `add_text`    | `{ text }` or `{ text, title }`        |
- * | addStory    | `add_story`   |                                        |
- * | addFile     | `add_file`    | the bytes, and a header `name` (below) |
- * | addLink     | `add_link`    | `{ url }`                              |
- * | retry       | `retry`       | `{ id }`                               |
- * | rename      | `rename`      | `{ id, title }`                        |
- * | remove      | `remove`      | `{ id }`                               |
- * | open        | `open`        | `{ id }`                               |
- * | view        | `view`        | `{ id }` or `{ id, chapter }`          |
- * | reading     | `reading`     |                                        |
- * | play        | `play`        | `{ place }` or `{}`                    |
- * | pause       | `pause`       |                                        |
- * | playback    | `playback`    |                                        |
+ * | Backend       | Command           | Arguments                              |
+ * | ------------- | ----------------- | -------------------------------------- |
+ * | setup         | `setup`           |                                        |
+ * | startSetup    | `start_setup`     |                                        |
+ * | voices        | `voices`          |                                        |
+ * | voice         | `voice`           |                                        |
+ * | setVoice      | `set_voice`       | `{ id }`                               |
+ * | sample        | `sample`          | `{ id }`                               |
+ * | stopSample    | `stop_sample`     |                                        |
+ * | speed         | `speed`           |                                        |
+ * | setSpeed      | `set_speed`       | `{ speed }`                            |
+ * | library       | `library`         |                                        |
+ * | addText       | `add_text`        | `{ text }` or `{ text, title }`        |
+ * | addStory      | `add_story`       |                                        |
+ * | addFile       | `add_file`        | the bytes, and a header `name` (below) |
+ * | addLink       | `add_link`        | `{ url }`                              |
+ * | retry         | `retry`           | `{ id }`                               |
+ * | rename        | `rename`          | `{ id, title }`                        |
+ * | remove        | `remove`          | `{ id }`                               |
+ * | open          | `open`            | `{ id }`                               |
+ * | view          | `view`            | `{ id }` or `{ id, chapter }`          |
+ * | reading       | `reading`         |                                        |
+ * | play          | `play`            | `{ place }` or `{}`                    |
+ * | pause         | `pause`           |                                        |
+ * | playback      | `playback`        |                                        |
+ * | sleepTimer    | `sleep_timer`     |                                        |
+ * | setSleepTimer | `set_sleep_timer` | `{ choice }`                           |
  *
- * `add_file`, `add_link` and `retry` are not there on the Rust side yet: they come with the
- * code that reads files and pages in, and are refused until then. A file is sent as the raw
- * body of the call, since as JSON every byte would be a number written out; its name goes in
- * the header, percent-encoded because a header can only hold ASCII.
+ * A file is sent as the raw body of the call, since as JSON every byte would be a number
+ * written out, and a body that comes as JSON is refused. Its name goes in the header,
+ * percent-encoded because a header can only hold ASCII.
  *
  * Events: `setup` carries a `Setup`, `library` a `Library`, `reading` a `Reading` or null,
- * `playback` a `Playback`, `sample` a voice's id or null.
+ * `playback` a `Playback`, `sample` a voice's id or null, `sleep-timer` a `SleepTimer`.
  */
 export const TAURI_EVENTS = {
   setup: "setup",
@@ -278,4 +328,5 @@ export const TAURI_EVENTS = {
   reading: "reading",
   playback: "playback",
   sample: "sample",
+  sleepTimer: "sleep-timer",
 } as const;

@@ -37,6 +37,9 @@ test("every call is the command and the arguments of the contract", async () => 
   await backend.play({ chapter: 0, sentence: 0 });
   await backend.pause();
   await backend.playback();
+  await backend.sleepTimer();
+  await backend.setSleepTimer(15);
+  await backend.setSleepTimer("end-of-chapter");
   expect(calls).toEqual([
     ["setup", {}],
     ["start_setup", {}],
@@ -63,6 +66,9 @@ test("every call is the command and the arguments of the contract", async () => 
     ["play", { place: { chapter: 0, sentence: 0 } }],
     ["pause", {}],
     ["playback", {}],
+    ["sleep_timer", {}],
+    ["set_sleep_timer", { choice: 15 }],
+    ["set_sleep_timer", { choice: "end-of-chapter" }],
   ]);
 });
 

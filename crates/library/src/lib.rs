@@ -1,7 +1,8 @@
 //! What a person has added to listen to, and how far they are in it, kept between runs in
 //! one SQLite file.
 //!
-//! A document is one or more chapters of plain text. How a text is cut into sentences is
+//! A document is one or more chapters of plain text, and which of their paragraphs are
+//! headings. How a text is cut into sentences is
 //! not kept: the place the listener is at is kept so that it is found again when a later
 //! version of the app cuts them otherwise ([`Place`]).
 //!
@@ -189,11 +190,22 @@ impl Library {
         let mut statement = self
             .connection
             .prepare("SELECT title, estimated_ms, text FROM chapter WHERE document = ? ORDER BY number")?;
-        let chapters = statement
+        let mut chapters: Vec<Chapter> = statement
             .query_map([id], |row| {
-                Ok(Chapter { title: row.get(0)?, estimated_ms: row.get(1)?, text: row.get(2)? })
+                let (title, estimated_ms, text) = (row.get(0)?, row.get(1)?, row.get(2)?);
+                Ok(Chapter { title, text, headings: Vec::new(), estimated_ms })
             })?
             .collect::<Result<_, _>>()?;
+        let mut statement = self.connection.prepare(
+            "SELECT chapter, paragraph FROM heading WHERE document = ? ORDER BY chapter, paragraph",
+        )?;
+        let mut headings = statement.query([id])?;
+        while let Some(heading) = headings.next()? {
+            // They were numbered from 0 as they were written, without a gap.
+            if let Some(chapter) = chapters.get_mut(heading.get::<_, usize>(0)?) {
+                chapter.headings.push(heading.get(1)?);
+            }
+        }
         Ok(Document { id, title, chapters, place })
     }
 
@@ -281,17 +293,22 @@ fn write_contents(
     if contents.chapters.is_empty() {
         return Err(LibraryError::NoChapters(id));
     }
-    let mut statement = transaction.prepare(
+    let mut add_chapter = transaction.prepare(
         "INSERT INTO chapter (document, number, title, estimated_ms, text) VALUES (?, ?, ?, ?, ?)",
     )?;
+    let mut add_heading =
+        transaction.prepare("INSERT INTO heading (document, chapter, paragraph) VALUES (?, ?, ?)")?;
     for (number, chapter) in contents.chapters.iter().enumerate() {
-        statement.execute(params![id, number, chapter.title, chapter.estimated_ms, chapter.text])?;
+        add_chapter.execute(params![id, number, chapter.title, chapter.estimated_ms, chapter.text])?;
+        for paragraph in &chapter.headings {
+            add_heading.execute(params![id, number, paragraph])?;
+        }
     }
     let changed = transaction.execute(
         "UPDATE document SET state = 'ready', problem = NULL, problem_detail = NULL,
-             title = COALESCE(?, title), author = ?
+             title = COALESCE(?, title), kind = COALESCE(?, kind), source = COALESCE(?, source), author = ?
          WHERE id = ?",
-        params![contents.title, contents.author, id],
+        params![contents.title, contents.kind, contents.source, contents.author, id],
     )?;
     found(id, changed)
 }

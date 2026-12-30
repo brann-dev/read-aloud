@@ -2,7 +2,7 @@
 //!
 //!     readaloud fetch                       download the voices
 //!     readaloud voices                      list them
-//!     readaloud speak [--voice ID] [--speed N] [--out FILE.wav] [--words] TEXT
+//!     readaloud speak [--voice ID] [--speed N] [--out FILE.wav] [--words] [--loudness DB] TEXT
 //!     readaloud speak [...] --file TEXT_FILE
 //!     readaloud play [--voice ID] [--speed N] (TEXT | --file TEXT_FILE)     through the speakers
 //!
@@ -45,7 +45,8 @@ fn main() -> ExitCode {
 }
 
 const USAGE: &str = "usage: readaloud fetch | voices
-       readaloud speak [--voice ID] [--speed N] [--out FILE.wav] [--words] (TEXT | --file FILE)
+       readaloud speak [--voice ID] [--speed N] [--out FILE.wav] [--words] [--loudness DB]
+                       (TEXT | --file FILE)
        readaloud play [--voice ID] [--speed N] (TEXT | --file FILE)";
 
 fn repository() -> PathBuf {
@@ -112,6 +113,8 @@ struct Options {
     speed: Speed,
     out: PathBuf,
     show_words: bool,
+    /// How loud the whole file is to be, where that is not left to the voice's own gain.
+    loudness: Option<f64>,
     passage: Passage,
 }
 
@@ -120,6 +123,7 @@ fn options(arguments: &[String]) -> Result<Options, String> {
     let mut speed = Speed::NORMAL;
     let mut out = PathBuf::from("out.wav");
     let mut show_words = false;
+    let mut loudness = None;
     let mut text = None;
     let mut rest = arguments.iter();
     while let Some(argument) = rest.next() {
@@ -133,6 +137,11 @@ fn options(arguments: &[String]) -> Result<Options, String> {
             }
             "--out" => out = PathBuf::from(value("--out")?),
             "--words" => show_words = true,
+            "--loudness" => {
+                let given = value("--loudness")?;
+                let decibels = given.parse().map_err(|_| format!("--loudness {given} is not a number"))?;
+                loudness = Some(decibels);
+            }
             "--file" => {
                 let path = value("--file")?;
                 text = Some(std::fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?);
@@ -147,7 +156,7 @@ fn options(arguments: &[String]) -> Result<Options, String> {
     if passage.is_empty() {
         return Err("there are no words in this to read".to_string());
     }
-    Ok(Options { voice, speed, out, show_words, passage })
+    Ok(Options { voice, speed, out, show_words, loudness, passage })
 }
 
 /// Plays through the speakers, as the app does, and says which sentence is being heard.
@@ -155,7 +164,11 @@ fn play(arguments: &[String]) -> Result<(), String> {
     let Options { voice, speed, passage, .. } = options(arguments)?;
     let engine = Arc::new(engine()?);
     let lines: Vec<Line> = (passage.sentences().iter())
-        .map(|sentence| Line { text: passage.sentence_text(sentence).to_string(), pause_after_ms: 0 })
+        .map(|sentence| Line {
+            text: passage.sentence_text(sentence).to_string(),
+            pause_after_ms: 0,
+            chapter: 0,
+        })
         .collect();
     let texts: Vec<String> = lines.iter().map(|line| line.text.clone()).collect();
 
@@ -188,7 +201,7 @@ fn play(arguments: &[String]) -> Result<(), String> {
 }
 
 fn speak(arguments: &[String]) -> Result<(), String> {
-    let Options { voice, speed, out, show_words, passage } = options(arguments)?;
+    let Options { voice, speed, out, show_words, loudness: wanted, passage } = options(arguments)?;
 
     let started = Instant::now();
     let engine = engine()?;
@@ -219,6 +232,12 @@ fn speak(arguments: &[String]) -> Result<(), String> {
             }
         }
         samples.extend_from_slice(&utterance.samples);
+    }
+    if let Some(wanted) = wanted {
+        let sample_rate = engine.sample_rate();
+        let mut whole = Utterance { samples, sample_rate, words: Vec::new(), skipped: Vec::new() };
+        whole.bring_to(wanted).ok_or("it is too short to have a loudness")?;
+        samples = whole.samples;
     }
     let seconds = samples.len() as f64 / f64::from(engine.sample_rate());
     let loud = loudness(&samples, engine.sample_rate()).map_or("none".to_string(), |db| format!("{db:.1}"));

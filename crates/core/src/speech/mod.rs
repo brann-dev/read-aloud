@@ -10,7 +10,7 @@ use std::ops::Range;
 
 use serde::Serialize;
 
-use crate::loudness::peak;
+use crate::loudness::{loudness, peak};
 use crate::runtime::RuntimeError;
 
 pub use speed::{NoSuchSpeed, Speed};
@@ -115,6 +115,20 @@ impl Utterance {
         if peak(&self.samples) > LOUDEST {
             hold_down_peaks(&mut self.samples, ms_to_samples(PEAK_REACH_MS, self.sample_rate));
         }
+    }
+
+    /// Makes it `wanted` loud, in the measure of [`loudness`], and says how loud it is then.
+    /// That can be less, where most of it would stand out over [`LOUDEST`]. `None`, and
+    /// nothing changes, when there is too little sound in it to have a loudness.
+    pub fn bring_to(&mut self, wanted: f64) -> Option<f64> {
+        let mut now = loudness(&self.samples, self.sample_rate)?;
+        // What is held down takes a little off what was asked for: a second and a third turn
+        // make up for that.
+        for _ in 0..3 {
+            self.louder((wanted - now) as f32);
+            now = loudness(&self.samples, self.sample_rate)?;
+        }
+        Some(now)
     }
 }
 
@@ -283,6 +297,24 @@ mod tests {
         let mut nothing = padded(0, 0);
         nothing.louder(6.0);
         assert!(nothing.samples.is_empty());
+    }
+
+    #[test]
+    fn it_is_brought_to_a_loudness_also_where_peaks_are_held_down() {
+        let tone =
+            |loudest: f32| -> Vec<f32> { (0..48_000).map(|n| loudest * (n as f32 * 0.26).sin()).collect() };
+        for (loudest, wanted) in [(0.9, -21.0), (0.01, -21.0), (0.05, -9.0)] {
+            let mut utterance = Utterance { samples: tone(loudest), sample_rate: 24_000, ..hum() };
+            for peak in utterance.samples.iter_mut().step_by(4000) {
+                *peak = loudest * 4.0;
+            }
+            let reached = utterance.bring_to(wanted).expect("there is sound in it");
+            assert!((reached - wanted).abs() < 0.05, "{reached} and not {wanted}");
+            assert!(peak(&utterance.samples) <= LOUDEST + 0.0001);
+        }
+        let mut silent = padded(0, 100);
+        assert_eq!(silent.bring_to(-21.0), None);
+        assert_eq!(silent, padded(0, 100), "a tenth of a second has no loudness");
     }
 
     #[test]

@@ -21,6 +21,9 @@ pub trait Output {
     fn position(&mut self) -> Duration;
     fn pause(&mut self);
     fn resume(&mut self);
+    /// How loud everything is from now on, also what waits: 1 for as it was made. It starts
+    /// at that.
+    fn set_volume(&mut self, volume: f32);
     /// Throws every sound away, the one being heard too.
     fn clear(&mut self);
     /// False once the device has gone, such as headphones pulled out: open another.
@@ -102,6 +105,8 @@ impl Output for Silent {
             self.since = Some((self.clock)());
         }
     }
+
+    fn set_volume(&mut self, _volume: f32) {}
 
     fn clear(&mut self) {
         self.sounds.clear();

@@ -10,6 +10,7 @@ import type {
   Playback,
   Reading,
   Setup,
+  SleepTimer,
   Speed,
   Unsubscribe,
   Voice,
@@ -78,5 +79,9 @@ export function createTauriBackend(): Backend {
     pause: () => invoke<void>("pause"),
     playback: () => current<Playback>("playback"),
     onPlayback: (listener) => subscribe<Playback>(TAURI_EVENTS.playback, listener),
+
+    sleepTimer: () => current<SleepTimer>("sleep_timer"),
+    setSleepTimer: (choice) => invoke<void>("set_sleep_timer", { choice }),
+    onSleepTimer: (listener) => subscribe<SleepTimer>(TAURI_EVENTS.sleepTimer, listener),
   };
 }

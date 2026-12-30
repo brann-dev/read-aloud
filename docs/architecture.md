@@ -4,7 +4,7 @@
 src/                  the screens (React, TypeScript, Vite, TanStack Router and Query)
   backend/types.ts    what the screens ask of the rest, and are told: the one contract
 src-tauri/            the window (Tauri 2): commands that pass on to a Session
-crates/player         playing: sentences ahead, sound out, pause, jump, change of voice
+crates/player         playing: sentences ahead, sound out, pause, jump, change of voice, sleep timer
 crates/core           text into sentences, the speech engine, word times, voice download
 crates/library        what was added to listen to, and the place in it (SQLite)
 crates/g2p-fallback   pronunciations for words no dictionary has
@@ -13,8 +13,8 @@ crates/cli            `readaloud`: the core and the player without a window
 ```
 
 Each layer knows only the one below it. The core knows nothing of windows or sound
-devices; the player knows nothing of Tauri; the library knows neither of them; the screens
-know only `Backend`
+devices; the player knows nothing of Tauri; the library and `ingest` know none of the
+others, and `src-tauri` brings them together; the screens know only `Backend`
 (`src/backend/types.ts`), which Tauri answers today and an HTTP server will answer for
 the phone.
 
@@ -37,13 +37,21 @@ the phone.
    is heard and its word times.
 5. **The window** marks the sentence and moves the word by its own clock between reports.
 
+**The sleep timer** is the player's (`crates/player/src/sleep.rs`): a web view's timers stop
+when its window is hidden. It counts what is heard, by the output's own clock, so a pause and
+a wait do not use it up. The sentence after the last one is held back from the output, and
+the reading pauses there. In the last minute the output is turned down a little at every
+look, by 30 dB in all. The end of a chapter comes without that: nobody knows beforehand when
+its last minute begins.
+
 `SpeechEngine` (`core::speech`) is the trait a second engine would implement. Nothing
 above it names Kokoro except the code that loads it.
 
 ## The library
 
 One file, `library.sqlite`, in the app's local data folder. A document has one or more
-chapters, each a plain text; how a text is cut into sentences is not kept. The listener's
+chapters, each a plain text with a blank line between paragraphs, and the numbers of the
+paragraphs that are headings; how a text is cut into sentences is not kept. The listener's
 place is kept as chapter, sentence and the byte where that sentence starts, and on opening
 the sentence that has that byte in it wins, so that a later version may cut sentences
 otherwise.
@@ -55,8 +63,10 @@ otherwise.
   (`src-tauri/src/reading.rs`). The list goes to the window at once when a person changed
   something, and every five seconds at most for mere progress (`shelf.rs`).
 - **Files and links are in the list before they have been read.** An entry is `reading`, then
-  `ready` or `failed` with the reason. One that was still `reading` when the app closed has
-  failed at the next start.
+  `ready` or `failed` with the reason. One thread (`src-tauri/src/intake.rs`) reads them in,
+  one after another in the order they came. Closing the app does not wait for it, and one that
+  was still `reading` then has failed at the next start. A link that failed can be fetched
+  again; what was in a file is not kept.
 - **The file's version** is SQLite's `user_version`; `crates/library/src/schema.rs` has the
   steps from each version to the next. A file of a newer version is not touched, and a
   damaged one is renamed `library-damaged-1.sqlite` and a new one begun. Where the file
@@ -79,7 +89,12 @@ says what kind of file it is, the name only tells Markdown from plain text.
 - **Files are taken as hostile.** `limits.rs` holds the bounds. Nothing is written to disk,
   no entity is expanded, HTML goes through `html/guard.rs` before the parser, a PDF through
   `pdf/bounds.rs`. A panic in a parser becomes `IngestError::Damaged`, which needs the
-  release build to unwind: `panic = "abort"` would end the app instead.
+  release build to unwind: `panic = "abort"` would end the app instead. The thread
+  that files are read in on has the stack of a main thread, which is what the hostile files
+  were tried with.
+- **The bytes of a file** come from the page as the raw body of a call
+  (`src-tauri/src/upload.rs`). The window must have `dragDropEnabled` off: otherwise Tauri
+  takes the files that are dropped on it, and the page never gets them.
 - **A link** is fetched with `Reach::Anywhere` when the person at this computer pasted it
   and with `Reach::Public` when it came from elsewhere: that refuses this computer, the
   home network and link-local addresses at the moment of connecting, redirects included.
@@ -95,9 +110,9 @@ that does not match is thrown away. ONNX Runtime itself comes inside the install
 (`scripts/fetch-onnxruntime.mjs` fetches Microsoft's build, checked the same way).
 
 The voices' **samples** come inside the installer too, as twelve WAV files that
-`scripts/make-samples.mjs` made with the same engine. They need neither the download nor the
-engine, and are played through the player's own output: a sample pauses the reading, and
-playing stops the sample.
+`scripts/make-samples.mjs` made with the same engine and brought to one loudness. They need
+neither the download nor the engine, and are played through the player's own output: a sample
+pauses the reading, and playing stops the sample.
 
 ## Where this departs from the brief, and why
 

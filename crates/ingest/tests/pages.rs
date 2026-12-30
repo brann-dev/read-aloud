@@ -164,11 +164,11 @@ fn a_pdf_of_pictures_is_told_from_an_empty_one() {
 }
 
 #[test]
-fn a_pdf_that_asks_for_a_password_is_protected() {
+fn a_pdf_that_asks_for_a_password_says_so() {
     let lock =
         format!("/ID[<00><00>]/Encrypt<</Filter/Standard/V 1/R 2/P -4/O<{0}>/U<{0}>>>", "41".repeat(32));
     let locked = from_bytes(pdf(&[line("F1", 10.0, 60.0, 700.0, "Text")], &lock, &[]), "a.pdf");
-    assert!(matches!(locked, Err(IngestError::Protected(_))), "{locked:?}");
+    assert!(matches!(locked, Err(IngestError::Password(_))), "{locked:?}");
 }
 
 #[test]

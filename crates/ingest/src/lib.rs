@@ -34,6 +34,7 @@ use std::path::Path;
 
 pub use fetch::Reach;
 use kind::Format;
+pub use kind::title_from;
 
 /// A text to be read aloud.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,8 +99,11 @@ pub enum Kind {
 pub enum IngestError {
     #[error("this kind of file cannot be read: {0}")]
     Unsupported(String),
-    #[error("the file is locked: {0}")]
+    /// Only the programs of the shop it came from can open it.
+    #[error("the file is copy-protected: {0}")]
     Protected(String),
+    #[error("the file asks for a password: {0}")]
+    Password(String),
     #[error("the PDF has no text in it, only pictures of pages: {0}")]
     OnlyPictures(String),
     #[error("no article was found on the page: {0}")]
@@ -179,6 +183,12 @@ pub fn from_link(address: &str, reach: Reach) -> Result<Document, IngestError> {
             from_bytes(answer.body, answer.address.path_segments().and_then(Iterator::last).unwrap_or(""))
         }
     }
+}
+
+/// Where a link leads, as a person would say it, for as long as its page has not been read:
+/// the address without `www.`. `None` for what is no link.
+pub fn site_of(address: &str) -> Option<String> {
+    html::article::host(url::Url::parse(address.trim()).ok().as_ref())
 }
 
 /// Runs a reader. The parsers under it are other people's and the file may have been made

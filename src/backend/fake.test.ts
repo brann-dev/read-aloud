@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { createFakeBackend, fakeOptions } from "./fake";
-import type { Backend, Document, Entry, Playback, Setup } from "./types";
+import type { Backend, Document, Entry, Playback, Setup, SleepTimer } from "./types";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -165,6 +165,43 @@ test("looking at another document leaves the one that is read alone", async () =
   expect(await backend.reading()).toEqual({ id, title: "One. Two", chapter: 0 });
 });
 
+test("the sleep timer counts minutes of listening, and pauses at the end of a sentence", async () => {
+  const { backend, playbacks } = backendOf("ready");
+  const told: SleepTimer[] = [];
+  backend.onSleepTimer((timer) => told.push(timer));
+  expect(await backend.sleepTimer()).toEqual({ choice: "off", minutesLeft: null });
+  await openText(backend, "One sentence that is said again and again. ".repeat(1000));
+  await backend.setSleepTimer(15);
+  await backend.play();
+  await vi.advanceTimersByTimeAsync(4.5 * 60_000);
+  await backend.pause();
+  await vi.advanceTimersByTimeAsync(60 * 60_000);
+  expect(await backend.sleepTimer()).toEqual({ choice: 15, minutesLeft: 11 });
+  await backend.play();
+  await vi.advanceTimersByTimeAsync(11 * 60_000);
+  expect(told.map(({ minutesLeft }) => minutesLeft)).toEqual([
+    ...[15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+    null,
+  ]);
+  expect(playbacks.at(-1)).toMatchObject({ state: "paused", positionMs: 0, durationMs: 0 });
+  expect(told.at(-1)).toEqual({ choice: "off", minutesLeft: null });
+});
+
+test("the sleep timer can pause at the end of the chapter, and play goes on into the next", async () => {
+  const { backend, playbacks } = backendOf("library");
+  const { id } = (await entryNamed(backend, "The Lighthouse")) ?? { id: 0 };
+  await backend.open(id);
+  await backend.setSleepTimer("end-of-chapter");
+  await backend.play();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(playbacks.at(-1)).toMatchObject({ state: "paused", chapter: 2, sentence: 0 });
+  expect(await backend.reading()).toMatchObject({ chapter: 2 });
+  expect(await backend.sleepTimer()).toMatchObject({ choice: "off" });
+  await backend.play();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(playbacks.at(-1)).toEqual({ state: "finished" });
+});
+
 test("the place is kept, and shown as how much is left", async () => {
   const { backend } = backendOf("ready");
   const { id } = await openText(backend, "One. Two. Three.");
@@ -207,7 +244,7 @@ test("a filled library has an entry in every state", async () => {
 test("a file is in the list at once, and can be opened when it has been read in", async () => {
   const { backend } = backendOf("ready");
   const entry = await backend.addFile("notes.txt", new TextEncoder().encode("My notes\n\nBuy milk."));
-  expect(entry).toMatchObject({ title: "notes.txt", kind: "text", state: "reading" });
+  expect(entry).toMatchObject({ title: "notes", source: "notes.txt", kind: "text", state: "reading" });
   await expect(backend.open(entry.id)).rejects.toMatchObject({ kind: "other" });
   await vi.advanceTimersByTimeAsync(2000);
   expect(await entryNamed(backend, "My notes")).toMatchObject({ id: entry.id, state: "ready" });
@@ -219,13 +256,46 @@ test("a file of a kind it does not know, or with nothing in it, has failed", asy
   await backend.addFile("photo.png", new Uint8Array([1]));
   await backend.addFile("empty.txt", new Uint8Array());
   await vi.advanceTimersByTimeAsync(2000);
-  expect(await entryNamed(backend, "photo.png")).toMatchObject({ problem: { kind: "unknown-file" } });
-  expect(await entryNamed(backend, "empty.txt")).toMatchObject({ problem: { kind: "no-words" } });
+  expect(await entryNamed(backend, "photo")).toMatchObject({ problem: { kind: "unknown-file" } });
+  expect(await entryNamed(backend, "empty")).toMatchObject({ problem: { kind: "no-words" } });
+});
+
+test("a heading is a sentence, and the document says which paragraphs are headings", async () => {
+  const { backend } = backendOf("ready");
+  const story = await backend.open((await backend.addStory()).id);
+  expect(story.headings).toEqual([0]);
+  expect(story.sentences[0]).toMatchObject({ text: "The Kettle", paragraph: 0 });
+  expect((await openText(backend, "Pasted\n\nOne here.")).headings).toEqual([]);
+
+  const { id } = await backend.addFile("tower.epub", new Uint8Array([1]));
+  await vi.advanceTimersByTimeAsync(2000);
+  const chapter = await backend.view(id, 1);
+  expect(chapter.headings).toEqual([0]);
+  expect(chapter.sentences[0]?.text).toBe(chapter.chapters[1]?.title);
+});
+
+test("a file that failed cannot be tried again, as on the Rust side", async () => {
+  const { backend } = backendOf("ready");
+  const { id } = await backend.addFile("empty.txt", new Uint8Array());
+  await vi.advanceTimersByTimeAsync(2000);
+  await expect(backend.retry(id)).rejects.toMatchObject({ kind: "other" });
+  expect(await entryNamed(backend, "empty")).toMatchObject({ state: "failed" });
+});
+
+test("a link is called by its address until its page has been read in", async () => {
+  const { backend } = backendOf("ready");
+  const entry = await backend.addLink("https://example.org/a");
+  expect(entry).toMatchObject({ title: "https://example.org/a", source: "example.org", kind: "web" });
+  expect(await backend.retry(entry.id)).toEqual(entry);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(await entryNamed(backend, "The Kettle")).toMatchObject({ id: entry.id, state: "ready" });
 });
 
 test.each([
   ["unknown-file", "unknown-file"],
   ["copy-protected", "copy-protected"],
+  ["password", "password"],
+  ["too-large", "too-large"],
   ["pictures-only", "pictures-only"],
   ["no-article", "no-article"],
   ["page-unreachable", "page-unreachable"],

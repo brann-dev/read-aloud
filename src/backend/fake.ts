@@ -10,14 +10,14 @@
  * - `?fake=desk`        the voices are there, and the library is the one of the wireframes;
  *   `desk-reading-in`, `desk-errors` and `desk-damaged` add to it (`fakeDesk.ts`)
  * - `?fake=copy-protected` files and links cannot be read in; so do `unknown-file`,
- *   `pictures-only`, `no-article`, `page-unreachable`, `no-words`, and `unreadable` for a
- *   reason that has no name
+ *   `password`, `too-large`, `pictures-only`, `no-article`, `page-unreachable`, `no-words`,
+ *   and `unreadable` for a reason that has no name
  *
  * It follows the Rust side where the contract leaves room: a sentence paused before it was
  * ready has a length of 0 and no words.
  */
 import { DESK_STATES } from "./fakeDesk";
-import { createLibrary, READING_FAILURES, STORY } from "./fakeLibrary";
+import { createLibrary, READING_FAILURES } from "./fakeLibrary";
 import type { LibraryOptions } from "./fakeLibrary";
 import { createPlayer } from "./fakePlayer";
 import type { PlayerOptions } from "./fakePlayer";
@@ -87,8 +87,8 @@ export function createFakeBackend(options: FakeOptions): Backend {
 
     library: async () => library.state(),
     onLibrary: library.onChange,
-    addText: async (text, title) => library.addText("pasted", null, text, title),
-    addStory: async () => library.addText("text", "Read Aloud", STORY),
+    addText: async (text, title) => library.addText(text, title),
+    addStory: async () => library.addStory(),
     addFile: async (name, bytes) => library.addFile(name, bytes),
     addLink: async (url) => library.addLink(url),
     retry: async (id) => library.retry(id),
@@ -110,6 +110,10 @@ export function createFakeBackend(options: FakeOptions): Backend {
     pause: async () => player.pause(),
     playback: async () => player.state(),
     onPlayback: player.onChange,
+
+    sleepTimer: async () => player.sleep.state(),
+    setSleepTimer: async (choice) => player.sleep.set(choice),
+    onSleepTimer: player.sleep.onChange,
   };
 }
 

@@ -15,12 +15,15 @@ use readaloud_core::runtime::OnnxRuntime;
 use readaloud_core::speech::kokoro::{self, Fallbacks, Kokoro, KokoroFiles};
 use readaloud_core::speech::{SpeechEngine, SpeechError, Speed};
 use readaloud_core::{text, wav};
+use readaloud_ingest::Reach;
 use readaloud_library::{Arrival, Chapter, Contents, DocumentId, Kind, LibraryError};
 use readaloud_player::{Output, OutputError, Player, Report, Speakers};
 
 use crate::contract::{
-    Document, Entry, Event, Library, Place, Playback, Problem, ProblemKind, Reading, Setup, Tell, Voice,
+    Document, Entry, Event, Library, Place, Playback, Problem, ProblemKind, Reading, Setup, SleepChoice,
+    SleepTimer, Tell, Voice,
 };
+use crate::intake::Intake;
 use crate::lock;
 use crate::opened::{self, Opened};
 use crate::reading::Reader;
@@ -55,8 +58,11 @@ pub struct Session {
     setting_up: AtomicBool,
     settings: Mutex<Settings>,
     shelf: Arc<Shelf>,
+    intake: Intake,
     /// The player's listener has it too.
     reader: Arc<Reader>,
+    /// The player's last word on it. It is not kept for the next start.
+    sleep_timer: Arc<Mutex<SleepTimer>>,
     player: Player,
 }
 
@@ -76,12 +82,19 @@ impl Session {
         let settings = Settings::read(&places.settings);
         let shelf = Arc::new(Shelf::open(&places.library, tell.clone())?);
         let reader = Arc::new(Reader::new(tell.clone(), shelf.clone()));
+        let sleep_timer = Arc::new(Mutex::new(SleepTimer::from(None)));
         let hearing = reader.clone();
+        let noting = sleep_timer.clone();
         let telling = tell.clone();
         let player =
             Player::start(speakers, settings.voice.clone(), move |report: Report<'_>| match report {
                 Report::Status(text, status) => hearing.hear(text, status),
                 Report::Sample(voice) => telling(Event::Sample(voice.map(str::to_string))),
+                Report::Sleep(timer) => {
+                    let timer = SleepTimer::from(timer);
+                    *lock(&noting) = timer;
+                    telling(Event::SleepTimer(timer));
+                }
             });
         player.set_speed(settings.speed);
 
@@ -101,8 +114,10 @@ impl Session {
             setup: Mutex::new(setup),
             setting_up: AtomicBool::new(false),
             settings: Mutex::new(settings),
+            intake: Intake::start(shelf.clone()),
             shelf,
             reader,
+            sleep_timer,
             player,
         });
         if on_disk {
@@ -244,20 +259,21 @@ impl Session {
 
     /// Adds a pasted text. Without a title it is called by its first line.
     pub fn add_text(&self, text: String, title: Option<&str>) -> Result<Entry, Problem> {
-        self.add(Kind::Pasted, None, text, title)
+        self.add(Kind::Pasted, None, title, text, Vec::new())
     }
 
     /// Adds the short story that comes with the app.
     pub fn add_story(&self) -> Result<Entry, Problem> {
-        self.add(Kind::Text, Some("Read Aloud"), STORY.to_string(), None)
+        self.add(Kind::Text, Some("Read Aloud"), None, STORY.to_string(), vec![0])
     }
 
     fn add(
         &self,
         kind: Kind,
         source: Option<&str>,
-        text: String,
         title: Option<&str>,
+        text: String,
+        headings: Vec<usize>,
     ) -> Result<Entry, Problem> {
         if !text.chars().any(char::is_alphanumeric) {
             let detail = "there is no letter and no digit in the text".to_string();
@@ -271,9 +287,27 @@ impl Session {
             origin: None,
         };
         let estimated_ms = opened::estimated_ms(&text);
-        let chapters = vec![Chapter { title: None, text, estimated_ms }];
+        let chapters = vec![Chapter { title: None, text, headings, estimated_ms }];
         let contents = Contents { chapters, ..Contents::default() };
         self.shelf.change(|library| library.add(&arrival, &contents)).map(Entry::from)
+    }
+
+    /// Adds a file by its name and what is in it. It is in the list at once, and read in when
+    /// those that were added before it have been.
+    pub fn add_file(&self, name: &str, bytes: Vec<u8>) -> Result<Entry, Problem> {
+        self.intake.file(name, bytes)
+    }
+
+    /// Adds the page behind a link, or the file it leads to, in the same way. `reach` says
+    /// which computers it may lead to: any for whoever sits at this one.
+    pub fn add_link(&self, address: &str, reach: Reach) -> Result<Entry, Problem> {
+        self.intake.link(address, reach)
+    }
+
+    /// Tries a link that has failed once more. The reach it was added with is not kept, and is
+    /// for the one who asks now to say.
+    pub fn retry(&self, id: DocumentId, reach: Reach) -> Result<Entry, Problem> {
+        self.intake.again(id, reach)
     }
 
     /// A title of only white space changes nothing.
@@ -334,6 +368,20 @@ impl Session {
 
     pub fn playback(&self) -> Playback {
         self.reader.playback()
+    }
+
+    pub fn sleep_timer(&self) -> SleepTimer {
+        *lock(&self.sleep_timer)
+    }
+
+    /// Has the reading pause by itself after so many minutes of listening or where the chapter
+    /// ends. `choice` is one of [`SleepChoice::ALL`]; another is refused.
+    pub fn set_sleep_timer(&self, choice: SleepChoice) -> Result<(), Problem> {
+        if !SleepChoice::ALL.contains(&choice) {
+            return Err(Problem::other(format!("the sleep timer cannot be set to {choice:?}")));
+        }
+        self.player.set_sleep(choice.sleep());
+        Ok(())
     }
 
     /// To be called when the app closes. Every sentence that was begun is kept already; this

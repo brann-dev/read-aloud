@@ -36,6 +36,14 @@ pub(crate) const STEPS: &[&str] = &[
         text         TEXT    NOT NULL,
         PRIMARY KEY (document, number)
     ) STRICT;",
+    // Which paragraphs of a chapter are headings.
+    "CREATE TABLE heading (
+        document  INTEGER NOT NULL,
+        chapter   INTEGER NOT NULL,
+        paragraph INTEGER NOT NULL,
+        PRIMARY KEY (document, chapter, paragraph),
+        FOREIGN KEY (document, chapter) REFERENCES chapter (document, number) ON DELETE CASCADE
+    ) STRICT, WITHOUT ROWID;",
 ];
 
 /// Makes the file fit for use, or says why it is not. Until the version has been looked at,
@@ -86,6 +94,7 @@ fn migrate(connection: &mut Connection, steps: &[&str]) -> Result<(), LibraryErr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Kind, Library, Place, Progress, State};
 
     fn titles(connection: &Connection) -> Vec<String> {
         let mut statement = connection.prepare("SELECT title FROM document ORDER BY id").unwrap();
@@ -119,6 +128,34 @@ mod tests {
 
         prepare(&mut connection, &steps).unwrap();
         assert_eq!(version(&connection).unwrap(), steps.len(), "a step is taken once");
+    }
+
+    #[test]
+    fn a_library_from_before_headings_were_kept_opens_with_all_that_is_in_it() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        prepare(&mut connection, &STEPS[..1]).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO document (id, title, kind, source, author, state, added_at, opened_at, turn,
+                     place_chapter, place_sentence, place_offset, place_ms)
+                 VALUES (7, 'Book', 'epub', 'book.epub', 'A. Writer', 'ready', 5, 6, 1, 1, 1, 7, 400);
+                 INSERT INTO chapter (document, number, title, estimated_ms, text)
+                 VALUES (7, 0, 'One', 1000, 'One' || char(10, 10) || 'First.'), (7, 1, NULL, 900, 'Second. Third.');",
+            )
+            .unwrap();
+
+        let library = Library::from_connection(connection).unwrap();
+        let entry = library.entry(7).unwrap();
+        assert_eq!((entry.title.as_str(), entry.kind, entry.added_at), ("Book", Kind::Epub, 5));
+        let progress = Progress::Started { left_ms: 500, chapter: 1, chapters: 2 };
+        assert_eq!(entry.state, State::Ready { estimated_ms: 1900, progress });
+        assert_eq!(library.last_opened().unwrap(), Some(7));
+
+        let document = library.document(7).unwrap();
+        assert_eq!(document.place, Some(Place { chapter: 1, sentence: 1, offset: 7, before_ms: 400 }));
+        let texts: Vec<&str> = document.chapters.iter().map(|chapter| chapter.text.as_str()).collect();
+        assert_eq!(texts, ["One\n\nFirst.", "Second. Third."]);
+        assert!(document.chapters.iter().all(|chapter| chapter.headings.is_empty()), "nobody noted any");
     }
 
     #[test]

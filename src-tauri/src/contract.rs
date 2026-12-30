@@ -2,10 +2,12 @@
 //! `src/backend/types.ts`: change both together.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use readaloud_core::models::FetchError;
 use readaloud_core::speech::{Accent, Speaker};
 use readaloud_library::{DocumentId, FailureKind, LibraryError};
+use readaloud_player::Sleep;
 use serde::{Deserialize, Serialize};
 
 /// What the window is told without having asked.
@@ -17,6 +19,7 @@ pub enum Event {
     Playback(Playback),
     /// The voice whose sample sounds, or that none does any more.
     Sample(Option<String>),
+    SleepTimer(SleepTimer),
 }
 
 pub type Tell = Arc<dyn Fn(Event) + Send + Sync>;
@@ -59,6 +62,8 @@ pub enum ProblemKind {
     LibraryDamaged,
     UnknownFile,
     CopyProtected,
+    Password,
+    TooLarge,
     PicturesOnly,
     NoArticle,
     PageUnreachable,
@@ -120,6 +125,8 @@ impl From<&readaloud_library::Failure> for Problem {
         let kind = match failure.kind {
             FailureKind::UnknownFile => ProblemKind::UnknownFile,
             FailureKind::CopyProtected => ProblemKind::CopyProtected,
+            FailureKind::Password => ProblemKind::Password,
+            FailureKind::TooLarge => ProblemKind::TooLarge,
             FailureKind::PicturesOnly => ProblemKind::PicturesOnly,
             FailureKind::NoArticle => ProblemKind::NoArticle,
             FailureKind::PageUnreachable => ProblemKind::PageUnreachable,
@@ -232,6 +239,8 @@ pub struct Document {
     pub chapters: Vec<Chapter>,
     pub chapter: usize,
     pub sentences: Vec<Sentence>,
+    /// Which paragraphs of that chapter are headings.
+    pub headings: Vec<usize>,
     pub sentence: usize,
 }
 
@@ -296,6 +305,58 @@ impl Playback {
             Self::Playing(spoken) | Self::Paused(spoken) => Some(spoken.place),
             Self::Finished => None,
         }
+    }
+}
+
+/// What the sleep timer can be set to. As JSON it is a word, or the minutes as a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SleepChoice {
+    Off,
+    EndOfChapter,
+    #[serde(untagged)]
+    Minutes(u32),
+}
+
+impl SleepChoice {
+    /// In the order the window offers them.
+    pub const ALL: [Self; 6] = [
+        Self::Off,
+        Self::Minutes(15),
+        Self::Minutes(30),
+        Self::Minutes(45),
+        Self::Minutes(60),
+        Self::EndOfChapter,
+    ];
+
+    /// The same as the player takes it.
+    pub fn sleep(self) -> Option<Sleep> {
+        match self {
+            Self::Off => None,
+            Self::EndOfChapter => Some(Sleep::EndOfChapter),
+            Self::Minutes(minutes) => Some(Sleep::After(Duration::from_secs(u64::from(minutes) * 60))),
+        }
+    }
+}
+
+/// How the sleep timer stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SleepTimer {
+    pub choice: SleepChoice,
+    pub minutes_left: Option<u32>,
+}
+
+impl From<Option<readaloud_player::SleepTimer>> for SleepTimer {
+    fn from(timer: Option<readaloud_player::SleepTimer>) -> Self {
+        let choice = match timer.map(|timer| timer.set) {
+            None => SleepChoice::Off,
+            Some(Sleep::EndOfChapter) => SleepChoice::EndOfChapter,
+            Some(Sleep::After(time)) => {
+                SleepChoice::Minutes(u32::try_from(time.as_secs() / 60).unwrap_or(u32::MAX))
+            }
+        };
+        Self { choice, minutes_left: timer.and_then(|timer| timer.minutes_left) }
     }
 }
 
@@ -390,6 +451,27 @@ mod tests {
     }
 
     #[test]
+    fn a_document_is_written_as_the_window_reads_it() {
+        let document = Document {
+            id: 7,
+            title: "Book".to_string(),
+            chapters: vec![Chapter { title: Some("One".to_string()), estimated_ms: 171 }],
+            chapter: 0,
+            sentences: vec![Sentence { text: "One".to_string(), paragraph: 0, estimated_ms: 171 }],
+            headings: vec![0],
+            sentence: 0,
+        };
+        assert_eq!(
+            serde_json::to_value(document).unwrap(),
+            json!({
+                "id": 7, "title": "Book", "chapters": [{"title": "One", "estimatedMs": 171}], "chapter": 0,
+                "sentences": [{"text": "One", "paragraph": 0, "estimatedMs": 171}], "headings": [0],
+                "sentence": 0
+            })
+        );
+    }
+
+    #[test]
     fn problems_get_the_kind_the_window_has_words_for() {
         let offline = FetchError::Unreachable { url: "u".to_string(), reason: "r".to_string() };
         assert_eq!(Problem::from(&offline).kind, ProblemKind::Offline);
@@ -406,6 +488,31 @@ mod tests {
         let speeds: Vec<String> = Speed::ALL.iter().map(Speed::to_string).collect();
         let offered = format!("SPEEDS = [{}]", speeds.join(", "));
         assert!(include_str!("../../src/backend/types.ts").contains(&offered), "{offered}");
+    }
+
+    #[test]
+    fn the_window_offers_what_the_sleep_timer_can_be_set_to() {
+        let choices = serde_json::to_string(&SleepChoice::ALL).unwrap().replace(',', ", ");
+        let offered = format!("SLEEP_CHOICES = {choices}");
+        assert!(include_str!("../../src/backend/types.ts").contains(&offered), "{offered}");
+        for choice in SleepChoice::ALL {
+            let sent = serde_json::to_value(choice).unwrap();
+            assert_eq!(serde_json::from_value::<SleepChoice>(sent).unwrap(), choice);
+        }
+        assert!(serde_json::from_value::<SleepChoice>(json!("never")).is_err());
+    }
+
+    #[test]
+    fn the_sleep_timer_is_written_as_the_window_reads_it() {
+        let written = |set: Option<Sleep>, minutes_left| {
+            let timer = set.map(|set| readaloud_player::SleepTimer { set, minutes_left });
+            serde_json::to_value(SleepTimer::from(timer)).unwrap()
+        };
+        assert_eq!(written(None, None), json!({"choice": "off", "minutesLeft": null}));
+        let chapter = written(SleepChoice::EndOfChapter.sleep(), None);
+        assert_eq!(chapter, json!({"choice": "end-of-chapter", "minutesLeft": null}));
+        let minutes = written(SleepChoice::Minutes(45).sleep(), Some(12));
+        assert_eq!(minutes, json!({"choice": 45, "minutesLeft": 12}));
     }
 
     #[test]

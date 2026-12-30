@@ -24,3 +24,11 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
 10. **Other engines worth a listen.** Kokoro-Turbo is three times faster with the same
     voices (few downloads, lower scores in its own card); Phonon is small and fast but has
     no word times and voices described for customer service. Neither was listened to.
+11. **Other languages than English.** A document in another language is added like any other
+    and read with English voices, which nobody can follow. `ingest` passes on the language a
+    document says it is in, and the app does nothing with it; a text or a PDF seldom says.
+12. **Links from a phone** (milestone 4) must be fetched with `Reach::Public`. The library does
+    not keep how a link came: trying one again at the computer would fetch it with
+    `Reach::Anywhere`, into the home network. Keep it with the entry before a phone can add one.
+13. **Files wait in memory.** Everything that is dropped at once is held whole, up to 256 MB a
+    file, until its turn comes. Twenty scanned books would take gigabytes for some seconds.

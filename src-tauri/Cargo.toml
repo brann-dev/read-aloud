@@ -19,7 +19,9 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+percent-encoding = "2"
 readaloud-core.workspace = true
+readaloud-ingest.workspace = true
 readaloud-library.workspace = true
 readaloud-player.workspace = true
 serde.workspace = true
@@ -27,6 +29,10 @@ serde_json.workspace = true
 thiserror.workspace = true
 # The window, on the system's own web view (Apache-2.0 OR MIT).
 tauri = { version = "2", features = [] }
+
+[dev-dependencies]
+# Its stand-in for a window: calls that go the way the page's do, and nothing on the screen.
+tauri = { version = "2", features = ["test"] }
 
 [lints.rust]
 # Not `forbid` as in the other crates: Tauri's macros write code that needs to allow it.

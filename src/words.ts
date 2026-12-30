@@ -253,6 +253,10 @@ export const words = {
         return "This kind of file can’t be opened here. PDF, EPUB, Word, Markdown and text files can.";
       case "copy-protected":
         return "This book is copy-protected by the shop it came from, so it can’t be opened here.";
+      case "password":
+        return "This file asks for a password, so it can’t be opened here. Save a copy without one, and add that.";
+      case "too-large":
+        return "This is too large to be opened here. Add a smaller part of it, or copy the text and paste it instead.";
       case "pictures-only":
         return "This PDF is made of pictures of pages. Reading those isn’t possible yet.";
       case "no-article":

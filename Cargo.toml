@@ -12,6 +12,7 @@ rust-version = "1.101"
 [workspace.dependencies]
 readaloud-core = { path = "crates/core" }
 readaloud-g2p-fallback = { path = "crates/g2p-fallback" }
+readaloud-ingest = { path = "crates/ingest" }
 readaloud-library = { path = "crates/library" }
 readaloud-player = { path = "crates/player" }
 thiserror = "2"
@@ -25,6 +26,8 @@ unsafe_code = "forbid"
 # A list of one span of tokens is a list of spans here, not a mistyped `vec![0; n]`.
 single_range_in_vec_init = "allow"
 
+# `panic = "abort"` must not be set here. A panic in one of the parsers that read files is a
+# damaged file to `readaloud-ingest`, which catches it: without unwinding it would end the app.
 [profile.release]
 lto = "thin"
 codegen-units = 4
