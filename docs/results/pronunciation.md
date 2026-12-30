@@ -80,5 +80,5 @@ George and Arthur). What was found for Phonon helps both, and nothing was made f
 Worse in both: "Goethe", "Keynes", "Nicole", "Trollope".
 
 **Straight quotation marks** are said by Ming now and then: `"Well," she said` was "Melon, she said" in all four voices,
-in every try. With the marks that books are printed with it was right in all of them, and so were 13 other sentences
-with speech in them. So it is handed those (`feeding::said`).
+in every try. With the marks that books are printed with it is "Well" again, in George's mouth nearly "Will"; 13 other
+sentences with speech in them are right with either. So it is handed those (`feeding::said`).
