@@ -95,11 +95,12 @@ fn main() {
     let [_, library, _, voices] = words.as_slice() else { abort() };
     let wrong = library.file_name().unwrap_or_default().to_string_lossy().into_owned();
     match wrong.as_str() {
-        "never-greets" => loop {
+        // For half a minute, so that a test which fails leaves nothing behind for good.
+        "never-greets" => (0..3000).for_each(|_| {
             // For somebody to see that it is still there.
             std::fs::write(voices.join("alive"), "").unwrap_or(());
             sleep(Duration::from_millis(10));
-        },
+        }),
         "ends-at-once" => {
             eprintln!("libvulkan is not what it was");
             for (name, _) in std::env::vars().filter(|(name, _)| name.starts_with("GGML_")) {
