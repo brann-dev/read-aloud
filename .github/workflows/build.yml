@@ -118,13 +118,23 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        # Three tries: on the Mac's runners, making the disk image now and then ends with
+        # "hdiutil: create failed - Resource busy" (2026-12-30), and the next try works.
         run: |
+          bundle() {
+            for try in 1 2 3; do
+              if npm run tauri -- bundle "$@"; then return 0; fi
+              echo "::warning::Making the installer failed, try $try of 3."
+              sleep 20
+            done
+            return 1
+          }
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            npm run tauri -- bundle --config src-tauri/tauri.updates.conf.json
+            bundle --config src-tauri/tauri.updates.conf.json
           else
             echo "::warning::There is no secret TAURI_SIGNING_PRIVATE_KEY here: the installers are made, and no installed app will replace itself with them."
             unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-            npm run tauri -- bundle
+            bundle
           fi
 
       - name: What the Windows files need from the system
