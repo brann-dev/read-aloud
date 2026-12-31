@@ -3,7 +3,9 @@
 use crate::levels::Parts;
 use crate::{Card, CardKind, Failure, Patience, Program, Speaker, VoicesError};
 
-/// For tests and while working on the app: the number of the card to use, whichever others there are.
+/// For tests and while working on the app: a part of the name of the card to use, whichever others there are,
+/// as in `RTX 3090`. Not its number, which is another one where the program finds other libraries: in an
+/// AppImage the two cards of one computer were numbered the other way round (2026-12-30).
 const NAMED_BY: &str = "READALOUD_VOICES_CARD";
 
 /// How a set of voices suits the cards of this computer.
@@ -90,14 +92,16 @@ fn is_before_13_3(version: &str) -> bool {
 
 /// The card to use: the one with the most memory of its own. Without such a one, any that there is.
 pub fn pick(cards: &[Card]) -> Option<&Card> {
-    let named = std::env::var(NAMED_BY).ok().and_then(|number| number.trim().parse().ok());
-    pick_with(cards, named)
+    let named = std::env::var(NAMED_BY).ok();
+    pick_with(cards, named.as_deref())
 }
 
-fn pick_with(cards: &[Card], named: Option<u32>) -> Option<&Card> {
-    if named.is_some() {
-        // If it is not there, no other is taken in its place: it was named to keep the others free.
-        return cards.iter().find(|card| Some(card.number) == named);
+fn pick_with<'a>(cards: &'a [Card], named: Option<&str>) -> Option<&'a Card> {
+    if let Some(named) = named.map(|named| named.trim().to_lowercase()).filter(|named| !named.is_empty()) {
+        // If it is not there, or two are called so, no other is taken in its place: it was named to keep the
+        // others free.
+        let mut so_called = cards.iter().filter(|card| card.name.to_lowercase().contains(&named));
+        return so_called.next().filter(|_| so_called.next().is_none());
     }
     let rank = |card: &Card| {
         let kind = match card.kind {
@@ -139,8 +143,10 @@ mod tests {
             card(4, CardKind::Separate, None),
         ];
         assert_eq!(pick_with(&cards, None).map(|card| card.number), Some(2));
-        assert_eq!(pick_with(&cards, Some(1)).map(|card| card.number), Some(1));
-        assert_eq!(pick_with(&cards, Some(9)), None, "one that was named is not replaced by another");
+        assert_eq!(pick_with(&cards, Some(" card 1 ")).map(|card| card.number), Some(1));
+        assert_eq!(pick_with(&cards, Some("Card 9")), None, "one that was named is not replaced by another");
+        assert_eq!(pick_with(&cards, Some("card")), None, "nor is the first of several that are called so");
+        assert_eq!(pick_with(&cards, Some(" ")).map(|card| card.number), Some(2));
         assert_eq!(pick_with(&cards[..1], None).map(|card| card.number), Some(0));
         assert_eq!(pick_with(&[], None), None);
     }

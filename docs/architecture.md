@@ -325,7 +325,7 @@ app  -- crates/voices (OnCard, Speaker) --  pipes  -- crates/helper (read-aloud-
 - **Two sorts of voice.** Ming's are built into its file and have names. Qwen speaks like a recording of some
   seconds, given with its words. These recordings are in the program (`crates/voices/data/voices`, whose README says
   how each was made); they are nobody's voice.
-- **Which card** (`voices::cards`): the one with the most memory of its own. `READALOUD_VOICES_CARD=N` names another.
+- **Which card** (`voices::cards`): the one with the most memory of its own. `READALOUD_VOICES_CARD` names another by a part of its name (`"RTX 3090"`), for tests: its number is not the same in every build.
 - **What a driver keeps for the next start** is in a folder for each set (Linux; elsewhere the system sees to it). In one
   folder for both, NVIDIA's lost what was added by the second of two helpers.
 - **The card's memory** is only held while it is needed. The helper is started for the first sentence, and ends when

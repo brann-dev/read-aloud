@@ -18,7 +18,7 @@
 //! (`readaloud_voices::levels`): "standard" where none is given, "storyteller", "better", "ming" or "qwen".
 //! Without `--voice` the first of its voices speaks. The last two need a graphics card and the program
 //! `read-aloud-voices` beside this one (`cargo build --release -p readaloud-helper --features engine`, and
-//! `node scripts/build-voices.mjs` for its library). READALOUD_VOICES_CARD names the card, by its number.
+//! `node scripts/build-voices.mjs` for its library). READALOUD_VOICES_CARD names the card, by a part of its name.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
