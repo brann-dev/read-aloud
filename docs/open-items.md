@@ -91,8 +91,8 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
 23. **A disk that is too full for an MP3 is noticed when it is.** The sheet says how much room is needed and not
     how much there is. What is downloaded is held against that beforehand (`models::fetch_all`, with `fs4`), so it is
     there to be asked.
-31. **The app replacing itself was tried on Linux only**, with an AppImage: from the released 0.1.0 to
-    the released 0.2.0 ([results](results/installers.md)). For Windows and macOS it was read in the
+31. **The app replacing itself was tried on Linux only**, with an AppImage: from each release to the
+    next, up to 0.3.0 ([results](results/installers.md)). For Windows and macOS it was read in the
     plugin's source. With two versions, the older installed:
     - Windows: does **Restart to update** show the progress bar and open the new version, without
       the blue box and without asking for an administrator? Is the reading at the place it was at?
@@ -187,8 +187,8 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     when the app is closed. `read-aloud --check FILE` says in its line "graphics card:" what the program answered.
 82. **macOS 13.0 to 13.2.** The library asks for 13.3 and the app for 13.0. Below it the two sets are not offered, by the
     number that the system gives itself (`voices::cards`). Nobody has such a Mac to see it.
-84. **Ming and Qwen have spoken on one card only** (NVIDIA, Linux). On Windows and macOS only the processor has,
-    on GitHub's machines. AMD's and Intel's cards, those built into a processor, every card on Windows, and
+84. **Ming and Qwen have spoken on one card only** (NVIDIA, Linux; also from the released AppImage). On Windows and
+    macOS only the processor has, on GitHub's machines. AMD's and Intel's cards, those built into a processor, every card on Windows, and
     Apple's are untried, and so is how long a first start takes there. What Settings says of such a card before the
     voices have spoken is a guess: "Should run well" goes by its memory alone. Without the app:
     `cargo run --release -p readaloud-voices --example speak`. On GitHub's Mac a stand-in for that program, which rests

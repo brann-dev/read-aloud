@@ -1,21 +1,29 @@
 # Installers: what was measured
 
-Built by the Build workflow on GitHub's machines, 2026-12-30, version 0.2.0 at commit
-`88ae4f2`. Each was then installed there as a person would and the app it left tried itself
+Built by the Build workflow on GitHub's machines, 2026-12-30, version 0.3.0 at commit
+`3647bfa`. Each was then installed there as a person would and the app it left tried itself
 (`read-aloud --check`, [src-tauri/src/check.rs](../../src-tauri/src/check.rs)).
 
 | System | Installer | Size | The installed app's own check |
 | --- | --- | --- | --- |
-| Windows x64 | NSIS `-setup.exe`, run silently | 31.4 MiB | page after 0.2 s; voices downloaded and open after 6.6 s; no sound device there, and the app said so |
-| macOS, Apple silicon | `.dmg`, the app copied out of it | 43.8 MiB | page after 2.0 s; voices after 9.1 s; a sentence played to its end in 3.1 s |
-| Linux x64 | `.deb`, installed with apt | 45.4 MiB | page after 0.7 s; voices after 6.3 s; no sound device there, and the app said so |
-| Linux x64 | `.AppImage` | 116.7 MiB | the same, with the voices already there |
+| Windows x64 | NSIS `-setup.exe`, run silently | 42.8 MiB | page after 0.2 s; voices downloaded and open after 4.7 s; no sound device there, and the app said so; the program for a graphics card answered, no card there |
+| macOS, Apple silicon | `.dmg`, the app copied out of it | 51.8 MiB | page after 1.5 s; voices after 6.9 s; a sentence played to its end in 3.0 s; that program answered after 11.9 s with the machine's one card |
+| Linux x64 | `.deb`, installed with apt | 77.2 MiB | page after 0.7 s; voices after 6.6 s; no sound device there, and the app said so; that program answered, no card there |
+| Linux x64 | `.AppImage` | 141.9 MiB | the same, with the voices already there |
+
+They are 8 to 32 MiB larger than those of 0.2.0: the program that speaks on a graphics card and audio.cpp's
+library are in them.
 
 - **The AppImage built on Ubuntu 22.04 ran on Arch Linux.** The owner ran the first one
   (milestone 1) there by hand and listened. This one was started out of sight
-  (`scripts/dev/hidden-app.sh`) on an empty folder: it fetched the voices, read the story that
-  comes with it with the word marked, and showed the three sets of voices in Settings. Nobody has
-  listened to it.
+  (`scripts/dev/hidden-app.sh`) on an empty folder: it fetched the voices and read the story that
+  comes with it with the word marked. It found the computer's two NVIDIA cards with the system's
+  driver, and said of Audiobook and Characters that they should run well. Each was fetched whole
+  from Settings (1.7 and 2.7 GB), was used when it was there, and read the story on an RTX 3090
+  with the word marked. Nobody has listened to it.
+- **The AppImage has a Vulkan loader of its own** in it, the build machine's, and that one gave the two
+  cards in the other order than the system's does. The app takes the card with the most memory, whatever
+  its number.
 - **macOS**: the app and the ONNX Runtime library in it are signed ad hoc, and `codesign
   --verify --deep --strict` accepts the bundle.
 - **Nobody has installed one by hand yet** on Windows or macOS, and nobody has heard one
@@ -56,3 +64,7 @@ and did not look again by itself; after **Check for updates** in Settings it sai
 0.2.0 was ready. After **Restart to update** its file was the release's, byte for byte, and 0.2.0
 opened the library at the same sentence, in the same voice, and read on. On Windows and on a Mac
 nobody has seen it ([open-items.md](../open-items.md), item 31).
+
+**Release 0.3.0** (2026-12-30) the same: the three files fit their signatures and the key. The released
+0.2.0 fetched it after **Check for updates** (149 MB in a little over a minute), and after **Restart to
+update** its file was the release's, byte for byte; 0.3.0 opened at the same sentence and read on.
