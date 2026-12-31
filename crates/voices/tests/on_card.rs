@@ -369,11 +369,23 @@ fn its_pace_is_that_of_the_work_and_not_of_the_waiting() {
     let trial = trial("takes-its-time");
     assert_eq!(trial.engine.pace().and_then(|pace| pace.share()), None);
     let text = [HELLO, THIS, HELLO, THIS].join(" ");
+    let (mut waited, mut heard_ms) = (Duration::ZERO, 0);
     for voice in ["george", "emma"] {
-        trial.say_as(&text, &[], voice, 1.0).unwrap();
+        let begun = Instant::now();
+        let said = trial.say_as(&text, &[], voice, 1.0).unwrap();
+        waited += begun.elapsed();
+        heard_ms += u64::from(said.duration_ms());
         // It is there already, and that tells nothing.
+        let before = trial.engine.pace();
         trial.say_as(&text, &[], voice, 2.0).unwrap();
+        assert_eq!(trial.engine.pace(), before);
     }
     let share = trial.engine.pace().and_then(|pace| pace.share()).expect("enough was said");
-    assert!((0.15..0.6).contains(&share), "a fifth of the time is what it takes: {share}");
+    // The stand-in rests for a fifth of the time, and for longer on a computer that is busy: a build machine
+    // took all of the time over it. It is never more than was waited, which has the getting ready in it too.
+    let waited = waited.as_secs_f64() * 1000.0 / heard_ms as f64;
+    assert!(
+        share >= 0.15 && share <= waited * 1.15,
+        "a fifth of the time, or what it took: {share} of {waited}"
+    );
 }

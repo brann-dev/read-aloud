@@ -191,7 +191,9 @@ Not done, not decided, or not tried. Numbers stay: other pages name them.
     on GitHub's machines. AMD's and Intel's cards, those built into a processor, every card on Windows, and
     Apple's are untried, and so is how long a first start takes there. What Settings says of such a card before the
     voices have spoken is a guess: "Should run well" goes by its memory alone. Without the app:
-    `cargo run --release -p readaloud-voices --example speak`.
+    `cargo run --release -p readaloud-voices --example speak`. On GitHub's Mac a stand-in for that program, which rests
+    for a fifth of the time of its sound, took nearly all of it (2026-12-30). If that is how sound comes from one
+    program to the other on macOS and not that machine's clock, a Mac's Settings will say that it does not keep up.
 85. **Audiobook leaves out words**: Ming skips a phrase in about one sentence of ten. It is noticed by the words' times and
     said again, and one in seventeen of a hard text still lacks something
     ([results/helper.md](results/helper.md#words-that-are-left-out)). What stays: a sentence whose beginning is heard
